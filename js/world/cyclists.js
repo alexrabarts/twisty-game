@@ -10,6 +10,9 @@
 class Cyclists {
     static get RULE() {
         return Object.freeze({
+            // A struck wheel: the least it buckles (a share), wholly at a dent of fullM or a blow of fullMs; how near the hit must be;
+            // the fold to the sides, its lean, the flat (a share of the radius) and the cosine from the hit where that starts
+            wheel: Object.freeze({ least: 0.45, fullM: 0.12, fullMs: 9, reachM: 0.45, foldM: 0.11, leanM: 0.055, flat: 0.36, from: 0.45 }),
             // Groups going the rider's way and coming the other way, the most in one, and the metres between two of them
             along: 1, against: 1, most: 2, gapM: 5.5,
             // Metres from the edge of the carriageway to the wheels
@@ -128,7 +131,7 @@ class Cyclists {
         this.scene.add(root);
         // (`bikeGroup`: the traffic draws every vehicle between its last two steps, Traffic.drawn)
         const rider = Object.assign(new Cyclists.Rider(this), { look, group, index, direction: group.direction, root, bikeGroup: root, s: 0, lat: 0, speed: 0, crank: look.phase, wheel: 0, lean: 0, half: Cyclists.RULE.size.length / 2, size: Cyclists.RULE.size, fallen: 0 });
-        rider.damage = Cyclists.mark(root);
+        rider.damage = new Cyclists.Mark(root, rider);
         this.dressWhenReady(rider);
         return rider;
     }
@@ -696,5 +699,79 @@ Cyclists.outline = () => {
     return (Cyclists.points = list);
 };
 
-// In place of Damage.Body: a bicycle this light bends nothing that shows, and no part of it comes off
-Cyclists.mark = (root) => ({ root, hits: [], points: Cyclists.outline(), meshes: () => [], hit: () => ({ loose: [], broken: [] }), mirror: () => [], bent: () => 0, scrape() {}, undo() {} });
+// In place of Damage.Body: no part of a bicycle this light comes off, but a wheel that is struck buckles. Its rim goes in where
+// it was hit and the rest of it folds to the sides, as spoked wheels do. The wheels are corners of the one skin, each on its
+// own joint, so they are bent there
+Cyclists.Mark = class {
+    constructor(root, rider) {
+        Object.assign(this, { root, rider, hits: [], points: Cyclists.outline(), wheels: { front: null, rear: null } });
+    }
+
+    // How far a wheel's corner at (y, z) from the axle goes for the hit `one` {y, z: from the axle to where it was struck, side,
+    // much}: across, and toward the axle as a share
+    static fold(one, y, z) {
+        const W = Cyclists.RULE.wheel, r = Math.hypot(y, z), k = Math.min(1.05, r / Cyclists.BIKE.wheelR);
+        if (r < 1e-6) return [0, 0];
+        const c = (y * one.y + z * one.z) / r, near = Math.max(0, (c - W.from) / (1 - W.from));
+        return [one.side * one.much * k * k * (W.foldM * (2 * c * c - 1) + W.leanM * c), one.much * k * k * W.flat * near * near * (3 - 2 * near)];
+    }
+
+    // (`pace`: how fast it was struck, m/s)
+    hit({ point, dir, depth, pace = 0 }) {
+        const W = Cyclists.RULE.wheel, B = Cyclists.BIKE;
+        this.root.updateWorldMatrix(true, false);
+        const p = this.root.worldToLocal(point.clone()), q = this.root.getWorldQuaternion(new THREE.Quaternion()).invert(), d = dir.clone().applyQuaternion(q);
+        this.hits.push({ point: p, dir: d, depth, broad: 1 });
+        const much = Math.max(W.least, Math.min(1, depth / W.fullM), Math.min(1, pace / W.fullMs));
+        for (const name of ['front', 'rear']) {
+            const [, ay, az] = B[name], z = p.z - az, y = Math.max(-0.4, Math.min(0.4, p.y - ay)) * B.wheelR;
+            if (Math.abs(p.x) > W.reachM || Math.abs(z) > B.wheelR + W.reachM) continue;
+            // (struck from behind or ahead on the tread there; from the side it folds with no flat in it)
+            const length = Math.hypot(y, z) || 1, was = this.wheels[name];
+            const one = { y: y / length, z: z / length, side: Math.abs(d.x) > 0.05 ? Math.sign(d.x) : p.x >= 0 ? -1 : 1, much };
+            if (was && was.much >= much) continue;
+            this.wheels[name] = one;
+        }
+        this.bend();
+        return { loose: [], broken: [] };
+    }
+
+    // The corners and the outline as the wheels stand now
+    bend() {
+        const B = Cyclists.BIKE, { rider } = this, shut = { front: this.wheels.front, rear: this.wheels.rear };
+        for (const mesh of (rider && rider.meshes) || []) {
+            const at = mesh.geometry.attributes.position, joints = mesh.geometry.attributes.skinIndex, share = mesh.geometry.attributes.skinWeight;
+            const rest = mesh.userData.rest || (mesh.userData.rest = at.array.slice());
+            for (const name of ['front', 'rear']) {
+                const joint = Cyclists.JOINTS.indexOf(name), one = shut[name], [, ay, az] = B[name];
+                // (the hit's place on the wheel as it had turned)
+                const c = Math.cos(rider.wheel), s = Math.sin(rider.wheel), own = one && { ...one, y: one.y * c + one.z * s, z: one.z * c - one.y * s };
+                for (let i = 0; i < at.count; i++) {
+                    if (joints.array[i * 4] !== joint || share.array[i * 4] !== 1) continue;
+                    const x = rest[i * 3], y = rest[i * 3 + 1] - ay, z = rest[i * 3 + 2] - az, [out, into] = own ? Cyclists.Mark.fold(own, y, z) : [0, 0];
+                    at.array[i * 3] = x + out;
+                    at.array[i * 3 + 1] = ay + y * (1 - into);
+                    at.array[i * 3 + 2] = az + z * (1 - into);
+                }
+            }
+            at.needsUpdate = true;
+        }
+        this.points = Cyclists.outline().map((p, i) => {
+            const name = i < 28 ? 'front' : i < 56 ? 'rear' : null, one = name && shut[name];
+            if (!one) return p;
+            const [, ay, az] = B[name], y = p.y - ay, z = p.z - az, [out, into] = Cyclists.Mark.fold(one, y, z);
+            return new THREE.Vector3(p.x + out, ay + y * (1 - into), az + z * (1 - into));
+        });
+    }
+
+    meshes() { return []; }
+    mirror() { return []; }
+    bent() { return 0; }
+    scrape() {}
+
+    undo() {
+        if (!this.wheels.front && !this.wheels.rear) return;
+        this.wheels.front = this.wheels.rear = null;
+        this.bend();
+    }
+};

@@ -5106,3 +5106,12 @@ The owner: "this car park needs an entrance to drive into". Its outline was kerb
 - Two faults of every car park showed up there. The paving was cut finer triangle by triangle, so a fine one lay against a coarse one with a slit of land between: it is cut edge by edge now (`cut`). The bank round the outline stood open in a wedge at
   each corner: the feet of the two pieces are joined.
 - `world-carpark.test.js` holds the entrance, the ways and the slits.
+
+## 2026-12-31: a bicycle's wheel buckles
+
+The owner: "a motorbike striking the back of a bicycle should at least buckle it's wheel". `Cyclists.mark` took every hit and bent nothing.
+
+- `Cyclists.Mark`: the wheel nearest the hit goes in where it was struck and folds to the sides, between 45 % and the whole of it by the blow. The wheels are corners of the one skin, bent there with the wheel's own turn taken off; the outline that lies on the
+  ground is bent the same. Whole again when the road is clear.
+- `Wreck.shove` marks a bicycle at any blow that throws it: it weighs too little to be crushed over the 2 cm that marks the others.
+- `Tumble.RULE.light`: a bicycle knocked over the edge rolled up to 420 m down a grass slope of 35 degrees. The air on 9 kg and what its bars and spokes catch in hold it now: 4 to 89 m over the same seven blows, all at rest within 20 s.

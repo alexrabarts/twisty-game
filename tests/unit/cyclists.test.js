@@ -162,6 +162,14 @@ describe('on the road', () => {
             const ground = (x, z) => env.ground.groundY(x, z, null), wreck = new Wreck.Scene(player, { scene, ground, other: rider, traffic });
             const one = wreck.bodies[0];
             expect(one.group).toBe(g);
+            // Struck from behind, its rear wheel buckles: in at the back and out to the sides, more for a harder blow; the front holds
+            const { rear, front } = rider.damage.wheels, B = Cyclists.BIKE, back = -B.rear[2] + B.wheelR;
+            expect(front).toBe(null);
+            expect(rear.z).toBeLessThan(-0.7);
+            expect(rear.much).toBeGreaterThan(over < 10 ? 0.44 : 0.7);
+            const tread = rider.damage.points.slice(28, 56);
+            expect(back + Math.min(...tread.map(p => p.z))).toBeGreaterThan(0.03);
+            expect(Math.max(...tread.map(p => Math.abs(p.x)))).toBeGreaterThan(0.04);
             // (how high he is thrown: past the road's edge here the hill falls away under him)
             let highest = 0, fastest = 0;
             for (let k = 0; k < 60 * 9; k++) {
@@ -187,6 +195,8 @@ describe('on the road', () => {
             // The road is clear again: it rides on, whole
             wreck.end();
             expect(rider.doll).toBe(null);
+            expect(rider.damage.wheels.rear).toBe(null);
+            expect(Math.max(...rider.damage.points.slice(0, 56).map(p => Math.abs(p.x)))).toBeCloseTo(0.012, 6);
             list.ride(rider, 1 / 60);
             expect(rider.fallen).toBe(0);
             expect(Math.abs(g.rotation.z)).toBeLessThan(0.4);
