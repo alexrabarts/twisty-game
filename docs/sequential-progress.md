@@ -4808,3 +4808,8 @@ nothing, letting go of Cmd lets go of every key, and one press lifts the front f
 - At km 0.85 to 0.95 the two arms were 7.0 m apart at their middles and each 7 m wide: the upper one's wall stood on the lower one's edge. `tools/world/spread.mjs` draws them 10.2 m apart, each point by at most 1.7 m, and the bend between them out by 0.8 m so the road keeps its length to the centimetre: records, gates and distances stay. The bend's tightest radius goes from 10.1 to 8.9 m.
 - A scan of every ride for arms under 1.2 m clear of each other finds one more place, Iseltwald's loop under its own bridge, which is right.
 - `world-rail` reads the Oberland's lines too in its test of the hand-given stretches (one of them is there since the change before).
+
+## The far railway track is painted, and its wires are paler (2026-12-31)
+
+- The far strip takes the near bed's painted top (ballast, sleepers, rails) in place of one flat colour, in the same draw call (`RailMesh.top`, `far`); the spare middle of a double track is one strip there.
+- The overhead wires are a mid grey and a third thinner with the distance.
