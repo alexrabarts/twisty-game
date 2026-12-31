@@ -4947,3 +4947,18 @@ The owner: "give cyclists rag doll physics like the motobike riders". A cyclist 
 - Hit at 6 m/s over its own speed the bicycle slides 6 m, at 16 m/s 20 m; both lie still on the ground after it. Under 4 m/s it is a
   bump, as before.
 - The bicycle does not bend and loses no parts.
+
+## 2026-12-31: the water runs downstream
+
+The owner: "water flowing downstream has movement but not direction...make it look like it's flowing downstream".
+
+- Cause: each patch of the pattern lived a second and a half and ran only that long; the eddies pushed it about as far as it ran; the finer
+  sheet lay across the stream and stood still; and a place's moment of its life differed by several lives from one bank to the other, which
+  folded the pattern into rings.
+- Now both sheets and the foam are carried down the stream, lie along it, live 2 to 4 s, and are nearly in step across the water. The
+  eddies push less. Boulders have a tail of broken water below them, and flecks of foam ride a quiet river. The ripples' slopes turn with
+  the stream (they were always along x and z).
+- Measured from above, two frames 0.12 s apart, the shift at which they match best: 0.9 m/s down a river and 1.2 down a brook at
+  Guttannen (0 and 0.4 before), 1.0 and 1.6 on the Susten in WebGPU. A steep brook under a cover of foam shows it less: 0.4 on one, no
+  clear shift on another, though down still matches better than up.
+- Not measured: the frame time (four more texture reads near the eye, for the tails).
