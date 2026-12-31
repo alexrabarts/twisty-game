@@ -5,7 +5,7 @@
 # Measures (public figures of the type): 17.07 m long, 11.43 m span without the missiles, 4.66 m high.
 # The game's axes: +x the pilot's left, +z ahead, the ground under its wheels at 0. Nodes:
 #   body    everything that flies; `gear` the wheels with their legs and doors (hidden once they are up); `far` a light
-#           body; `flames` marks nothing here: the burners' flames are made in the game at NOZZLES
+#           body. The burners' flames are made in the game (Airbase.NOZZLES)
 #   blender --background --factory-startup --python tools/blender/hornet.py
 import math
 import os

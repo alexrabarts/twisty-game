@@ -222,6 +222,7 @@ class Airbase {
         for (const [x, y, z] of Airbase.NOZZLES) { const mesh = new THREE.Mesh(flame, fire); mesh.position.set(x, y, z); this.flames.add(mesh); }
         this.mist = this.keep(Airbase.glow());
         this.vapour = new THREE.Mesh(this.keep(Airbase.vapourGeometry()), this.mist);
+        if (typeof ModelFade !== 'undefined') for (const part of [near, this.gear, this.far]) ModelFade.dress(part);
         jet.add(near, this.gear, this.far, this.flames, this.vapour);
         jet.visible = false;
         this.jet = jet;
@@ -379,11 +380,17 @@ class Airbase {
         if (!jet.visible) return;
         jet.position.set(row.x, row.y, row.z);
         jet.rotation.set(-row.pitch, row.heading, row.bank);
-        this.near.visible = far < Airbase.FAR_M;
-        this.far.visible = !this.near.visible;
+        // (the two bodies change over a band of distance, never in one frame)
+        const share = typeof ModelFade === 'undefined' ? Number(far >= Airbase.FAR_M) : ModelFade.ramp(far, Airbase.FAR_M);
+        this.near.visible = share < 1;
+        this.far.visible = share > 0;
+        if (typeof ModelFade !== 'undefined') {
+            this.near.fadeCut = this.gear.fadeCut = ModelFade.cut(1 - share, true);
+            this.far.fadeCut = ModelFade.cut(share);
+        }
         // (up into the body in the third and fourth second)
         const up = Math.min(1, Math.max(0, (row.air - 1.2) / 1.6));
-        this.gear.visible = up < 1;
+        this.gear.visible = up < 1 && this.near.visible;
         this.gear.position.y = up * 1.05;
         this.gear.scale.y = 1 - up * 0.6;
         const burn = Math.max(0, (row.power - 0.55) / 0.45);
