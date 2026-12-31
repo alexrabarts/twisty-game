@@ -38,12 +38,13 @@ class WorldCableCars {
     // both lanes at `speed`, `spacing` apart), 'shuttle' (`count` cabins, one a lane, to and fro at `speed` with `accel`
     // and `dwell` s at each end) or 'still' (hangers at rest `spacing` apart: a drag lift does not run in summer);
     // `pylon` its pylon's build; `ropes` per lane (a tram's track ropes and its haul rope); `rope` a rope's width
+    // (the spacing is a summer day's: a lift carries few then, and hung as close as for the skiers the chairs filled the sky)
     static get KINDS() {
         return Object.freeze({
             tram: Object.freeze({ gauge: 10, hang: 8.5, motion: 'shuttle', count: 2, speed: 10, accel: 0.6, dwell: 30, pylon: 'lattice', ropes: [0, 0.5], rope: 0.055, cabin: 'cabin_tram', cable: 9, height: 12 }),
-            gondola: Object.freeze({ gauge: 6, hang: 4.4, motion: 'loop', speed: 5, spacing: 72, pylon: 'tube', ropes: [0], rope: 0.052, cabin: 'cabin_gondola', cable: 5.5, height: 8 }),
-            chair: Object.freeze({ gauge: 5, hang: 2.9, motion: 'loop', speed: 4, spacing: 26, pylon: 'tube', ropes: [0], rope: 0.045, cabin: 'chair', cable: 4.5, height: 6 }),
-            drag: Object.freeze({ gauge: 2.4, hang: 2.2, motion: 'still', speed: 0, spacing: 14, pylon: 'mast', ropes: [0], rope: 0.022, cabin: 'tbar', cable: 3.5, height: 3 }),
+            gondola: Object.freeze({ gauge: 6, hang: 4.4, motion: 'loop', speed: 5, spacing: 180, pylon: 'tube', ropes: [0], rope: 0.052, cabin: 'cabin_gondola', cable: 5.5, height: 8 }),
+            chair: Object.freeze({ gauge: 5, hang: 2.9, motion: 'loop', speed: 4, spacing: 80, pylon: 'tube', ropes: [0], rope: 0.045, cabin: 'chair', cable: 4.5, height: 6 }),
+            drag: Object.freeze({ gauge: 2.4, hang: 2.2, motion: 'still', speed: 0, spacing: 45, pylon: 'mast', ropes: [0], rope: 0.022, cabin: 'tbar', cable: 3.5, height: 3 }),
             goods: Object.freeze({ gauge: 1.6, hang: 2.4, motion: 'shuttle', count: 1, speed: 3, accel: 0.3, dwell: 40, pylon: 'mast', ropes: [0, 0.4], rope: 0.03, cabin: 'carrier', cable: 3.5, height: 4 })
         });
     }

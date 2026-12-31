@@ -12,9 +12,12 @@ const Tumble = (() => {
         dieS: [0.25, 2.2],
         // At a front-on hit the rear comes up at no more than this (rad/s): the weight then rises to under the point where
         // it would go over the front wheel, and it drops back
-        noseRad: 2.3, noseShare: 0.13, frontM: 0.68, stepS: 1 / 120, passes: 5, skinM: 0.006, climbM: 0.02,
+        noseRad: 2.3, noseShare: 0.13, frontM: 0.68, stepS: 1 / 120, passes: 5, skinM: 0.006, climbM: 0.01,
         // On its side the bars fall over to their stop (rad), the lower end ahead, at this share a second
-        lock: 0.56, barS: 5
+        lock: 0.56, barS: 5,
+        // A rail gives way (Barrier) to a place of it that goes into it at over railMs (m/s), against a bike of railKg; the rub along it, and
+        // the share of its height off the bike's middle that turns the bike
+        railMs: 0.6, railKg: 200, railRub: 0.3, railRolls: 0.2
     };
     const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
     let ways = null;
@@ -153,7 +156,7 @@ const Tumble = (() => {
             }
             this.touches = down.length;
             const grip = this.grip * (down.length && this.holds ? this.holds(c.x, c.z) : 1);
-            if (this.walls) this.against(down);
+            if (this.walls) this.against(down, dt);
             for (let pass = 0; pass < RULE.passes && down.length; pass++) for (const one of down) {
                 r.set(one.x, one.y, one.z);
                 a.crossVectors(w, r).add(v);
@@ -175,21 +178,48 @@ const Tumble = (() => {
             if (deep > 0) c.y += deep;
         }
 
-        // The places of it that are in a wall push it back as those on the road do, and it is put out by the deepest
-        against(down) {
-            const { c, q, at, walls, put } = this;
+        // The places of it that are in a wall push it back as those on the road do, and it is put out by the deepest. A rail
+        // that gives way (Barrier) goes back before it instead, and takes from its speed what the force of that takes
+        against(down, dt) {
+            const { c, q, at, walls, put, a, b, r, t, w, v } = this;
+            let held = false;
             walls.near(c.x, c.y, c.z);
             if (!walls.list.length) return;
             for (let go = 0; go < 3; go++) {
-                let deep = 0, x = 0, y = 0, z = 0;
+                let deep = 0, x = 0, y = 0, z = 0, rail = null;
                 for (const point of this.points) {
                     at.copy(point.r).applyQuaternion(q);
                     const hit = walls.at(at.x + c.x, at.y + c.y, at.z + c.z);
                     if (!hit) continue;
+                    if (hit.yields && -a.crossVectors(w, at).add(v).dot(t.set(hit.nx, 0, hit.nz)) > RULE.railMs) {
+                        if (!rail || hit.deep > rail.deep) rail = { yields: hit.yields, deep: hit.deep, nx: hit.nx, nz: hit.nz, x: at.x, y: at.y, z: at.z };
+                        continue;
+                    }
                     if (!go) down.push({ x: at.x, y: at.y, z: at.z, n: V(hit.nx, hit.ny, hit.nz), rolls: false });
                     if (hit.deep > deep) { deep = hit.deep; x = hit.nx; y = hit.ny; z = hit.nz; }
                 }
-                if (deep < 1e-4) return;
+                if (rail && rail.deep > 1e-3) {
+                    // (the beam lies along the whole side of it, its posts lean with it: it does not roll the bike over itself)
+                    r.set(rail.x, rail.y * RULE.railRolls, rail.z);
+                    const n = V(rail.nx, 0, rail.nz), rest = rail.yields.push(rail.x + c.x, rail.z + c.z, -rail.nx, -rail.nz, rail.deep);
+                    if (!held && rest < rail.deep) {
+                        held = true;
+                        const take = (way, speed) => speed / (1 + b.crossVectors(this.spun(r, way, this.k), r).dot(way));
+                        const much = Math.min(take(n, -a.crossVectors(w, r).add(v).dot(n)), rail.yields.newtons / RULE.railKg * dt);
+                        this.push(r, n, much);
+                        // (and it scrapes along it)
+                        a.crossVectors(w, r).add(v);
+                        t.copy(a).addScaledVector(n, -a.dot(n));
+                        const slides = t.length();
+                        if (slides > 1e-3) { t.divideScalar(-slides); this.push(r, t, Math.min(take(t, slides), RULE.railRub * much)); }
+                    }
+                    // (as far as it goes, it stops what is left as a wall does)
+                    if (rest > Math.max(deep, 1e-3)) {
+                        down.push({ x: rail.x, y: rail.y * RULE.railRolls, z: rail.z, n, rolls: false });
+                        deep = rest; x = rail.nx; y = 0; z = rail.nz;
+                    }
+                }
+                if (deep < 1e-4) { if (rail) continue; return; }
                 // (onto a wall's top it climbs no faster than this: put up on it at once, it hopped along the wall in the air)
                 if (y > 0.5) deep = Math.min(deep, RULE.climbM);
                 c.x += x * deep; c.y += y * deep; c.z += z * deep;

@@ -4788,3 +4788,17 @@ nothing, letting go of Cmd lets go of every key, and one press lifts the front f
   length per folder). A river over 4 m wide is hidden only under 3 m of land or more.
 - Points where drawn water climbs over 0.3 m, all folders: 25 811 before, 4 093 after, of about 340 000. What is left is
   water beside roads and houses.
+
+## Rails that give way, a straight overhead line, and the flute player on the Oberalp leg (2026-12-31)
+
+- A crash barrier bends out by up to 1.1 m (20 kN) and still catches a loose bike; the posts nearest lean, then come out of the ground. A tube railing (14 kN over 0.6 m) and a timber fence (8 kN over 0.4 m) are solid now: they bend, and break past that. The test's bike goes through a railing at 12 m/s straight in and not at 9 (js/world/barriers.js). Both were ridden through before, so `edge-solid` says otherwise now.
+- The bent length is drawn by its own mesh and stays until its tile is let go or a new ride starts. Concrete parapets and the dams' crest rails do not bend.
+- A loose bike's own step is longer than a rail is thick: a place of it that is through the rail while its middle is not counts as in it.
+- A crashed bike throws up dirt and sparks only while something of it touches the ground (`Vehicle.scrapes`).
+- `climbM` 0.01: the wall top test of the change before missed its limit by 0.6 mm.
+- The overhead line runs straight from mast to mast, closer together in a bend, with a sagging carrier and droppers. Paler too.
+- Two railway bridges with under 14 m of open track between them are one (the Oberalp's rack line over the road at km 6.6), with a pier at either side of the gap clear of the road. A bridge's end block goes down past the lowest land under it.
+- The flute player and five more places in Andermatt were not on the list of Hospental to Oberalp, which rides past them; nor were Lauterbrunnen's street flags on the leg to Grindelwald.
+- The overhead label of a ghost has the rider's round picture and their name, no time ("LR ALE").
+- Lift chairs hang 80 m apart (26 before), gondolas 180 m (72), drag bars 45 m (14).
+- Frame time not measured. WebGPU not looked at.

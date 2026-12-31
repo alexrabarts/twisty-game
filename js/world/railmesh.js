@@ -74,7 +74,7 @@ class RailMesh {
             // not change colour where the painted one takes over at NEAR_M)
             trackFar: { standard: [0.49, 0.473, 0.45], metre: [0.412, 0.396, 0.371] }, formation: [0.42, 0.39, 0.34],
             sleeper: [0.54, 0.53, 0.5], sleeperOld: [0.33, 0.27, 0.22], railSide: [0.33, 0.27, 0.23], railHead: [0.66, 0.66, 0.67], rack: [0.3, 0.29, 0.28],
-            mast: [0.56, 0.57, 0.58], wire: [0.2, 0.18, 0.16],
+            mast: [0.56, 0.57, 0.58], wire: [0.42, 0.41, 0.4],
             concrete: [0.6, 0.59, 0.56], concreteDark: [0.42, 0.41, 0.39], stone: [0.55, 0.52, 0.47], lining: [0.2, 0.2, 0.2], void: [0.03, 0.03, 0.03],
             platform: [0.44, 0.44, 0.43], platformEdge: [0.78, 0.77, 0.72], plaster: [0.86, 0.82, 0.72], timber: [0.45, 0.32, 0.21], roof: [0.3, 0.3, 0.32],
             window: [0.12, 0.13, 0.15], door: [0.32, 0.22, 0.15], post: [0.35, 0.36, 0.37], signWhite: [0.92, 0.92, 0.9], soffit: [0.72, 0.71, 0.68], frame: [0.88, 0.86, 0.8], signRed: [0.75, 0.1, 0.08], panel: [0.42, 0.42, 0.4]
@@ -320,9 +320,8 @@ class RailMesh {
                 farEnd = j;
                 this.bedFar(out, pc, i, j);
                 if (pc.section.wired && !(f & F.siding)) {
-                    const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, j), y = pc.section.wired.contactY, w = Math.max(0.05, Math.hypot(a.x - this.cx, a.z - this.cz) * 0.0009);
-                    const ya = Math.min(y, this.lineTop(pc, i, 0, j) - 0.08), yb = Math.min(y, this.lineTop(pc, j, i, pc.n) - 0.08);
-                    RailMesh.quad(out, RailMesh.at(a, 0, ya - w), RailMesh.at(b, 0, yb - w), RailMesh.at(b, 0, yb + w), RailMesh.at(a, 0, ya + w), RailMesh.COLOUR.wire);
+                    const a = this.lineAt(pc, pc.s[i], 0), b = this.lineAt(pc, pc.s[j], 0), w = Math.max(0.05, Math.hypot(a.x - this.cx, a.z - this.cz) * 0.0009);
+                    RailMesh.quad(out, [a.x, a.contact - w, a.z], [b.x, b.contact - w, b.z], [b.x, b.contact + w, b.z], [a.x, a.contact + w, a.z], RailMesh.COLOUR.wire);
                 }
                 if (f & F.bridge) this.deck(out, pc, i, j, false);
                 if (f & F.gallery) this.gallery(out, pc, i, j, false);
@@ -352,7 +351,14 @@ class RailMesh {
             this.bedEnd(out, pc, end, end === 0 ? -1 : 1);
             if (this.rail.openEnds && this.rail.openEnds.has(`${pc.id}:${end}`)) this.buffer(out, pc, end, end === 0 ? -1 : 1);
         }
-        for (const s of pc.piers || []) {
+        // (and either side of what the map left open between two bridges: the first place clear of the road)
+        const piers = [...(pc.piers || [])];
+        for (const [at, way] of pc.joints || []) for (let k = at; k > 0 && k + 1 < pc.n && Math.abs(k - at) < 5; k += way) {
+            if (!(pc.f[k] & F.bridge)) break;
+            const fr = RailMesh.frame(pc, k), clear = [-1, 0, 1].every(u => this.roadIn(fr.x + fr.rx * u * 1.8, fr.z + fr.rz * u * 1.8, fr.y - 20, fr.y, 1.6) === null);
+            if (clear) { if (!piers.some(s => Math.abs(s - pc.s[k]) < 12)) piers.push(pc.s[k]); break; }
+        }
+        for (const s of piers) {
             const p = WorldRail.pointAt(pc, s);
             if (Math.hypot(p.x - cx, p.z - cz) > RailMesh.FAR_M) continue;
             this.pier(out, pc, p);
@@ -787,8 +793,58 @@ class RailMesh {
         return list;
     }
 
-    // The overhead line over segment i: the contact wire and the catenary over each track, and a mast where the
-    // piece's metres pass a multiple of the masts' spacing (none in a tube; one beside a gallery's roof is its own)
+    // Where a piece's overhead line is held: at every mastM, closer in a bend or over a change of grade, so that a straight
+    // wire from one to the next is within SPAN_OFF_M of its track (more only where that would need spans under SPAN_LEAST_M: 0.8 m at a radius of 80), and at the decks it goes down under. (`mast`: a mast
+    // stands there.) A wire is pulled tight: it ran round each bend with the rails, and no wire does
+    static get SPAN_OFF_M() { return 0.45; }
+    static get SPAN_LEAST_M() { return 14; }
+    // How far the wire runs to one side and to the other of its track at the masts, so it does not wear a groove
+    static get STAGGER_M() { return 0.18; }
+    spansOf(pc) {
+        if (!this.spans) this.spans = new Map();
+        let list = this.spans.get(pc.id);
+        if (list) return list;
+        const W = pc.section.wired, length = pc.s[pc.n - 1], at = new Map([[0, false], [length, false]]);
+        const point = s => { let lo = 0, hi = pc.n - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (pc.s[mid] <= s) lo = mid; else hi = mid; } const t = (s - pc.s[lo]) / (pc.s[hi] - pc.s[lo] || 1); return { i: lo, t, fr: RailMesh.frame(pc, lo, t) }; };
+        for (let s = W.mastM; s < length; s += W.mastM) at.set(s, true);
+        const split = (a, b) => {
+            const p = point(a).fr, q = point(b).fr;
+            let off = 0;
+            for (let i = point(a).i + 1; i < pc.n && pc.s[i] < b; i++) {
+                const t = (pc.s[i] - a) / (b - a);
+                off = Math.max(off, Math.hypot(p.x + (q.x - p.x) * t - pc.x[i], p.y + (q.y - p.y) * t - pc.y[i], p.z + (q.z - p.z) * t - pc.z[i]));
+            }
+            if (off <= RailMesh.SPAN_OFF_M || (b - a) / 2 < RailMesh.SPAN_LEAST_M) return;
+            const mid = (a + b) / 2;
+            at.set(mid, true); split(a, mid); split(mid, b);
+        };
+        const rows = [...at.keys()].sort((a, b) => a - b);
+        for (let k = 0; k + 1 < rows.length; k++) split(rows[k], rows[k + 1]);
+        for (const d of this.decksOver(pc)) if (!at.has(pc.s[d.k])) at.set(pc.s[d.k], false);
+        list = [...at].sort((a, b) => a[0] - b[0]).map(([s, mast], k) => {
+            const { i, t, fr } = point(s), top = Math.min(this.lineTop(pc, i), this.lineTop(pc, Math.min(pc.n - 1, i + 1)));
+            const off = mast ? RailMesh.STAGGER_M * (k % 2 ? 1 : -1) : 0;
+            return { s, mast, i, t, fr, top, contact: Math.min(W.contactY, top - 0.12), carrier: Math.min(W.catenaryY, top), tracks: RailMesh.tracks(pc, i, t).map(u => u + off) };
+        });
+        this.spans.set(pc.id, list);
+        return list;
+    }
+
+    // The wires over track `k` at `s` metres along a piece: { x, z, contact, carrier } (heights). The carrier sags between
+    // its masts, and the contact wire hangs from it
+    lineAt(pc, s, k) {
+        const list = this.spansOf(pc);
+        let lo = 0, hi = list.length - 1;
+        while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (list[mid].s <= s) lo = mid; else hi = mid; }
+        const a = list[lo], b = list[hi], t = Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s || 1))), mix = (p, q) => p + (q - p) * t;
+        const u = a.tracks[Math.min(k, a.tracks.length - 1)], v = b.tracks[Math.min(k, b.tracks.length - 1)];
+        const contact = mix(a.fr.y + a.contact, b.fr.y + b.contact), carrier = mix(a.fr.y + a.carrier, b.fr.y + b.carrier);
+        const sag = Math.min(0.75 * (carrier - contact), (b.s - a.s) ** 2 / 3000) * 4 * t * (1 - t);
+        return { x: mix(a.fr.x + a.fr.rx * u, b.fr.x + b.fr.rx * v), z: mix(a.fr.z + a.fr.rz * u, b.fr.z + b.fr.rz * v), contact, carrier: carrier - sag };
+    }
+
+    // The overhead line over segment i: the contact wire and the catenary over each track with the droppers between them, and
+    // the masts it is held at (none in a tube; one beside a gallery's roof is its own)
     wires(out, pc, i) {
         const C = RailMesh.COLOUR, W = pc.section.wired;
         const a = RailMesh.frame(pc, i), b = RailMesh.frame(pc, i + 1);
@@ -799,23 +855,32 @@ class RailMesh {
         // (a wire a pixel or so wide at any distance: its thickness grows with the distance from where the mesh is made)
         const w = Math.max(0.015, dist * 0.0009);
         const catenary = pc.f[i] & WorldRail.FLAG.gallery ? Math.min(W.catenaryY, tubeRoof) : W.catenaryY;
-        const ta = this.lineTop(pc, i), tb = this.lineTop(pc, i + 1);
-        const ub = RailMesh.tracks(pc, i, 1);
-        for (const [k, u] of RailMesh.tracks(pc, i).entries()) {
-            for (const [y, under] of near ? [[W.contactY, 0.12], [catenary, 0]] : [[W.contactY, 0.12]]) {
-                const ya = Math.min(y, ta - under), yb = Math.min(y, tb - under);
-                RailMesh.quad(out, RailMesh.at(a, u, ya - w), RailMesh.at(b, ub[k], yb - w), RailMesh.at(b, ub[k], yb + w), RailMesh.at(a, u, ya + w), C.wire);
+        const s0 = pc.s[i], s1 = pc.s[i + 1], roof = [a.y + catenary, b.y + catenary], wide = W.catenaryY > catenary;
+        for (const k of RailMesh.tracks(pc, i).keys()) {
+            // (the ends of the segment, and the masts inside it: the wires turn there)
+            const cuts = [s0, ...this.spansOf(pc).filter(p => p.s > s0 + 0.01 && p.s < s1 - 0.01).map(p => p.s), s1], at = cuts.map(s => this.lineAt(pc, s, k));
+            for (let q = 0; q + 1 < at.length; q++) for (const name of near ? ['contact', 'carrier'] : ['contact']) {
+                const p = at[q], r = at[q + 1], ya = wide ? Math.min(p[name], roof[0]) : p[name], yb = wide ? Math.min(r[name], roof[1]) : r[name], h = name === 'carrier' ? w * 0.8 : w;
+                RailMesh.quad(out, [p.x, ya - h, p.z], [r.x, yb - h, r.z], [r.x, yb + h, r.z], [p.x, ya + h, p.z], C.wire);
+            }
+            // (a dropper every other sample)
+            if (dist < RailMesh.DETAIL_M * 2 && i % 2 === 0 && !wide && at[0].carrier - at[0].contact > 0.1) {
+                const p = at[0], h = w * 0.6;
+                RailMesh.quad(out, [p.x - a.rz * h, p.contact, p.z + a.rx * h], [p.x + a.rz * h, p.contact, p.z - a.rx * h], [p.x + a.rz * h, p.carrier, p.z - a.rx * h], [p.x - a.rz * h, p.carrier, p.z + a.rx * h], C.wire);
             }
         }
         if (pc.f[i] & WorldRail.FLAG.gallery) return;
         // (no mast in a road: none within MAST_CLEAR_M of a level crossing or a track laid in a road's paving)
         for (let k = i; k >= 0 && pc.s[i] - pc.s[k] < RailMesh.MAST_CLEAR_M; k--) if (pc.f[k] & WorldRail.FLAG.crossing) return;
         for (let k = i; k < pc.n && pc.s[k] - pc.s[i] < RailMesh.MAST_CLEAR_M; k++) if (pc.f[k] & WorldRail.FLAG.crossing) return;
-        if (Math.floor(pc.s[i + 1] / W.mastM) === Math.floor(pc.s[i] / W.mastM)) return;
-        const t = (Math.floor(pc.s[i + 1] / W.mastM) * W.mastM - pc.s[i]) / (pc.s[i + 1] - pc.s[i]);
-        const fr = RailMesh.frame(pc, i, t);
-        const tracks = RailMesh.tracks(pc, i, t);
-        const u = tracks[tracks.length - 1] + pc.section.bedHalf + 0.5;
+        for (const held of this.spansOf(pc)) if (held.mast && held.i === i) this.mast(out, pc, held);
+    }
+
+    // The mast at a place the line is held at, its two arms out over the tracks
+    mast(out, pc, { i, fr, top: line, contact, carrier, tracks: held, t }) {
+        const C = RailMesh.COLOUR, W = pc.section.wired, tracks = RailMesh.tracks(pc, i, t), bridge = (pc.f[i] & WorldRail.FLAG.bridge) !== 0;
+        // (on a bridge it is bolted to the deck's side: beside the bed as elsewhere, it stood in the air)
+        const u = tracks[tracks.length - 1] + pc.section.bedHalf + (bridge ? -0.24 : 0.5);
         const foot = RailMesh.at(fr, u, pc.section.formationY);
         // (no mast on another track's bed: the next track's side, else none)
         const blocked = p => this.rail.near(p[0], p[2], 6).some(o => o.pc.id !== pc.id && o.d < WorldRail.bedHalf(o.pc, o.i) + 0.3 && Math.abs(o.y - pc.y[i]) < 3);
@@ -827,11 +892,11 @@ class RailMesh {
             const other = RailMesh.at(fr, -u, pc.section.formationY);
             if (blocked(other) || inRoad(other)) return;
         }
-        const line = Math.min(ta, tb), high = Math.min(W.catenaryY, line), low = Math.min(W.contactY + 0.35, line - 0.12);
-        const mu = side * u, top = high + 0.5;
-        const mast = RailMesh.at(fr, mu, (pc.section.formationY + top) / 2);
-        RailMesh.box(out, mast[0], mast[1], mast[2], 0.32, top - pc.section.formationY, 0.32, fr.heading, C.mast);
-        for (const y of [low, high]) RailMesh.beam(out, RailMesh.at(fr, mu, y), RailMesh.at(fr, tracks[0] - side * 0.4, y), 0.09, C.mast);
+        const high = carrier, low = Math.min(contact + 0.35, line - 0.12);
+        const mu = side * u, top = high + 0.5, base = bridge ? 0.2 - WorldRail.DECK_M : pc.section.formationY;
+        const mast = RailMesh.at(fr, mu, (base + top) / 2);
+        RailMesh.box(out, mast[0], mast[1], mast[2], 0.32, top - base, 0.32, fr.heading, C.mast, bridge);
+        for (const y of [low, high]) RailMesh.beam(out, RailMesh.at(fr, mu, y), RailMesh.at(fr, (side > 0 ? Math.min(...held) : Math.max(...held)) - side * 0.2, y), 0.09, C.mast);
     }
 
     // A bridge's deck from sample i to j: the ballast's trough (its top), the deck's sides and soffit, and at the near
@@ -868,9 +933,14 @@ class RailMesh {
     abutment(out, pc, i) {
         const C = RailMesh.COLOUR;
         const fr = RailMesh.frame(pc, i);
-        const land = this.landAt(fr.x, fr.z);
-        const top = fr.y + pc.section.formationY, bottom = (land === null ? fr.y - 6 : Math.min(land, top)) - 1.5;
         const half = WorldRail.bedHalf(pc, i) + 0.6, M = RailMesh.ABUTMENT_M / 2;
+        // (down past the lowest land under any of it: by the land at its middle its corner hung over a slope)
+        let land = null;
+        for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) {
+            const y = this.landAt(fr.x + fr.rx * half * u + Math.sin(fr.heading) * M * v, fr.z + fr.rz * half * u + Math.cos(fr.heading) * M * v);
+            if (y !== null) land = Math.min(land ?? Infinity, y);
+        }
+        const top = fr.y + pc.section.formationY, bottom = (land === null ? fr.y - 6 : Math.min(land, top)) - 1.5;
         // (`land`: the way along the track that is off the bridge. Out of a road that runs close under the bridge's end:
         // from the first place clear of it back to the land)
         const land1 = pc.f[i] & WorldRail.FLAG.bridge ? -1 : 1, fx = Math.sin(fr.heading) * land1, fz = Math.cos(fr.heading) * land1;

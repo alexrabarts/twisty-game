@@ -118,6 +118,7 @@ class WorldRail {
             }
         }
         this.closeHills();
+        this.joinBridges();
         this.closeCulverts();
         // The ends no other track carries on from: a buffer stop stands there (RailMesh.buffer)
         this.openEnds = new Set();
@@ -157,7 +158,7 @@ class WorldRail {
             [465.3, -8792.6, 461.9, -8842.5], [469.3, -8787.2, 465.3, -8845.9], [1038.6, -8754.0, 1036.4, -8750.1], [758.9, -7545.0, 762.7, -7541.8],
             [784.9, -7528.8, 766.6, -7543.2], [64.3, -4092.6, 73.4, -4126.3], [73.9, -4091.0, 78.8, -4110.2], [78.9, -4092.2, 81.9, -4106.7],
             [84.3, -4148.7, 79.2, -4129.7], [104.2, -4153.3, 101.6, -4143.8], [22.0, -3701.6, 21.4, -3696.8], [-233.3, -3311.4, -221.8, -3332.9],
-            [-26234.2, -6082.3, -26171.1, -6091.4], [-8511.2, 5217.3, -8534.5, 5198.5], [-17653.4, 8432.1, -17651.8, 8417.4]
+            [-26234.2, -6082.3, -26171.1, -6091.4], [-8511.2, 5217.3, -8534.5, 5198.5], [-17653.4, 8432.1, -17651.8, 8417.4], [84.3, -4148.7, 79.2, -4129.7], [-47703.1, -11460.8, -47722.7, -11452.2]
         ];
     }
 
@@ -174,6 +175,26 @@ class WorldRail {
             // (not at a piece's end: the bridge may go on in the next)
             if (i > 0 && j + 1 < pc.n && pc.s[j] - pc.s[i] < WorldRail.CULVERT_M && !(pc.piers || []).some(s => s >= pc.s[i] && s <= pc.s[j])) for (let k = i; k < j; k++) pc.f[k] &= ~F.bridge;
             i = j;
+        }
+    }
+
+    // Two bridges of one piece with less than JOIN_M of open track between them are one: the map breaks a bridge off where a
+    // road goes under it, and the bed there hung between the two as a thin slab with an edge of its own (the Oberalp's rack
+    // line, over the road at km 6.6). `pc.joints`: [sample, the way off the gap] at both sides of it, for a pier each
+    static get JOIN_M() { return 14; }
+    joinBridges() {
+        const F = WorldRail.FLAG, solid = F.tunnel | F.crossing | F.gallery;
+        for (const pc of this.pieces) {
+            pc.joints = [];
+            for (let i = 1; i + 1 < pc.n; i++) {
+                if (pc.f[i] & F.bridge || !(pc.f[i - 1] & F.bridge)) continue;
+                let j = i;
+                while (j + 1 < pc.n && !(pc.f[j] & (F.bridge | solid)) && pc.s[j] - pc.s[i] < WorldRail.JOIN_M) j++;
+                if (j + 1 >= pc.n || !(pc.f[j] & F.bridge) || pc.s[j] - pc.s[i] >= WorldRail.JOIN_M) continue;
+                for (let k = i; k < j; k++) pc.f[k] |= F.bridge;
+                pc.joints.push([i, -1], [j, 1]);
+                i = j;
+            }
         }
     }
 

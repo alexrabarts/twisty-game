@@ -30,6 +30,8 @@ const Wreck = (() => {
         slideMs: 5,
         // Under this closing speed and this pace (m/s) a hit only stops the bike, and it is dropped where it stands
         dropMs: 9.5,
+        // Into a rail that gives way: the shares of a wall's stop, turn and dent it has at the first touch, and its own dropMs
+        rail: { stops: 0.12, turns: 0.35, dents: 0.35, dropMs: 5 },
         // The belt: how far it lets a chest go ahead and to a side, and the seat back (m), and how hard it holds then (a
         // second); how strongly a chest and a head come back up (1/s2) and how that dies away (1/s); how far an arm can
         // go to the dashboard and to the door (m), and how far a neck bends (rad)
@@ -113,13 +115,17 @@ const Wreck = (() => {
                 their = CrashPhysics.body('wall', { x, z });
             }
             const out = this.out = CrashPhysics.hit(player, their, { x, z, nx, nz });
+            // (a rail that gives way never pushes harder than it takes to bend it: it dents the bike less, and stops it over the
+            // way it goes back, step by step: Tumble.Body.against)
+            const soft = !group && hit.yields ? RULE.rail : null;
+            if (soft) { out.a.dvx *= soft.stops; out.a.dvz *= soft.stops; out.a.spin *= soft.turns; out.a.crush *= soft.dents; }
             this.closing = out.closing;
             if (!(out.closing > 0)) { this.sliding = speed >= RULE.slideMs; this.severity = this.sliding ? Math.max(0, Math.min(0.45, (speed - 8) / 60)) : 0; return; }
             this.severity = CrashPhysics.severity(Math.max(out.a.crush, out.b.crush));
             const at = this.at = V(x, v.position.y + 0.62, z), n = V(nx, 0, nz);
 
             // At a crawl it is no crash to speak of: the bike stops against it and is dropped, and its rider goes down with it
-            if (out.closing < RULE.dropMs && speed < RULE.dropMs) {
+            if (out.closing < (soft || RULE).dropMs && speed < RULE.dropMs) {
                 this.dropped = v.dropped = true;
                 this.severity = 0;
                 if (v.velocity && v.velocity.set) v.velocity.set((player.vx + out.a.dvx) * 0.4, 0, (player.vz + out.a.dvz) * 0.4);
@@ -135,7 +141,7 @@ const Wreck = (() => {
                 if (Math.abs(left) > 0.8) v.crashAngle = left > 0 ? -Math.abs(v.crashAngle || 0.5) : Math.abs(v.crashAngle || 0.5);
                 const into = -(sin * nx + cos * nz);
                 v.fall = { kind: 'lowside', t: 0, from: v.leanAngle || 0, heading: v.yawAngle, yaw: 0, down: 0, x: v.position.x, z: v.position.z, thrown:
-                    { into, closing: out.closing, side: v.crashAngle > 0 ? 1 : -1, spin: Math.max(-7, Math.min(7, out.a.spin)) } };
+                    { into, closing: out.closing * (soft ? soft.turns : 1), side: v.crashAngle > 0 ? 1 : -1, spin: Math.max(-7, Math.min(7, out.a.spin)) } };
             }
 
             const spray = out.a.crush > 0.03, parts = Math.round(RULE.parts * this.severity);
@@ -530,7 +536,7 @@ const Wreck = (() => {
                 }
             }
             // (metal throws sparks off a hard road, none out of the grass)
-            if (this.v.speed > 7 && this.t > 0.3 && !(this.v.marks && this.v.groundHolds(this.v.position.x, this.v.position.z) > 1) && this.v.position.y - this.ground(this.v.position.x, this.v.position.z) < 0.3) {
+            if (this.v.speed > 7 && this.t > 0.3 && this.v.scrapes() && !(this.v.marks && this.v.groundHolds(this.v.position.x, this.v.position.z) > 1) && this.v.position.y - this.ground(this.v.position.x, this.v.position.z) < 0.3) {
                 this.spark = (this.spark || 0) - dt;
                 if (this.spark <= 0) {
                     this.spark = 0.07;

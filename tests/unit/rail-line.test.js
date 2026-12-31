@@ -29,4 +29,18 @@ describe('the overhead line under a road', () => {
         const { pc, draw } = straight(9);
         expect(draw.lineTop(pc, 48)).toBe(Infinity);
     });
+
+    test('is straight from mast to mast in a bend, near the track all the way, and the carrier hangs over the contact wire', () => {
+        const n = 101, R = 150, step = 3, col = f => Float64Array.from({ length: n }, (_, i) => f(i));
+        const pc = { id: 0, n, x: col(i => R * (1 - Math.cos(i * step / R))), y: col(() => 0), z: col(i => R * Math.sin(i * step / R)), s: col(i => i * step), f: new Uint16Array(n), heading: col(i => i * step / R), section: WorldRail.SECTION.narrow };
+        const draw = new RailMesh({ pieces: [pc], stations: [] }, {});
+        const masts = draw.spansOf(pc).filter(m => m.mast);
+        for (let k = 0; k + 1 < masts.length; k++) {
+            const [a, b, m] = [masts[k].s, masts[k + 1].s, (masts[k].s + masts[k + 1].s) / 2].map(s => draw.lineAt(pc, s, 0));
+            expect(Math.hypot((a.x + b.x) / 2 - m.x, (a.z + b.z) / 2 - m.z)).toBeLessThan(1e-6);
+            expect(m.carrier).toBeGreaterThan(m.contact + 0.1);
+            expect(m.carrier).toBeLessThan(a.carrier);
+        }
+        for (let i = 0; i < n; i++) { const p = draw.lineAt(pc, pc.s[i], 0); expect(Math.hypot(p.x - pc.x[i], p.z - pc.z[i])).toBeLessThan(RailMesh.SPAN_OFF_M + RailMesh.STAGGER_M + 0.1); }
+    });
 });
