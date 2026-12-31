@@ -4918,3 +4918,19 @@ ways (pace 9 to 28 m/s, leaned 14 degrees either way, off its lane): the lean we
 
 After: 851 times, the lean's rate 20.0 degrees a second (rms) for 35.5, and the handlebar over and back 1443 times for 3110. Every ride ends on its
 place. tests/unit/cutscene-smooth.test.js holds it on four roads; 11 of its 21 cases fail on the old code.
+
+## The bikes ride through no vehicle in the scene at a leg's end (2026-12-31)
+
+The owner: "when we transition to the cut scene, the bike rides through other vehicles". The game did not step the traffic in that scene: each
+vehicle stood still where it was and the bikes rode their ways without knowing of it.
+
+- `js/world/scenetraffic.js`: the bikes' rides are known whole before the scene starts, so each car, motorcycle and cyclist near them is given
+  a drive that keeps clear of all of them. It drives on as it was; or quicker, ahead of the group in its lane; or stops short of where the
+  bikes cross and goes on once they are by. One that no drive keeps clear is taken off the road.
+- Measured on 20 legs, 16 rides each, 1102 vehicles put on the 100 m before the turn-in, both ways, and among the group
+  (tests/helpers/world-scene-traffic.mjs): no bike in a vehicle, moving or parked. Standing still as before, 260 of them were in a bike's way.
+  (The traffic's range ends at the turn-in on nearly every leg: placed past it, a vehicle is not drawn and proves nothing.)
+- Taken off the road in the camera's view: 2 of the 1102, cyclists 5 and 11 m ahead of the player at 20 m/s. Behind the camera: 164, most of
+  them put level with a rider of the group.
+- In the page (Lookout to Andermatt): 3.6 ms for the plan and 0.05 ms a frame, no overlap; a car coming the other way stopped, let the group
+  by and went on after 7.9 s. The scene's own look with cars was not judged from a played ride.
