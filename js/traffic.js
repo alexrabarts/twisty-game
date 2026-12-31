@@ -1466,6 +1466,8 @@ class CrewGroup {
         const row = car ? [line[j].car] : null;
         while (car && front > 0 && line[front - 1].car && line[front - 1].s - line[front].s < P.car.roomM + line[front - 1].car.half + line[front].car.half) row.push(line[--front].car);
         const ahead = line[front], gap = ahead.s - ride.s;
+        // (a car that lies there after a crash is not passed but gone round: RoadWrecks.round)
+        if ((row || [ahead.ride && ahead.ride.bike]).some(one => one && one.wrecked)) return;
         if (ahead.ride ? ahead.ride.pass.phase || ahead.ride.state !== 'ride' : !ahead.car && !this.playerPassable()) return;
         // It passes up to gainMs faster than the other, within its most, and not at all under gainMinMs
         const gain = Math.min(car ? P.car.gainMs : real ? P.real.gainMs : P.gainMs, bike.baseSpeed * ride.own.most - ahead.speed);
@@ -2136,6 +2138,13 @@ class Traffic {
         this.initializeMotorcycles();
         this.clearOfRoadworks();
         this.startCyclists();
+        this.startWrecks();
+    }
+
+    // The traffic's own accidents (js/world/roadwrecks.js)
+    startWrecks() {
+        if (this.wrecks) this.wrecks.dispose();
+        this.wrecks = typeof RoadWrecks !== 'undefined' && RoadWrecks.on(this.environment) ? new RoadWrecks(this) : null;
     }
 
     // Cyclists on the mountain legs (js/world/cyclists.js); the cars and the group pass them with room
@@ -2213,7 +2222,11 @@ class Traffic {
             // A rider of the group passing (CrewGroup) is not held by the one it passes, which is beside it
             const ride = v.vehicle.ride;
             const passing = ride && (ride.pass.phase === 'out' || ride.pass.phase === 'by' || ride.pass.phase === 'back') ? ride.pass.target : null;
+            // (one that does not see the one ahead, and then can no longer stop behind it as it should: RoadWrecks)
+            const lapse = v.vehicle.lapse && v.vehicle.lapse.kind === 'late' ? v.vehicle.lapse : null;
             for (const o of queue) {
+                // (what lies there after a crash of the traffic's is gone round, or stood before, by where it lies: RoadWrecks.round)
+                if (o.vehicle && (o.vehicle.roadWreck || (lapse && lapse.blind && o.vehicle === lapse.of))) continue;
                 if (o === v || o.direction !== v.direction || o.parked || (o.rider && moving)) continue;
                 // (once it is out beside it, clear across: CrewGroup.passing; until then it follows it)
                 if (passing && ride.pass.clear && o.vehicle && (o.vehicle.ride === passing || (passing.car && CrewGroup.goesBy(ride, o.vehicle)))) continue;
@@ -2233,7 +2246,7 @@ class Traffic {
                 const pa = v.vehicle.carGroup || v.vehicle.bikeGroup, pb = o.vehicle && (o.vehicle.carGroup || o.vehicle.bikeGroup);
                 const cut = pb && ahead < 20 && (v.vehicle.carGroup || o.vehicle.carGroup) ? Math.max(0, ahead - Math.hypot(pb.position.x - pa.position.x, pb.position.z - pa.position.z)) : 0;
                 const room = ahead - cut - v.half - o.half - long - (v.verge ? GROUP.wait.slotGapM : Roadworks.QUEUE_GAP_M);
-                hold = Math.min(hold, room);
+                if (!lapse || o.vehicle !== lapse.of) hold = Math.min(hold, room);
                 plan = Math.min(plan, room + (o.speed > 0 ? o.speed * o.speed / (2 * o.brake) : 0));
             }
             // (nor by a player behind the car it passes, once it is out clear of it: the player may be on its own way out)
@@ -2427,6 +2440,8 @@ class Traffic {
         const playerS = playerSegment === null ? null : route.fromUnits(playerSegment);
         for (let slot = 0; slot < this.cars.length; slot++) {
             const car = this.cars[slot];
+            // (what lies there after a crash stays until it is cleared away)
+            if (car.wrecked) { this.showCar(car, playerS, range); continue; }
             if (car.direction > 0) {
                 this.respawnAhead(slot, playerS, range);
                 continue;
@@ -2677,6 +2692,7 @@ class Traffic {
 
     drawn(alpha) {
         const t = Math.min(1, Math.max(0, Number.isFinite(alpha) ? alpha : 1));
+        if (this.wrecks) this.wrecks.drawn();
         for (const v of this.drawList()) {
             const g = v.carGroup || v.bikeGroup, d = v.draw;
             if (!d || !d.live || d.group !== g || v.wrecked) continue;
@@ -2725,6 +2741,8 @@ class Traffic {
         // and in a world's rain or snow by day), and in a tube
         const lamps = Traffic.headlightsOn(this.lightLevel);
         this.holdForRoadworks(player);
+        const playerS = playerSegment === null ? null : this.environment.route.fromUnits(playerSegment);
+        if (this.wrecks) this.wrecks.before(deltaTime, player, playerS);
         if (this.cyclists) this.cyclists.step(deltaTime, player, playerSegment);
         // A world's group: each rider's share of its pace, its passes and its stops (CrewGroup), on top of the following rule
         if (this.group) this.group.step(deltaTime, player, this.lastLead || null);
@@ -2762,6 +2780,7 @@ class Traffic {
         if (world) {
             this.playerAt = playerPosition && playerPosition.isVector3 ? playerPosition : null;
             this.respawnWorldCars(playerSegment);
+            if (this.wrecks) this.wrecks.after(deltaTime, player, playerS);
         }
         
         if (collisionResult) {
@@ -2770,7 +2789,7 @@ class Traffic {
 
         // The player against the crew of a world: a bump or a crash (a leg's riders are not solid: they chase and pass
         // the player by the legs' own rules, which would run them into its back)
-        const touched = mine ? this.contact(player, mine, deltaTime) || (this.cyclists ? this.cyclists.contact(player, mine, deltaTime) : null) : null;
+        const touched = mine ? this.contact(player, mine, deltaTime) || (this.cyclists ? this.cyclists.contact(player, mine, deltaTime) : null) || (this.wrecks ? this.wrecks.contact(player, mine) : null) : null;
         
         // Check spacing between cars going same direction (a leg's: a world's cars follow by holdForRoadworks)
         for (let i = 0; i < (world ? 0 : this.cars.length); i++) {
@@ -2896,9 +2915,9 @@ class Traffic {
     }
 
     // Every pair of boxes that are in each other among the crew in sight, the cars and (when given) the player:
-    // [{a, b, deep}]. The following rule keeps this empty; the tests and a console read it
+    // [{a, b, deep}], but those a crash has put there. The following rule keeps this empty; the tests and a console read it
     overlaps(player = null) {
-        const all = [...this.motorcycles.filter(bike => bike.bikeGroup.visible), ...this.cars.filter(car => car.carGroup.visible)];
+        const all = [...this.motorcycles.filter(bike => bike.bikeGroup.visible && !bike.wrecked), ...this.cars.filter(car => car.carGroup.visible && !car.wrecked)];
         const boxes = all.map(vehicle => Traffic.boxOf(vehicle));
         if (player) { all.push(player); boxes.push(Traffic.playerBox(player)); }
         const found = [];
@@ -2919,6 +2938,7 @@ class Traffic {
         if (!route.laneCurve) return;
         if (this.group) this.group.gather(s);
         if (this.cyclists) this.cyclists.clearAt(s);
+        if (this.wrecks) this.wrecks.clearAt(s);
         const rule = CONTACT.restart;
         const range = legSegmentRange(this.environment);
         const sOf = bike => route.fromUnits(bike.currentSegment + bike.segmentProgress);
@@ -3000,6 +3020,7 @@ class Traffic {
     }
 
     reset() {
+        if (this.wrecks) this.wrecks.dispose();
         this.cars.forEach(car => car.remove());
         this.motorcycles.forEach(motorcycle => motorcycle.remove());
         this.cars = [];
@@ -3008,6 +3029,7 @@ class Traffic {
         this.initializeMotorcycles();
         this.clearOfRoadworks();
         this.startCyclists();
+        this.startWrecks();
     }
 }
 
@@ -4444,10 +4466,12 @@ class AIMotorcycle {
     // has gone (Traffic.contact sets nudgeFree): never across the road toward a bike that is there
     stepNudge(deltaTime) {
         const held = this.nudgeFree === false;
+        // (round a crash of the traffic's: RoadWrecks.round)
         // (room for a cyclist, toward the middle of the road: Cyclists.share)
-        const want = held ? this.nudgeWant || 0 : this.roomFor ? this.nudgeRoom(-Route.keepRight(this.direction) * this.roomFor) : 0, now = this.nudge || 0;
+        const round = !held && Number.isFinite(this.round);
+        const want = held ? this.nudgeWant || 0 : round ? this.round : this.roomFor ? this.nudgeRoom(-Route.keepRight(this.direction) * this.roomFor) : 0, now = this.nudge || 0;
         if (now === want) return;
-        const most = (held ? CONTACT.bump.shoveMs : CONTACT.nudge.backMs) * deltaTime;
+        const most = (held ? CONTACT.bump.shoveMs : round || Math.abs(now) > CONTACT.nudge.mostM ? Math.min(2, Math.max(0.35, (this.currentSpeed || 0) * 0.25)) : CONTACT.nudge.backMs) * deltaTime;
         this.nudge = now + Math.max(-most, Math.min(most, want - now));
         if (!held && this.nudge === 0) this.nudgeWant = 0;
     }

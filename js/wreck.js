@@ -66,7 +66,9 @@ const Wreck = (() => {
         }
 
         begin(wall) {
-            const { v, other } = this, group = groupOf(other), hit = v.riderHit;
+            // (what the traffic's own crash left about here is this one's from now on)
+            if (this.traffic && this.traffic.wrecks) this.traffic.wrecks.hand(this);
+            const { v, other } = this, lies = other && this.bodies.find(one => one.other === other), group = lies ? lies.group : groupOf(other), hit = v.riderHit;
             const heading = Number.isFinite(v.rodeYaw) ? v.rodeYaw : v.yawAngle, speed = Math.abs(Number.isFinite(v.rodeSpeed) ? v.rodeSpeed : v.speed) || 0;
             const sin = Math.sin(heading), cos = Math.cos(heading), length = CrashPhysics.KINDS.bike.length;
             // What the bikes and the riders cannot go through, for each its own: the walls and the houses about it, and the
@@ -213,6 +215,9 @@ const Wreck = (() => {
             // (a rider of the group is its own rig, a bike of the traffic has it a level down, in a stand on a car's group)
             const crew = kind !== 'bike' ? null : other.arms ? other : other.rider && other.rider.arms ? other.rider : null;
             const b = out.b, dv = Math.hypot(b.dvx, b.dvz), rider = crew && crew.rider;
+            // (one that lies there already is only hit again)
+            const lies = this.bodies.find(one => one.other === other);
+            if (lies) { this.take(lies, b); if (b.crush > 0.03) this.dent(lies, at, n.clone().negate(), b.crush, parts); return; }
             const falls = kind === 'bike' ? sure || other.frail || dv >= RULE.fallMs : true;
             if (!falls) { other.currentSpeed = Math.max(0, (other.currentSpeed || 0) - dv); return; }
             const stood = crew && crew !== other ? { stand: crew.bikeGroup, on: group, p: crew.bikeGroup.position.clone(), q: crew.bikeGroup.rotation.clone() } : null;
@@ -324,7 +329,26 @@ const Wreck = (() => {
                     if (g && g.visible && !other.waiting && !other.wrecked && Math.hypot(g.position.x - v.position.x, g.position.z - v.position.z) < 80) near.push(other);
                 }
             }
-            // Whoever comes up to it on the road brakes as hard as he can
+            this.warn(near, dt);
+            const mine = this.mine || (this.mine = { player: true, group: v.group, kind: 'bike', met: new Map() });
+            if (!v.fallingOffCliff) this.pair(mine, this.bodies, dt);
+            this.bodies.forEach((one, i) => this.pair(one, this.bodies.slice(i + 1), dt));
+            for (const one of [mine, ...this.bodies]) for (const other of near) {
+                if (other.wrecked || (one.player && v.fallingOffCliff)) continue;
+                const { group, kind, body } = Scene.moving(other);
+                this.meet(one, { other, group, kind, vx: body.vx, vz: body.vz, spin: 0 });
+            }
+        }
+
+        // A vehicle on its way, as CrashPhysics has it
+        static moving(other) {
+            const group = groupOf(other), kind = Scene.kindOf(other), yaw = group.rotation.y, pace = other.currentSpeed || 0;
+            return { group, kind, yaw, body: CrashPhysics.body(kind, { x: group.position.x, z: group.position.z, vx: Math.sin(yaw) * pace, vz: Math.cos(yaw) * pace, kg: Scene.kgOf(other, kind) }) };
+        }
+
+        // Whoever comes up to it on the road brakes as hard as he can
+        warn(near, dt) {
+            const { v } = this;
             for (const other of near) {
                 if (other.wrecked || !(other.currentSpeed > 0)) continue;
                 const { position: p, rotation } = groupOf(other), s = Math.sin(rotation.y), c = Math.cos(rotation.y);
@@ -333,14 +357,6 @@ const Wreck = (() => {
                     return ahead > 0 && ahead < RULE.seeM && Math.abs(x * c - z * s) < 3 + ahead * 0.12;
                 });
                 if (comes) other.currentSpeed = Math.max(0, other.currentSpeed - RULE.hard * dt);
-            }
-            const mine = this.mine || (this.mine = { player: true, group: v.group, kind: 'bike', met: new Map() });
-            if (!v.fallingOffCliff) this.pair(mine, this.bodies, dt);
-            this.bodies.forEach((one, i) => this.pair(one, this.bodies.slice(i + 1), dt));
-            for (const one of [mine, ...this.bodies]) for (const other of near) {
-                if (other.wrecked || (one.player && v.fallingOffCliff)) continue;
-                const group = groupOf(other), kind = Scene.kindOf(other), way = group.rotation.y, pace = other.currentSpeed || 0;
-                this.meet(one, { other, group, kind, vx: Math.sin(way) * pace, vz: Math.cos(way) * pace, spin: 0 });
             }
         }
 
@@ -748,6 +764,43 @@ const Wreck = (() => {
         }
     }
 
+    // Two of the traffic that ran into each other, with no player in it (RoadWrecks): `at` where and how they met
+    // (CrashPhysics.face, the way out of b toward a). It goes to sleep once all lie still, and wakes when it is run into
+    class Meeting extends Scene {
+        constructor(a, b, at, { scene, ground, traffic, environment, index }) {
+            const p = groupOf(b).position, whole = { undo() {}, hits: [], root: null };
+            // (a stand-in for the player, who is not there: it takes no part)
+            const nobody = Object.assign(Object.create(Vehicle.prototype), { position: V(at.x, p.y, at.z), velocity: V(), speed: 0, group: null, crashed: false, fallingOffCliff: true, riderFall: null, fall: null,
+                damage: whole, two: [a, b, at], environment, currentRoadSegment: index, getSegmentSearchRange: () => ({ start: Math.max(0, index - 40), end: index + 40 }) });
+            super(nobody, { scene, ground, traffic });
+        }
+
+        begin() {
+            const { v } = this, [a, b, { nx, nz, x, z }] = v.two, A = Scene.moving(a), B = Scene.moving(b);
+            this.mark = v.damage;
+            this.wallsOf = () => (typeof CrashWalls !== 'undefined' ? new CrashWalls(v) : null);
+            const out = this.out = CrashPhysics.hit(A.body, B.body, { x, z, nx, nz });
+            this.closing = out.closing;
+            this.severity = CrashPhysics.severity(Math.max(out.a.crush, out.b.crush));
+            const point = V(x, Math.min(A.group.position.y, B.group.position.y) + 0.62, z), n = V(nx, 0, nz), parts = Math.round(RULE.parts * this.severity);
+            this.shove(b, B.group, B.kind, B.body, out, point, n, parts, true);
+            this.shove(a, A.group, A.kind, A.body, { ...out, a: out.b, b: out.a }, point, n.clone().negate(), parts, true);
+            for (const way of [1, -1]) this.sparks(point, n.clone().multiplyScalar(way), Math.round(30 * this.severity), V(A.body.vx, 0, A.body.vz).multiplyScalar(0.4));
+        }
+
+        // (the traffic looks out for itself: RoadWrecks.round)
+        warn() {}
+
+        step(dt) {
+            if (this.done || !(dt > 0)) return;
+            if (!this.asleep) super.step(dt);
+            else { this.t += dt; this.chain(dt); }
+            const still = this.still();
+            this.stillS = still ? (this.stillS || 0) + dt : 0;
+            this.asleep = this.stillS > 0.8;
+        }
+    }
+
     // The people in a car, each a loose body on the seat with the belt on: the chest hangs from the hips and is caught by
     // the belt, the head goes on from the neck, and the arms fly off the wheel or the lap (People.sit has the joints and
     // whose each vertex is). All of it is in the car's own axes, where the car's changes of speed throw them
@@ -957,7 +1010,7 @@ const Wreck = (() => {
     };
     const w2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-    return { Scene, Belt, RULE, groupOf };
+    return { Scene, Meeting, Belt, RULE, groupOf };
 })();
 
 // The crash as a film shows it: the world stops for a blink at the hit, runs slow while the metal folds and the rider
