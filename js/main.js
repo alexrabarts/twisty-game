@@ -1279,6 +1279,7 @@ class Game {
         if (this.traffic) {
             for (const bike of this.traffic.motorcycles || []) riders.add(bike.bikeGroup);
             for (const car of this.traffic.cars || []) riders.add(car.carGroup);
+            for (const rider of (this.traffic.cyclists && this.traffic.cyclists.list) || []) riders.add(rider.root);
         }
         riders.delete(undefined);
         riders.delete(null);
@@ -2364,6 +2365,7 @@ class Game {
         if (traffic) {
             for (const bike of traffic.motorcycles || []) if (bike.bikeGroup) roots.push(bike.bikeGroup);
             for (const car of traffic.cars || []) if (car.carGroup) roots.push(car.carGroup);
+            for (const rider of (traffic.cyclists && traffic.cyclists.list) || []) if (rider.root.visible) roots.push(rider.root);
         }
         return roots;
     }

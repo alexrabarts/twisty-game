@@ -180,6 +180,11 @@ const SceneAssets = (() => {
           geometry.setAttribute("color", accessor(primitive.attributes.COLOR_0));
           materials[primitive.material].vertexColors = true;
         }
+        // A body over joints (tools/blender/figure.py): the joints are bare points of `places`, unturned as modelled
+        if (primitive.attributes.JOINTS_0 !== undefined) {
+          geometry.setAttribute("skinIndex", accessor(primitive.attributes.JOINTS_0));
+          geometry.setAttribute("skinWeight", accessor(primitive.attributes.WEIGHTS_0));
+        }
         if (primitive.indices !== undefined) geometry.setIndex(accessor(primitive.indices));
         if (!geometry.attributes.normal) kitSurface(geometry, materials[primitive.material].name);
         geometry.computeBoundingSphere();
@@ -189,7 +194,8 @@ const SceneAssets = (() => {
       meshes.set(node.name, parts);
       if (group) group.meshes.set(node.name, parts);
     });
-    return { meshes, places, groups };
+    const joints = json.skins ? json.skins[0].joints.map((index) => json.nodes[index].name) : [];
+    return { meshes, places, groups, joints };
   }
 
   // A file from the village kit (tools/blender/village_kit.py: houses, props,
