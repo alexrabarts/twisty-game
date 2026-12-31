@@ -22,6 +22,23 @@ class Mirrors {
             van: Object.freeze({ x: [0.92, 1.03], y: [1.08, 1.3], z: [0.94, 1.06] }),
             sports: Object.freeze({ x: [0.94, 1.07], y: [0.91, 1], z: [0.3, 0.45] }),
             camper: Object.freeze({ x: [1.15, 1.36], y: [1.36, 1.82], z: [2.74, 2.86] }),
+            coupe90: Object.freeze({ x: [0.83, 0.92], y: [0.93, 1.04], z: [0.35, 0.47] }),
+            coupe00: Object.freeze({ x: [0.88, 0.94], y: [0.92, 1.04], z: [0.4, 0.46] }),
+            saloon05: Object.freeze({ x: [0.89, 0.96], y: [0.94, 1.06], z: [0.41, 0.47] }),
+            tourer05: Object.freeze({ x: [0.89, 0.96], y: [0.94, 1.06], z: [0.41, 0.47] }),
+            saloon12: Object.freeze({ x: [0.9, 0.98], y: [0.93, 1.05], z: [0.41, 0.47] }),
+            tourer12: Object.freeze({ x: [0.9, 0.98], y: [0.93, 1.05], z: [0.41, 0.47] }),
+            hatch05: Object.freeze({ x: [0.88, 0.98], y: [0.96, 1.08], z: [0.63, 0.75] }),
+            popup: Object.freeze({ x: [0.84, 0.9], y: [0.8, 0.9], z: [-0.01, 0.06] }),
+            roadster: Object.freeze({ x: [0.87, 0.94], y: [0.83, 0.94], z: [-0.02, 0.04] }),
+            longnose: Object.freeze({ x: [0.88, 0.92], y: [0.85, 0.92], z: [0.04, 0.1] }),
+            highrev: Object.freeze({ x: [0.87, 0.93], y: [0.88, 0.98], z: [0.02, 0.08] }),
+            flatsix: Object.freeze({ x: [0.9, 0.95], y: [0.93, 1.0], z: [0.22, 0.28] }),
+            flatsix96: Object.freeze({ x: [0.88, 0.95], y: [0.91, 1.02], z: [0.22, 0.28] }),
+            midlight: Object.freeze({ x: [0.86, 0.93], y: [0.75, 0.85], z: [0.25, 0.31] }),
+            tiny: Object.freeze({ x: [0.69, 0.74], y: [0.89, 0.97], z: [0.31, 0.37] }),
+            bubble: Object.freeze({ x: [0.82, 0.92], y: [1.01, 1.13], z: [0.47, 0.59] }),
+            offroader: Object.freeze({ x: [0.89, 1.0], y: [1.31, 1.53], z: [0.63, 0.75] }),
             // (over a rider's head)
             coach: Object.freeze({ x: [1.28, 1.52], y: [2.51, 2.97], z: [6.55, 6.64] })
         }));

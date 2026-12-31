@@ -32,7 +32,8 @@ const CREW_PACES = [
 // The kinds of a world's traffic (Traffic.KINDS), as a Swiss pass road has them in summer: mostly cars, some vans and
 // camper vans, a few sports cars, a coach now and then. A world car takes its kind from its spawn's seed
 // (Traffic.kindOf), so a ride's traffic is the same every time. Per kind:
-//   share      the share of spawns of the kind (the shares sum to 1)
+//   share      the share of spawns of the kind on a pass, `valley` on the legs along a valley floor (VALLEYS): sports cars and
+//              open ones are out on the passes. Each column sums to 1
 //   length, width, height, wheelbase, track   metres: the collision box (Traffic.boxOf), the room it takes in a queue
 //              and at a roadworks light (its half is length / 2 + 0.2, as Roadworks.CAR_HALF_M is the car's), and the
 //              wheels of the procedural car
@@ -50,12 +51,32 @@ const CREW_PACES = [
 // The hatchback keeps the old car's numbers: 4.2 by 1.9, LANE_DRIVE.car, 15 plus up to 10.
 const CAR_COLOURS = [0xf5f5f5, 0xc0c0c0, 0x1a1a1a, 0x404040, 0x606060, 0x8b0000, 0x1a3a6b, 0x1b4d1b, 0x2a2a2a, 0x8b4513, 0xd4af6a, 0x4a4a4a];
 const VEHICLE_KINDS = {
-    hatchback: { share: 0.6, length: 4.2, width: 1.9, height: 1.5, wheelbase: 2.7, track: 1.52, speed: [15, 10], drive: { lateral: 2.5, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: CAR_COLOURS },
-    van: { share: 0.15, length: 4.4, width: 1.95, height: 1.9, wheelbase: 2.7, track: 1.52, speed: [14, 8], drive: { lateral: 2.2, plan: 2.3, accel: 1.6, brake: 4.5, turnIn: 2.6 }, model: 'van', colours: [0xf5f5f5, 0x606060, 0x1a3a6b, 0x1b4d1b] },
-    sports: { share: 0.08, length: 4.37, width: 1.91, height: 1.25, wheelbase: 2.7, track: 1.52, speed: [20, 8], drive: { lateral: 3.6, plan: 3.2, accel: 3.5, brake: 7, turnIn: 4 }, model: 'hatchback', colours: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee] },
-    camper: { share: 0.12, length: 7.0, width: 2.3, height: 2.9, wheelbase: 4.035, track: 1.81, speed: [12, 6], drive: { lateral: 1.8, plan: 2, accel: 1, brake: 4, turnIn: 2 }, model: 'van', colours: [0xecece8, 0xe8e4da], wide: { radiusM: 22, marginM: 0.3, blendM: 20, waitM: 4 } },
-    coach: { share: 0.05, length: 12.4, width: 2.55, height: 3.91, wheelbase: 7.05, track: 2.14, speed: [12, 5], drive: { lateral: 1.5, plan: 1.8, accel: 0.7, brake: 3.5, turnIn: 1.5 }, model: 'van', colours: [0xededeb, 0xededeb, 0xf2c200, 0x1a3a6b, 0xc0c0c0], wide: { radiusM: 30, marginM: 0.3, blendM: 30, waitM: 6 } }
+    hatchback: { share: 0.03, valley: 0.06, length: 4.2, width: 1.9, height: 1.5, wheelbase: 2.7, track: 1.52, speed: [15, 10], drive: { lateral: 2.5, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: CAR_COLOURS },
+    van: { share: 0.07, valley: 0.11, length: 4.4, width: 1.95, height: 1.9, wheelbase: 2.7, track: 1.52, speed: [14, 8], drive: { lateral: 2.2, plan: 2.3, accel: 1.6, brake: 4.5, turnIn: 2.6 }, model: 'van', colours: [0xf5f5f5, 0x606060, 0x1a3a6b, 0x1b4d1b] },
+    sports: { share: 0.03, valley: 0.01, length: 4.37, width: 1.91, height: 1.25, wheelbase: 2.7, track: 1.52, speed: [20, 8], drive: { lateral: 3.6, plan: 3.2, accel: 3.5, brake: 7, turnIn: 4 }, model: 'hatchback', colours: [0xb3121c, 0xe0a810, 0x1c3f94, 0xc8ccd2, 0x111214, 0xf2f2ee] },
+    camper: { share: 0.07, valley: 0.05, length: 7.0, width: 2.3, height: 2.9, wheelbase: 4.035, track: 1.81, speed: [12, 6], drive: { lateral: 1.8, plan: 2, accel: 1, brake: 4, turnIn: 2 }, model: 'van', colours: [0xecece8, 0xe8e4da], wide: { radiusM: 22, marginM: 0.3, blendM: 20, waitM: 4 } },
+    coach: { share: 0.03, valley: 0.04, length: 12.4, width: 2.55, height: 3.91, wheelbase: 7.05, track: 2.14, speed: [12, 5], drive: { lateral: 1.5, plan: 1.8, accel: 0.7, brake: 3.5, turnIn: 1.5 }, model: 'van', colours: [0xededeb, 0xededeb, 0xf2c200, 0x1a3a6b, 0xc0c0c0], wide: { radiusM: 30, marginM: 0.3, blendM: 30, waitM: 6 } },
+    // Cars of known shapes (tools/blender/car_shapes.py): the everyday ones first, then those people take over a pass for fun
+    coupe90: { share: 0.04, valley: 0.03, length: 4.45, width: 1.66, height: 1.36, wheelbase: 2.7, track: 1.43, speed: [16, 9], drive: { lateral: 3, plan: 2.8, accel: 2.6, brake: 5.5, turnIn: 3.4 }, model: 'hatchback', colours: [0x7a1420, 0x111214, 0xc8ccd2, 0x26344c, 0x2f4a3a] },
+    coupe00: { share: 0.04, valley: 0.03, length: 4.51, width: 1.75, height: 1.4, wheelbase: 2.725, track: 1.49, speed: [16, 9], drive: { lateral: 3, plan: 2.8, accel: 2.6, brake: 5.5, turnIn: 3.4 }, model: 'hatchback', colours: [0x2f3f5c, 0xc8ccd2, 0x111214, 0x9a1219, 0x5a5f66] },
+    saloon05: { share: 0.04, valley: 0.07, length: 4.53, width: 1.78, height: 1.42, wheelbase: 2.76, track: 1.51, speed: [15, 10], drive: { lateral: 2.6, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: [0xc8ccd2, 0x111214, 0x3a4048, 0x26344c, 0x5a5f66] },
+    tourer05: { share: 0.07, valley: 0.1, length: 4.54, width: 1.78, height: 1.44, wheelbase: 2.76, track: 1.51, speed: [15, 10], drive: { lateral: 2.6, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: [0x1e2a38, 0xc8ccd2, 0x111214, 0x5a5f66, 0x2f3f38] },
+    saloon12: { share: 0.04, valley: 0.07, length: 4.62, width: 1.8, height: 1.42, wheelbase: 2.81, track: 1.53, speed: [15, 10], drive: { lateral: 2.6, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: [0xf2f2ee, 0x111214, 0x3a3d42, 0x8e9298, 0x26344c] },
+    tourer12: { share: 0.06, valley: 0.09, length: 4.63, width: 1.8, height: 1.43, wheelbase: 2.81, track: 1.53, speed: [15, 10], drive: { lateral: 2.6, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: [0x3a3d42, 0xf2f2ee, 0x111214, 0x26344c, 0x8e9298] },
+    hatch05: { share: 0.11, valley: 0.18, length: 4.23, width: 1.76, height: 1.49, wheelbase: 2.57, track: 1.51, speed: [15, 10], drive: { lateral: 2.6, plan: 2.5, accel: 2, brake: 5, turnIn: 3 }, model: 'hatchback', colours: [0xc8ccd2, 0x3d4b57, 0x111214, 0x5b6b7c, 0x26344c, 0x8b1a1a, 0xf2f2ee] },
+    popup: { share: 0.05, valley: 0.01, length: 3.99, width: 1.68, height: 1.15, wheelbase: 2.265, track: 1.43, speed: [18, 8], drive: { lateral: 3.3, plan: 3, accel: 2.8, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0xb0151b, 0x232f4e, 0x123524, 0x111214, 0xf2f2ee, 0xe0a810] },
+    roadster: { share: 0.04, valley: 0.01, length: 3.94, width: 1.74, height: 1.22, wheelbase: 2.29, track: 1.51, speed: [18, 8], drive: { lateral: 3.4, plan: 3, accel: 3, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0x8e0f17, 0x4a4e54, 0xf2f2ee, 0x111214, 0x26344c] },
+    longnose: { share: 0.03, valley: 0.01, length: 4.04, width: 1.76, height: 1.22, wheelbase: 2.54, track: 1.45, speed: [18, 8], drive: { lateral: 3.3, plan: 3, accel: 3, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0x20303f, 0xc8ccd2, 0x9a1219, 0x111214, 0x2f4a3a] },
+    highrev: { share: 0.04, valley: 0.01, length: 4.17, width: 1.74, height: 1.27, wheelbase: 2.4, track: 1.47, speed: [19, 8], drive: { lateral: 3.5, plan: 3, accel: 3.3, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0xf2f2ee, 0xc8ccd2, 0xe0a810, 0x9a1219, 0x111214, 0x1c3f94] },
+    flatsix: { share: 0.05, valley: 0.01, length: 4.46, width: 1.8, height: 1.3, wheelbase: 2.35, track: 1.49, speed: [20, 8], drive: { lateral: 3.6, plan: 3, accel: 3.5, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0xc8ccd2, 0x111214, 0x3a3d42, 0xf2f2ee, 0x9a1219, 0x26344c] },
+    flatsix96: { share: 0.04, valley: 0.01, length: 4.46, width: 1.76, height: 1.3, wheelbase: 2.35, track: 1.47, speed: [19, 8], drive: { lateral: 3.5, plan: 3, accel: 3.4, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0x2a3a52, 0xc8ccd2, 0x111214, 0x123524, 0xb3121c] },
+    midlight: { share: 0.03, valley: 0.01, length: 3.82, width: 1.72, height: 1.12, wheelbase: 2.3, track: 1.47, speed: [20, 8], drive: { lateral: 3.6, plan: 3, accel: 3.5, brake: 6.5, turnIn: 4 }, model: 'hatchback', colours: [0xe0a810, 0xd2601a, 0x9ccf2f, 0x111214, 0x1c3f94] },
+    tiny: { share: 0.02, valley: 0.01, length: 3.03, width: 1.38, height: 1.34, wheelbase: 1.84, track: 1.14, speed: [12, 6], drive: { lateral: 2.2, plan: 2.3, accel: 1.2, brake: 4.2, turnIn: 2.8 }, model: 'hatchback', colours: [0xd8c48a, 0xa8321e, 0xe8e4d8, 0x6f93a8, 0x8a9a4a] },
+    bubble: { share: 0.03, valley: 0.04, length: 3.51, width: 1.63, height: 1.49, wheelbase: 2.27, track: 1.41, speed: [14, 8], drive: { lateral: 2.4, plan: 2.4, accel: 1.7, brake: 5, turnIn: 3 }, model: 'hatchback', colours: [0xb9dcd2, 0xf2f2ee, 0x9a1219, 0xe8dcc0, 0x4a4e54] },
+    offroader: { share: 0.04, valley: 0.04, length: 4.51, width: 1.79, height: 1.94, wheelbase: 2.794, track: 1.49, speed: [13, 7], drive: { lateral: 2, plan: 2.2, accel: 1.4, brake: 4.4, turnIn: 2.5 }, model: 'hatchback', colours: [0x33402e, 0xf2f2ee, 0x20242a, 0x8a8f7a, 0x2d3f55] },
 };
+// The legs along a valley floor, whose traffic is people going to work and to the shops
+const VALLEYS = new Set(['innertkirchen-iseltwald', 'iseltwald-lauterbrunnen', 'lauterbrunnen-grindelwald', 'innertkirchen-guttannen']);
 // A motorcycle with its rider (RoadBike) in the same terms: in its own slots (WORLD_CARS `bikes`), and so in no draw of a
 // kind of car (Traffic.KINDS)
 const ROAD_BIKE = { share: 0, length: 2.1, width: 0.8, height: 1.7, wheelbase: 1.45, track: 0, speed: [17, 5], drive: { lateral: 4.2, plan: 3.6, accel: 3.5, brake: 7, turnIn: 4.5 }, colours: [0x1a1a1a] };
@@ -1806,11 +1827,12 @@ class Traffic {
     static get WORLD_CARS() { return WORLD_CARS; }
 
     // The kind of a draw in [0, 1): by the kinds' shares, in the table's order
-    static kindOf(draw) {
+    static kindOf(draw, stage = null) {
+        const column = VALLEYS.has(stage) ? 'valley' : 'share';
         let sum = 0;
         const names = Object.keys(VEHICLE_KINDS);
         for (const name of names) {
-            sum += VEHICLE_KINDS[name].share;
+            sum += VEHICLE_KINDS[name][column];
             if (draw < sum) return name;
         }
         return names[0];
@@ -1829,7 +1851,7 @@ class Traffic {
             const [least, more] = ROAD_BIKE.speed;
             return { kind: 'bike', color: ROAD_BIKE.colours[0], speed: (least + group() * more) * speedScale, draw, look: slot + 7 * look, waves };
         }
-        const kind = Traffic.kindOf(draw());
+        const kind = Traffic.kindOf(draw(), stage);
         const spec = VEHICLE_KINDS[kind];
         const color = spec.colours[Math.floor(draw() * spec.colours.length)];
         const roofColor = kind === 'hatchback' && draw() < 0.25 ? [0x1a1a1a, 0xf5f5f5, 0xc0c0c0][Math.floor(draw() * 3)] : color;

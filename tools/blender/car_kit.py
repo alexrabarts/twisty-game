@@ -6,8 +6,10 @@
 # Axes are the game's (x across with +x the car's left, y up, z forward,
 # metres) with the ground at y = 0. js/traffic.js puts a car's origin at hub
 # height, so js/carmodels.js lowers the model by the wheel radius.
+import json
 import math
 import os
+import struct
 
 import bpy
 from mathutils import Matrix, Vector
@@ -165,7 +167,8 @@ class CarKit(Kit):
 class Body:
     ROWS = 11
 
-    def __init__(self, kit, top, belt, lo, width, roof, roof_half, arches, crown=0.02, also=()):
+    def __init__(self, kit, top, belt, lo, width, roof, roof_half, arches, crown=0.02, also=(), hub=HUB):
+        self.hub = hub
         self.kit, self.top, self.belt, self.lo, self.width = kit, top, belt, lo, width
         self.roof, self.roof_half, self.arches, self.crown = roof, roof_half, arches, crown
         zs = {z for line in (top, belt, lo, width) for z, _ in line if top[0][0] <= z <= top[-1][0]} | set(also)
@@ -178,7 +181,7 @@ class Body:
     def arch(self, z):
         for axle, radius in self.arches:
             if abs(z - axle) <= radius + 1e-6:
-                return HUB + math.sqrt(max(0.0, radius * radius - (z - axle) ** 2))
+                return self.hub + math.sqrt(max(0.0, radius * radius - (z - axle) ** 2))
         return 0.0
 
     def ring(self, z):
@@ -315,3 +318,32 @@ def preview(k, name, height=0.75):
     views = {"side": ((9.5, 1.3, 0.0), (0, height, 0.0)), "front": ((4.6, 2.4, 6.6), (0, height, 0.0)), "rear": ((-4.6, 2.4, -6.6), (0, height, 0.0))}
     for view, (eye, target) in views.items():
         render(k.scene, os.path.join(out, f"{name}-{view}.png"), eye, target, lens=62)
+
+
+# Marks the named materials as blended in the file, each with its alpha, and
+# one sided: a pane faces out of the cabin. Then puts the nodes in two groups,
+# `lod0` (the car, with the lamps both levels share) and `lod1` (the far
+# level): the levels stand at one origin and are never drawn together, so a
+# check of the file judges each alone (tests/unit/model-coplanar.test.js). The
+# reader still finds every node by name.
+def blend(path, alphas, far=("body_far", "wheel_far")):
+    data = open(path, "rb").read()
+    length = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20:20 + length])
+    rest = data[20 + length:]
+    for material in doc.get("materials", []):
+        if material.get("name") in alphas:
+            pbr = material.setdefault("pbrMetallicRoughness", {})
+            colour = pbr.get("baseColorFactor", [1, 1, 1, 1])
+            pbr["baseColorFactor"] = colour[:3] + [alphas[material["name"]]]
+            material["alphaMode"] = "BLEND"
+            material.pop("doubleSided", None)
+    nodes = doc["nodes"]
+    lod0 = [i for i, n in enumerate(nodes) if n.get("name") not in far]
+    lod1 = [i for i, n in enumerate(nodes) if n.get("name") in far]
+    nodes += [{"name": "lod0", "children": lod0}, {"name": "lod1", "children": lod1}]
+    doc["scenes"][doc.get("scene", 0)]["nodes"] = [len(nodes) - 2, len(nodes) - 1]
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    out = struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(text) + len(rest)) + struct.pack("<II", len(text), 0x4E4F534A) + text + rest
+    open(path, "wb").write(out)

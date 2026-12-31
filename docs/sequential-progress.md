@@ -4813,3 +4813,22 @@ nothing, letting go of Cmd lets go of every key, and one press lifts the front f
 
 - The far strip takes the near bed's painted top (ballast, sleepers, rails) in place of one flat colour, in the same draw call (`RailMesh.top`, `far`); the spare middle of a double track is one strip there.
 - The overhead wires are a mid grey and a third thinner with the distance.
+
+## Cars of known shapes, and sports cars on the passes (2026-12-31)
+
+The owner: "make the cars more recognizable", "add some sports cars and spawn them more often in the mountains", and "find
+reference photos online for the cars and re-model them. ideally look for views that are head on, side on and top".
+
+- Seventeen cars are new in `assets/cars`, each measured off drawings from the side, the front, the back and the top:
+  `tools/blender/car_shapes.py` holds the measurements and `tools/blender/car_traced.py` builds a car from them. None has a
+  maker's name, badge or roundel. The drawings are not in the repo.
+- `Traffic.KINDS` has a second column, `valley`, for the four legs along a valley floor (`VALLEYS`). On a pass 31 of 100 cars
+  are sports cars or open ones; in a valley 8 are.
+- The files hold 2.7 MB and come after the first five cars (`CarModels.LATER`), four at a time. A car whose file is not in yet
+  is the old drawn one, and changes when it leaves the leg.
+- The budgets of the old kinds are as they were. The new ones have their own: 6,500 triangles near with four wheels, 3,000 at
+  the far level, 190 KB a file, 2.75 MB together. The coach's and the camper's own rows stay.
+- Their sizes, seats, mirrors, cabins and crash outlines are measured off the built models.
+- `world-traffic-kinds` held the one hatchback at half of the traffic or more. It now holds the everyday cars together at that,
+  which is what the owner's request changes.
+- Not measured: the frame time, and the look on WebGPU.

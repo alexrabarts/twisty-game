@@ -19,6 +19,25 @@ const People = (() => {
       // (the rows behind the driver; the right side leaves out the middle door's)
       rear: Array.from({ length: 12 }, (_, n) => 4.05 - 0.82 * n).flatMap((z) => [0.91, 0.45, -0.45, -0.91].filter((x) => x > 0 || z < -1.65 || z > -0.15).map((x) => [x, 1.965, z + 0.28])) },
   };
+  Object.assign(SEATS, {
+    coupe90: { driver: [0.36, 0.5, -0.1], wheel: [0.36, 0.86, 0.15], lean: 0.24, size: 0.94, front: [-0.36, 0.5, -0.1], rear: [[0.3, 0.55, -0.95], [-0.3, 0.55, -0.95]] },
+    coupe00: { driver: [0.37, 0.5, -0.05], wheel: [0.37, 0.88, 0.22], lean: 0.24, size: 0.98, front: [-0.37, 0.5, -0.05], rear: [[0.32, 0.55, -0.97], [-0.32, 0.55, -0.97]] },
+    saloon05: { driver: [0.38, 0.52, -0.05], wheel: [0.38, 0.88, 0.2], lean: 0.24, size: 0.98, front: [-0.38, 0.52, -0.05], rear: [[0.35, 0.55, -1.0], [-0.35, 0.55, -1.0]] },
+    tourer05: { driver: [0.38, 0.52, -0.05], wheel: [0.38, 0.88, 0.2], lean: 0.24, size: 0.98, front: [-0.38, 0.52, -0.05], rear: [[0.35, 0.55, -1.0], [-0.35, 0.55, -1.0]] },
+    saloon12: { driver: [0.38, 0.52, -0.05], wheel: [0.38, 0.88, 0.2], lean: 0.24, size: 0.98, front: [-0.38, 0.52, -0.05], rear: [[0.35, 0.55, -1.0], [-0.35, 0.55, -1.0]] },
+    tourer12: { driver: [0.38, 0.52, -0.05], wheel: [0.38, 0.88, 0.2], lean: 0.24, size: 0.98, front: [-0.38, 0.52, -0.05], rear: [[0.35, 0.55, -1.0], [-0.35, 0.55, -1.0]] },
+    hatch05: { driver: [0.38, 0.55, 0.05], wheel: [0.38, 0.92, 0.3], lean: 0.24, size: 1.0, front: [-0.38, 0.55, 0.05], rear: [[0.35, 0.57, -0.85], [-0.35, 0.57, -0.85]] },
+    popup: { driver: [0.33, 0.36, -0.32], wheel: [0.33, 0.7, 0.15], lean: 0.36, size: 0.9, front: [-0.33, 0.36, -0.32], rear: [] },
+    roadster: { driver: [0.34, 0.36, -0.34], wheel: [0.34, 0.7, 0.09], lean: 0.36, size: 0.9, front: [-0.34, 0.36, -0.34], rear: [] },
+    longnose: { driver: [0.34, 0.38, -0.32], wheel: [0.34, 0.72, 0.15], lean: 0.36, size: 0.9, front: [-0.34, 0.38, -0.32], rear: [] },
+    highrev: { driver: [0.36, 0.4, -0.4], wheel: [0.36, 0.76, -0.14], lean: 0.44, size: 0.99, front: [-0.36, 0.4, -0.4], rear: [] },
+    flatsix: { driver: [0.36, 0.42, -0.25], wheel: [0.36, 0.8, 0.03], lean: 0.44, size: 0.99, front: [-0.36, 0.42, -0.25], rear: [] },
+    flatsix96: { driver: [0.36, 0.42, -0.25], wheel: [0.36, 0.8, 0.03], lean: 0.44, size: 0.99, front: [-0.36, 0.42, -0.25], rear: [] },
+    midlight: { driver: [0.32, 0.33, -0.17], wheel: [0.32, 0.68, 0.0], lean: 0.44, size: 0.95, front: [-0.32, 0.33, -0.17], rear: [] },
+    tiny: { driver: [0.29, 0.5, -0.05], wheel: [0.29, 0.8, 0.27], lean: 0.24, size: 0.91, front: [-0.29, 0.5, -0.05], rear: [[0.28, 0.42, -0.51], [-0.28, 0.42, -0.51]] },
+    bubble: { driver: [0.33, 0.55, 0.0], wheel: [0.33, 0.92, 0.33], lean: 0.24, size: 1.0, front: [-0.33, 0.55, 0.0], rear: [[0.3, 0.56, -0.8], [-0.3, 0.56, -0.8]] },
+    offroader: { driver: [0.4, 0.98, 0.07], wheel: [0.4, 1.26, 0.38], lean: 0.14, size: 1.0, front: [-0.4, 0.98, 0.07], rear: [[0.38, 0.98, -0.8], [-0.38, 0.98, -0.8]] },
+  });
   // How many different sets of people each kind has: a car's `look` picks one
   const LOOKS = 8;
   // A coach's share of taken seats, and the most of them drawn (each about 700 triangles)

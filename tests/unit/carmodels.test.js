@@ -17,6 +17,9 @@ const COACH_BUDGET = { drawn: 9600, file: 220 * 1024, far: 700, farFile: 40 * 10
 // The camper is a car and a half long, with its cab and body seen through the glass
 const CAMPER_BUDGET = { drawn: 9000, file: 240 * 1024, far: 1250, farFile: 44 * 1024 };
 const OWN_BUDGET = { coach: COACH_BUDGET, camper: CAMPER_BUDGET };
+// The cars of known shapes (tools/blender/car_shapes.py) come in files of their own, fetched after the first five
+// (CarModels.LATER): each with its far level, their own budget each and together
+const SHAPE_BUDGET = { drawn: 6500, far: 3000, file: 190 * 1024, total: 2.75 * 1024 * 1024 };
 const HATCH = 0x8b0000;
 const VAN = 0xf5f5f5;
 const INDICATORS = ['leftFrontIndicator', 'rightFrontIndicator', 'leftRearIndicator', 'rightRearIndicator'];
@@ -92,9 +95,11 @@ describe('the car files', () => {
 
     test('each file and all of them together fit the download budget', () => {
         const size = file => statSync(new URL(file, root)).size;
-        Object.entries(game.CarModels.CARS).forEach(([kind, file]) => expect(size(file)).toBeLessThanOrEqual(OWN_BUDGET[kind] ? OWN_BUDGET[kind].file : BUDGET.file));
+        Object.entries(game.CarModels.CARS).forEach(([kind, file]) => expect(size(file)).toBeLessThanOrEqual(OWN_BUDGET[kind] ? OWN_BUDGET[kind].file : game.CarModels.LATER.has(kind) ? SHAPE_BUDGET.file : BUDGET.file));
         Object.entries(game.CarModels.LAYOUT).forEach(([kind, layout]) => { if (layout.far) expect(size(layout.far)).toBeLessThanOrEqual(OWN_BUDGET[kind].farFile); });
-        expect([...files, ...fars].map(size).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(BUDGET.total);
+        const { CARS, LATER } = game.CarModels, sum = list => list.map(size).reduce((a, b) => a + b, 0);
+        expect(sum([...Object.keys(CARS).filter(kind => !LATER.has(kind)).map(kind => CARS[kind]), ...fars])).toBeLessThanOrEqual(BUDGET.total);
+        expect(sum([...LATER].map(kind => CARS[kind]))).toBeLessThanOrEqual(SHAPE_BUDGET.total);
     });
 
     test('the reader takes their byte normals, vertex colours and the wheel\'s hub', async () => {
@@ -423,6 +428,47 @@ describe('the sports car', () => {
         car.previousSpeed = car.currentSpeed + 2;
         car.update(1 / 60);
         expect(car.leftRearIndicator.material.emissiveIntensity).toBe(1);
+    });
+});
+
+describe('the cars of known shapes', () => {
+    const game = load();
+    beforeAll(async () => { await game.CarModels.everyFile(); });
+
+    test.each([...game.CarModels.LATER])('%s: its size, its wheels on its own axles, its glass and its far level', (style) => {
+        const layout = game.CarModels.LAYOUT[style], car = drive(game, 0x9a1219, road());
+        car.style = style;
+        expect(game.CarModels.dress(car)).toBe(true);
+        expect(car.kind).toBe(style);
+        expect(nearTriangles(car.carGroup)).toBeLessThanOrEqual(SHAPE_BUDGET.drawn);
+        const [near, merged] = car.carGroup.getObjectByName('carLevels').levels.map(level => level.object);
+        expect(triangles(merged)).toBeLessThanOrEqual(SHAPE_BUDGET.far);
+        const seen = measure(game, car);
+        expect(seen.hubs).toEqual(layout.axles.flatMap(z => [1, -1].map(side => [side * layout.track, expect.closeTo(layout.tyre - 0.32, 5), z])));
+        expect(seen.tyre).toBeCloseTo(layout.tyre, 2);
+        expect(seen.box.min.y).toBeCloseTo(-0.32, 1);
+        expect(Math.abs(seen.size.z - layout.length)).toBeLessThan(0.1);
+        expect(Math.abs(seen.box.max.y + 0.32 - layout.height)).toBeLessThan(0.12);
+        // (its mirrors stand out past its body, one each side)
+        expect(seen.size.x).toBeGreaterThan(layout.width);
+        expect(seen.size.x).toBeLessThan(layout.width + 0.35);
+        const names = new Set(), panes = [];
+        near.traverse(o => { if (o.isMesh) { names.add(o.material.name); if (o.material.name === 'glass') panes.push(o.material); } });
+        // (its paint is the car's own material)
+        ['glass', 'headlight', 'taillight', 'indicator', 'rubber'].forEach(name => expect(names.has(name)).toBe(true));
+        // A closed car's far pane is dark from inside; through an open one's windscreen there is only the road
+        for (const pane of panes) {
+            expect(pane.transparent).toBe(true);
+            expect(String(pane.onBeforeCompile).includes('paneInside')).toBe(!layout.open);
+        }
+        car.update(1 / 60);
+        expect(car.wheels[0].rotation.x).not.toBe(0);
+    });
+
+    test('a file two cars ask for is fetched once', () => {
+        const [style] = game.CarModels.LATER;
+        expect(game.CarModels.CARS[style]).toMatch(new RegExp(`${style}\\.glb$`));
+        expect(game.CarModels.everyFile()).toBe(game.CarModels.everyFile());
     });
 });
 

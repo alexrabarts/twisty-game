@@ -53,9 +53,16 @@ const putAt = (v, route, s) => {
 describe('the kinds of a world\'s traffic', () => {
     test('shares like a Swiss pass in summer, sizes in order, and each spawn the same every time', () => {
         const K = Traffic.KINDS;
-        const total = Object.values(K).reduce((sum, k) => sum + k.share, 0);
-        expect(total).toBeCloseTo(1, 6);
-        expect(K.hatchback.share).toBeGreaterThanOrEqual(0.5);
+        const EVERYDAY = ['hatchback', 'hatch05', 'saloon05', 'tourer05', 'saloon12', 'tourer12', 'coupe90', 'coupe00', 'bubble', 'tiny', 'offroader'];
+        const FOR_FUN = ['sports', 'popup', 'roadster', 'longnose', 'highrev', 'flatsix', 'flatsix96', 'midlight'];
+        const sum = (names, column) => names.reduce((all, name) => all + K[name][column], 0);
+        expect([...EVERYDAY, ...FOR_FUN, 'van', 'camper', 'coach'].sort()).toEqual(Object.keys(K).sort());
+        for (const column of ['share', 'valley']) {
+            expect(sum(Object.keys(K), column)).toBeCloseTo(1, 6);
+            expect(sum(EVERYDAY, column)).toBeGreaterThanOrEqual(0.5);
+        }
+        // ("spawn them more often in the mountains")
+        expect(sum(FOR_FUN, 'share')).toBeGreaterThan(3 * sum(FOR_FUN, 'valley'));
         for (const name of ['van', 'camper', 'sports']) expect(K[name].share).toBeLessThan(0.2);
         expect(K.coach.share).toBeLessThanOrEqual(0.06);
         for (const k of Object.values(K)) {
@@ -71,14 +78,16 @@ describe('the kinds of a world\'s traffic', () => {
         // The hatchback is the car as it was
         expect(K.hatchback.drive).toEqual({ lateral: 2.5, plan: 2.5, accel: 2, brake: 5, turnIn: 3 });
         expect([K.hatchback.length, K.hatchback.width]).toEqual([Traffic.CONTACT.boxes.car.length, Traffic.CONTACT.boxes.car.width]);
-        // Each spawn's kind is its seed's: the same twice, and over many seeds near the shares
-        const counts = {};
-        for (let i = 0; i < 4000; i++) {
-            const a = Traffic.spawnOf('tremola', i % 2, i, 0.4), b = Traffic.spawnOf('tremola', i % 2, i, 0.4);
-            expect([a.kind, a.color, a.speed]).toEqual([b.kind, b.color, b.speed]);
-            counts[a.kind] = (counts[a.kind] || 0) + 1;
+        // Each spawn's kind is its seed's: the same twice, and over many seeds near the shares, on a pass and in a valley
+        for (const [stage, column] of [['tremola', 'share'], ['innertkirchen-iseltwald', 'valley']]) {
+            const counts = {};
+            for (let i = 0; i < 4000; i++) {
+                const a = Traffic.spawnOf(stage, i % 2, i, 0.4), b = Traffic.spawnOf(stage, i % 2, i, 0.4);
+                expect([a.kind, a.color, a.speed]).toEqual([b.kind, b.color, b.speed]);
+                counts[a.kind] = (counts[a.kind] || 0) + 1;
+            }
+            for (const [name, k] of Object.entries(K)) expect(Math.abs((counts[name] || 0) / 4000 - k[column])).toBeLessThan(0.025);
         }
-        for (const [name, k] of Object.entries(K)) expect(Math.abs(counts[name] / 4000 - k.share)).toBeLessThan(0.025);
     });
 
     test('about half of the drivers and the riders wave, each the same every time, and the riders of a group keep one speed', () => {

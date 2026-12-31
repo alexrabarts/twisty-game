@@ -25,7 +25,7 @@ const beside = (kind, over, speed = 20) => {
 };
 
 describe('the wing mirrors', () => {
-    for (const kind of ['hatchback', 'estate', 'van', 'sports', 'camper']) test(`a ${kind}: a clip breaks the mirror, and the next pass on the same line touches nothing`, () => {
+    for (const kind of Object.keys(Mirrors.SPOTS).filter(name => name !== 'coach')) test(`a ${kind}: a clip breaks the mirror, and the next pass on the same line touches nothing`, () => {
         const one = car(kind), [player, box] = beside(kind, 0.03);
         // (the body itself is clear)
         expect(Traffic.overlap(box, Traffic.box(0, 0, 0, CrashPhysics.KINDS[kind]))).toBe(0);
