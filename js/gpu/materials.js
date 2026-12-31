@@ -542,6 +542,16 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
         material.needsUpdate = true;
     }
 
+    // Two materials of one shader text with other defines are two shaders. This renderer's key leaves the defines out, and
+    // the occlusion's high level was drawn with its low level's shader
+    const keyed = new WeakSet();
+    function keyDefines(material) {
+        if (keyed.has(material)) return;
+        keyed.add(material);
+        const { customProgramCacheKey } = material;
+        material.customProgramCacheKey = function () { return `${customProgramCacheKey.call(this)} ${JSON.stringify(this.defines)}`; };
+    }
+
     // Gives a WebGPU renderer the game's materials
     function install(renderer) {
         const GlslMaterial = makeClass();
@@ -550,7 +560,10 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
         renderer.renderObject = function (object, scene, camera, geometry, material, ...rest) {
             // (this renderer calls the object's own and leaves the material's out)
             material.onBeforeRender(renderer, scene, camera, geometry, object, rest[0]);
-            if (material.isShaderMaterial) followDepth(material);
+            if (material.isShaderMaterial) {
+                if (material.defines && Object.keys(material.defines).length) keyDefines(material);
+                followDepth(material);
+            }
             if (object.isPoints) {
                 object.onBeforeRender(renderer, scene, camera, geometry, material, rest[0]);
                 object = squares(object);
