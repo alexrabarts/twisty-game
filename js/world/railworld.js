@@ -204,8 +204,12 @@ class RailWorld {
     // The new mesh in, the old one out, over a second or so: what is in both is drawn whole all the while, and the masts,
     // the wires and the boards that only the new one has come in (an empty build draws nothing and costs no mesh)
     swap(built, at) {
-        const old = [this.mesh, this.trackMesh, this.bankMesh];
-        this.mesh = this.trackMesh = this.bankMesh = null;
+        const old = [this.mesh, this.trackMesh, this.bankMesh, this.wallMesh];
+        this.mesh = this.trackMesh = this.bankMesh = this.wallMesh = null;
+        const walls = RailMesh.wallMesh(built);
+        built = walls.rest;
+        this.wallMesh = walls.mesh;
+        if (this.wallMesh) { this.wallMesh.userData.skipCulling = true; this.group.add(this.wallMesh); }
         this.builtAt = at;
         const signs = RailMesh.signLists(built.stations, this.rail);
         if (built.positions.length || (signs && signs.positions.length)) {
@@ -217,8 +221,8 @@ class RailWorld {
         if (this.trackMesh) { this.trackMesh.userData.skipCulling = true; this.group.add(this.trackMesh); }
         this.bankMesh = RailMesh.bankMesh(built.bank);
         if (this.bankMesh) { this.bankMesh.userData.skipCulling = true; this.group.add(this.bankMesh); }
-        ModelFade.exchange(this.group, old, [this.mesh, this.trackMesh, this.bankMesh]);
-        this.meshTriangles = (this.bankMesh ? this.bankMesh.geometry.attributes.position.count / 3 : 0) + (this.mesh ? this.mesh.geometry.attributes.position.count / 3 : 0) + (this.trackMesh ? this.trackMesh.geometry.attributes.position.count / 3 : 0);
+        ModelFade.exchange(this.group, old, [this.mesh, this.trackMesh, this.bankMesh, this.wallMesh]);
+        this.meshTriangles = (this.wallMesh ? this.wallMesh.geometry.attributes.position.count / 3 : 0) + (this.bankMesh ? this.bankMesh.geometry.attributes.position.count / 3 : 0) + (this.mesh ? this.mesh.geometry.attributes.position.count / 3 : 0) + (this.trackMesh ? this.trackMesh.geometry.attributes.position.count / 3 : 0);
         this.payLand();
     }
 
@@ -338,7 +342,7 @@ class RailWorld {
     dispose() {
         this.trains.dispose();
         if (this.mesh) this.mesh.geometry.dispose();
-        if (this.trackMesh) this.trackMesh.geometry.dispose();
+        for (const mesh of [this.trackMesh, this.bankMesh, this.wallMesh]) if (mesh) mesh.geometry.dispose();
         if (this.detailMesh) this.detailMesh.geometry.dispose();
         if (this.env.group) this.env.group.remove(this.group);
     }

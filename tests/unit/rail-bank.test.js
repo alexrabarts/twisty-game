@@ -50,3 +50,28 @@ describe('the side of a bed over lower land', () => {
         expect(low(built(land, across(-9, false)).drawn)).toBeLessThan(-6);
     });
 });
+
+// Oberalp to Disentis km 7.3: each stretch of the wall found the road's edge by itself, to half a metre, and where two
+// met there was a gap from the road to the bank
+test('a wall along a road that comes nearer is one smooth face with no gap, and never in the road', () => {
+    const n = 21, col = f => Float64Array.from({ length: n }, (_, i) => f(i)), edge = z => 6.2 - z * 0.017;
+    const roads = (x, z, margin, fn) => { const depth = x - edge(z); if (depth >= -margin) fn({ road: 1, depth, y: -5, x, z }); };
+    const pc = { id: 0, n, x: col(() => 0), y: col(() => 0), z: col(i => i * 5), s: col(i => i * 5), f: new Uint16Array(n), heading: col(() => 0), section: WorldRail.SECTION.narrow, formation: col(() => -0.5) };
+    const draw = new RailMesh({ pieces: [pc], stations: [] }, { landAt: () => -5, roads }), out = { positions: [], colours: [] };
+    draw.strips = [];
+    for (let i = 0; i < n - 1; i++) draw.bed(out, pc, i);
+    draw.banks(out);
+    const p = k => out.positions.slice(3 * k, 3 * k + 3), walls = (out.stones || []).map(w => [p(w.at), p(w.at + 1)]).filter(([a]) => a[0] > 0).sort((a, b) => Math.min(a[0][2], a[1][2]) - Math.min(b[0][2], b[1][2]));
+    expect(walls.length).toBeGreaterThan(3);
+    let at = null;
+    for (const w of walls) {
+        const [a, b] = w[0][2] < w[1][2] ? w : [w[1], w[0]];
+        if (at) expect(Math.hypot(a[0] - at[0], a[2] - at[2])).toBeLessThan(1e-6);
+        for (const q of [a, b]) { expect(q[0]).toBeLessThan(edge(q[2]) - 0.55); expect(q[0]).toBeGreaterThan(edge(q[2]) - 1.1); }
+        at = b;
+    }
+    expect(at[2]).toBeCloseTo(100, 6);
+    // (the masonry in a mesh of its own, its light the way out of the wall)
+    const { rest, mesh } = RailMesh.wallMesh(out);
+    expect(rest.positions.length + mesh.geometry.attributes.position.count * 3).toBe(out.positions.length);
+});
