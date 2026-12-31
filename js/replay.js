@@ -92,7 +92,7 @@ class ReplayTape {
         const { geometry } = mesh, at = geometry && geometry.attributes.position;
         if (!at) return;
         let slot = this.known.get(mesh);
-        if (!slot) this.known.set(mesh, slot = { mesh, stays, material: mesh.material, shapes: [], bends: [], version: at.version, bentAt: -1 });
+        if (!slot) this.known.set(mesh, slot = { mesh, stays, material: mesh.material, shapes: [], bends: [], poses: [], version: at.version, bentAt: -1 });
         if (stays) slot.stays = true;
         slot.material = mesh.material;
         const { shapes, bends } = slot, oldest = this.take ? this.take.frames[0]?.t ?? this.t : this.ring[0]?.t ?? this.t;
@@ -103,6 +103,13 @@ class ReplayTape {
             slot.bentAt = this.t;
             bends.push({ t: this.t, list: at.array.slice(), normal: geometry.attributes.normal && geometry.attributes.normal.array.slice() });
             while (!this.take && bends.length > 1 && bends[1].t < oldest) bends.shift();
+        }
+        // (a skin over joints is drawn by them)
+        if (mesh.isSkinnedMesh) {
+            const { poses } = slot, { bones } = mesh.skeleton, m = new Float32Array(bones.length * 12);
+            bones.forEach(({ matrixWorld: { elements: e } }, i) => { for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) m[i * 12 + c * 3 + r] = e[c * 4 + r]; });
+            poses.push({ t: this.t, m });
+            while (!this.take && poses.length > 1 && poses[1].t < oldest) poses.shift();
         }
         if ((f.count + 1) * 12 > f.m.length) { const more = new Float32Array(f.m.length * 2); more.set(f.m); f.m = more; }
         const e = mesh.matrixWorld.elements, k = f.count * 12;
@@ -119,8 +126,8 @@ class ReplayTape {
         for (const f of take.frames) if (f.m.length > f.count * 12) f.m = f.m.slice(0, f.count * 12);
         // The shapes a mesh had in it: the tape goes on writing after it
         take.shapes = new Map();
-        for (const f of take.frames) for (const slot of f.slots) if (!take.shapes.has(slot)) take.shapes.set(slot, { shapes: slot.shapes.slice(), bends: slot.bends.slice() });
-        for (const slot of take.shapes.keys()) slot.bends = slot.bends.slice(-1);
+        for (const f of take.frames) for (const slot of f.slots) if (!take.shapes.has(slot)) take.shapes.set(slot, { shapes: slot.shapes.slice(), bends: slot.bends.slice(), poses: slot.poses.slice() });
+        for (const slot of take.shapes.keys()) { slot.bends = slot.bends.slice(-1); slot.poses = slot.poses.slice(-1); }
         this.takes.push(take);
         if (this.takes.length > ReplayTape.RULE.keeps) this.takes.shift();
         return take;
@@ -148,7 +155,7 @@ class Replay {
         this.other = new THREE.Vector3();
         this.hasOther = take.frames.some(f => Number.isFinite(f.other[0]));
         this.parts = new Map();
-        for (const [slot, { shapes, bends }] of take.shapes) this.parts.set(slot, this.part(slot, shapes, bends));
+        for (const [slot, { shapes, bends, poses }] of take.shapes) this.parts.set(slot, this.part(slot, shapes, bends, poses));
         for (const f of take.frames) {
             f.where = new Map();
             for (let i = 0; i < f.count; i++) {
@@ -160,22 +167,27 @@ class Replay {
     }
 
     // A copy that draws as the mesh does, its place written by hand
-    part(slot, shapes, bends) {
+    part(slot, shapes, bends, poses = []) {
         const { mesh: from, material } = slot;
         let geometry = shapes[0].geometry, own = null;
         if (bends.length) {
             own = geometry = shapes[shapes.length - 1].geometry.clone();
             for (const name of ['position', 'normal']) if (own.attributes[name]) own.attributes[name].setUsage(THREE.DynamicDrawUsage);
         }
-        const mesh = from.isInstancedMesh ? new THREE.InstancedMesh(geometry, material, from.count) : from.isLineSegments ? new THREE.LineSegments(geometry, material) : from.isLine ? new THREE.Line(geometry, material) : new THREE.Mesh(geometry, material);
+        const mesh = from.isSkinnedMesh ? new THREE.SkinnedMesh(geometry, material) : from.isInstancedMesh ? new THREE.InstancedMesh(geometry, material, from.count) : from.isLineSegments ? new THREE.LineSegments(geometry, material) : from.isLine ? new THREE.Line(geometry, material) : new THREE.Mesh(geometry, material);
         if (from.isInstancedMesh) { mesh.instanceMatrix = from.instanceMatrix; mesh.instanceColor = from.instanceColor; }
+        if (from.isSkinnedMesh) {
+            const bones = from.skeleton.bones.map(() => { const bone = new THREE.Bone(); bone.matrixAutoUpdate = bone.matrixWorldAutoUpdate = false; return bone; });
+            mesh.bindMode = from.bindMode;
+            mesh.bind(new THREE.Skeleton(bones, from.skeleton.boneInverses.map(m => m.clone())), from.bindMatrix);
+        }
         for (const key of ['castShadow', 'receiveShadow', 'renderOrder', 'customDepthMaterial']) if (from[key] !== undefined) mesh[key] = from[key];
         mesh.layers.mask = from.layers.mask;
         mesh.name = from.name;
         mesh.frustumCulled = false;
         mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
         this.group.add(mesh);
-        return { mesh, shapes, bends, own, stays: slot.stays, first: undefined };
+        return { mesh, shapes, bends, poses, own, stays: slot.stays, first: undefined };
     }
 
     // The film at `at` seconds from its start
@@ -193,6 +205,12 @@ class Replay {
             mesh.visible = i !== undefined;
             if (!mesh.visible) continue;
             Replay.between(mesh.matrixWorld.elements, from.m, i * 12, j === undefined ? null : b.m, j * 12, k);
+            if (part.poses.length) {
+                let n = 0;
+                while (n < part.poses.length - 1 && part.poses[n + 1].t <= t) n++;
+                const now = part.poses[n], next = part.poses[n + 1], share = next ? Math.max(0, Math.min(1, (t - now.t) / Math.max(1e-6, next.t - now.t))) : 0;
+                mesh.skeleton.bones.forEach((bone, at) => Replay.between(bone.matrixWorld.elements, now.m, at * 12, next ? next.m : null, at * 12, share));
+            }
             if (own) {
                 let n = 0;
                 while (n < bends.length - 1 && bends[n + 1].t <= t) n++;

@@ -4918,3 +4918,17 @@ ways (pace 9 to 28 m/s, leaned 14 degrees either way, off its lane): the lean we
 
 After: 851 times, the lean's rate 20.0 degrees a second (rms) for 35.5, and the handlebar over and back 1443 times for 3110. Every ride ends on its
 place. tests/unit/cutscene-smooth.test.js holds it on four roads; 11 of its 21 cases fail on the old code.
+
+## Cyclists fall as the motorcycle riders do (2026-12-31)
+
+The owner: "give cyclists rag doll physics like the motobike riders". A cyclist that was hit only toppled over.
+
+- To a crash (`js/wreck.js`) a cyclist is now what a rider of the group is (`Cyclists.Rider`): a bike with somebody on it whose limbs
+  `Ragdoll.Doll` moves. The bicycle is a body of its own (`Tumble.Body`) of 9 kg, the rider weighs 75 or 62 kg, and momentum is shared as
+  between any two. The camera holds them, they are hit by what comes after, and they are whole again when the road is clear.
+- The model has a neck, shoulders and elbows (`tools/blender/cyclist.py`). `Cyclists.lay` puts the skin's joints where the doll is.
+- The replay draws a skin over joints as it was in each frame (`js/replay.js`), and has the cyclists near the player in it.
+- Other cyclists go round what lies on the road when their own half has room for it, and else stop before it.
+- Hit at 6 m/s over its own speed the bicycle slides 6 m, at 16 m/s 20 m; both lie still on the ground after it. Under 4 m/s it is a
+  bump, as before.
+- The bicycle does not bend and loses no parts.
