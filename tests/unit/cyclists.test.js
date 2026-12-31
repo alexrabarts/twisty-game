@@ -75,7 +75,8 @@ describe('on the road', () => {
     test('they are on a mountain leg, at the edge of their own side, and not along a valley floor', async () => {
         const { scene, env } = await world('furka-hospental');
         const traffic = new Traffic(scene, env, null);
-        expect(traffic.cyclists.list.length).toBeGreaterThanOrEqual(3);
+        expect(traffic.cyclists.groups.length).toBe(2);
+        expect(traffic.cyclists.list.length).toBeGreaterThanOrEqual(2);
         const player = still(env, env.startS + 20);
         for (let k = 0; k < 1200; k++) {
             traffic.update(1 / 30, player.position, Math.floor(env.route.toUnits(env.startS + 20)), player);
