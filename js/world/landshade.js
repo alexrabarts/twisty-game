@@ -717,10 +717,11 @@ vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standT
     vec3 landUp = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz);
     // A cliff is read from the side it faces: from above its pattern was drawn out down it, a wall of upright stripes.
     // The rock lies in beds, with ledges between them and the dark of running water down them
+    float side = smoothstep(0.16, 0.36, 1.0 - abs(landUp.y)) * uDetail;
+    if (side > 0.0 && dist < 1400.0) fine = mix(fine, landFine(vec2(abs(landUp.x) > abs(landUp.z) ? vLandPos.z : vLandPos.x, vLandPos.y)), side);
     float cliff = smoothstep(${f(LandShade.FAR.cliff[0])}, ${f(LandShade.FAR.cliff[1])}, 1.0 - abs(landUp.y)) * uDetail;
     if (cliff > 0.0) {
         float run = abs(landUp.x) > abs(landUp.z) ? vLandPos.z : vLandPos.x;
-        if (dist < 1400.0) fine = mix(fine, landFine(vec2(run, vLandPos.y * 0.7)), cliff);
         tuft *= 1.0 - cliff;
         float bed = landNoise(vec2(run * 0.006, vLandPos.y * 0.055)) * 0.6 + landNoise(vec2(run * 0.02 + 3.0, vLandPos.y * 0.17)) * 0.4;
         float wet = landNoise(vec2(run * 0.045 + 11.0, vLandPos.y * 0.005));

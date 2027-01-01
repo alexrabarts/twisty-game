@@ -504,6 +504,10 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             mixed[j * n + i] = TerrainMesh.mixed ? 1 : 0;
             const at = (j * n + i) * 3;
             grid[at] = TerrainMesh.toLinear(colour[0]); grid[at + 1] = TerrainMesh.toLinear(colour[1]); grid[at + 2] = TerrainMesh.toLinear(colour[2]);
+            const zone = zones[j * n + i], lie = Math.max(smooth(rawSlope, i, j), rawSlope[(j + 2) * w + i + 2]);
+            // (by the slope of its own 16 m, as the blocks are: over the mean of 64 m the bank beside a road was a green lawn
+            // with blocks on it. And what was cut for a road, where it is a rock face itself)
+            if (zone === WorldData.ZONE.terrain || (lie > 0.4 && zone !== WorldData.ZONE.water)) TerrainMesh.underCrag(grid, at, lie, baseX + i * cell, baseZ + j * cell, zone !== WorldData.ZONE.terrain);
         };
         const water = TerrainMesh.COVER_COLORS[7].map(TerrainMesh.toLinear);
         const wet = at => grid[at * 3] === water[0] && grid[at * 3 + 1] === water[1] && grid[at * 3 + 2] === water[2];
@@ -515,7 +519,7 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
                 const i0 = i - (i % 2), j0 = j - (j % 2);
                 const i1 = Math.min(last, i0 + (i % 2 ? 2 : 0)), j1 = Math.min(last, j0 + (j % 2 ? 2 : 0));
                 const corners = [j0 * n + i0, j0 * n + i1, j1 * n + i0, j1 * n + i1];
-                if (zone !== WorldData.ZONE.terrain || corners.some(c => zones[c] !== zone)) {
+                if (zone !== WorldData.ZONE.terrain || rawSlope[(j + 2) * w + i + 2] > 0.3 || corners.some(c => zones[c] !== zone)) {
                     paint(i, j);
                     continue;
                 }
@@ -531,6 +535,20 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         cache.set(tile, { cover, tiles: near.tiles, covers: near.covers, count, grid });
         return grid;
     }
+
+    // The land a crag stands on (Roadside.block, the same rule from the same fields) is broken rock and earth, whatever
+    // the map's cover says: in a wood it stayed the wood's dark green, and the blocks lay on it as pale plates on a lawn
+    static underCrag(grid, at, slope, x, z, cut = false) {
+        if (slope < 0.2 || typeof Roadside === 'undefined') return;
+        const R = Roadside, share = R.cragShare(slope, x, z, [grid[at], grid[at + 1], grid[at + 2]]);
+        const k = Math.min(1, Math.max(0, (share - 0.25) / 0.45)) * 0.88;
+        if (k <= 0) return;
+        // (no block stands on a face near upright or one cut for a road: its own stone is what one sees, not the earth under blocks)
+        const tone = (0.8 + 0.4 * R.field(x, z, 19, 36)) * (1 + 0.7 * (cut ? 1 : Math.min(1, Math.max(0, (slope - 0.5) / 0.15))));
+        for (let c = 0; c < 3; c++) grid[at + c] += (TerrainMesh.CRAG_EARTH[c] * tone - grid[at + c]) * k;
+    }
+    // (linear: the stone's own colour in the shade of the blocks)
+    static get CRAG_EARTH() { return TerrainMesh.cragEarth || (TerrainMesh.cragEarth = Object.freeze([0.125, 0.119, 0.104])); }
 
     // Alder scrub: the map's Gebueschwald and its open woods are one cover class (tools/world/landcover.mjs), and over this
     // height (m, none to all) nearly all of it is scrub. It covers whole valley sides under the passes, higher than a rider

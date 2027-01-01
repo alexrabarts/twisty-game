@@ -5261,3 +5261,12 @@ Third batch:
 - **The railway at a stop.** A stop's held shot drew every track at its far level and every train as boxes, to save triangles: at Innertkirchen that was sleepers with no rails and a red box 15 m from the riders. The near level now stays within `COARSE_NEAR_M` (90 m), and the train's model within `SHOT_NEAR_M` (130 m).
 - **The toast at the table** is drunk with the helmet off (`Moments.bare`, `RiderDetail.head(hair)`).
 - The grid pavers under the bikes at Grindelwald are darker: in the sun they read as a white and lime mat.
+
+Fourth batch, the rock beside the road (the most common fault of the ride: pale slabs apart on a smooth green slope, on 12 of 20 legs):
+
+- **The land under a crag is rock** (`TerrainMesh.underCrag`, the same rule as the blocks: `Roadside.cragShare`). It kept the map's cover, so blocks lay on lawn. It is read from the slope of its own 16 m: over the smoothed slope the narrow bank beside a road stayed a lawn.
+- **Woods are no crag until they are steep** (`CRAG_WOOD`). A wood's floor is as blue as it is red, so `green()` called it bare stone and laid blocks all over woods no steeper than a meadow.
+- **No single rows of blocks** (`CRAG_BESIDE`), and the crag's rim wanders less where the land is steep, which had left smooth grey slopes 30 m wide.
+- **Faces too steep for blocks are broken along their beds** in the ground's shader (`GroundTex`, `landPiece`), and take the sky's light as the blocks do.
+- On the lower graphics levels the rock's grain was read on a plane turned with the normal. The land lies up to 60 km from the origin, so a thousandth of a turn moved the reading tens of metres and every curved cliff was a smear (`LandDetail`). It is read on the world's three planes now.
+- Frame time not measured: the new shader work runs only on steep land near the camera.
