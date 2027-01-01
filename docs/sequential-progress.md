@@ -5522,3 +5522,12 @@ The owner: "we should be using WebGPU wherever possible, not behind a flag".
 ## No slow motion for a mountain bicycle's everyday jumps (1 January 2027)
 
 The owner: "don't go slow motion on every jump with the mtb as that will be a common occurrence". Any flight over 1.2 m had the film. On the trail bicycle it takes 4 m, and a minute since the film before (`JumpCine.bigFor`); the other bikes are as they were. The replay is offered for a jump that had its film, so it comes up less often there too.
+
+## The trail bicycle squats, hops and skids (1 January 2027)
+
+The owner: "let's have Shift as a sort of squat into the seat, then releasing it can produce a bunny hop" and "the mtb shouldn't oversteer on pedalling but it should give satisfying skids under braking (similar feel)".
+
+- Shift held squats, let go hops: 0.86 m from a full squat, 0.2 m from a short one. Space still lifts the front; on a phone and a controller the wheelie button is the hop on this bicycle.
+- Full pedalling in a turn on grass swung the rear out by 35 degrees. It is 0 now. A braked turn swings it by 40 degrees on grass and 22 on tarmac, and the bicycle goes on where it points as the brake is let go.
+- It took 0.8 s to stop from 47 km/h on grass (16 m/s2). With the wheel locked it takes 2 s; a light brake still holds as before.
+- Measured on a flat plane and looked at in rides on lookout-andermatt. Not tried on a phone or with a controller, and not listened to.
