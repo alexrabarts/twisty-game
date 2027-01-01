@@ -75,7 +75,7 @@ class Cyclists {
         this.time = 0;
         const R = Cyclists.RULE;
         for (let k = 0; k < R.along + R.against; k++) this.groups.push({ key: k, direction: k < R.along ? 1 : -1, spawn: -1, riders: [], waiting: true, retry: 0 });
-        const range = legSegmentRange(this.env), from = this.env.route.fromUnits(range.start);
+        const range = legSegmentRange(this.env, true), from = this.env.route.fromUnits(range.start);
         for (const group of this.groups) this.place(group, from + R.firstM + (group.direction > 0 ? group.key : group.key - R.along + 0.5) * R.everyM, from);
     }
 

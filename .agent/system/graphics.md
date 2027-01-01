@@ -220,6 +220,7 @@ Measured with `node tools/terrain-check.mjs world-quality --world tremola --gpu 
 | Ambient occlusion high | 0.9 | 1.1 | 0.5 | 1.1 |
 | Ambient occlusion low | 0.6 (day only) | | | 0.6 |
 | Edge smoothing | 0.8 | 0.7 | 0.6 | 0.8 |
+| Steady edges (at 0.9 of the pixels a side; 1 ms at 1440 x 900 on a plain screen; no phone measured) | 0.1 to 0.4 | | | 0.4 |
 | Sun shadows (cascades) | 0.6 (+0.2 submit) | 0.6 | 0.6 | 0.6, CPU 0.2 |
 | Headlight glare | 0 (not drawn by day) | 0 | 0.2 | 0.2 |
 | Speed blur | 0 | 0.2 | 0.1 | 0.2 |

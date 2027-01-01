@@ -779,6 +779,19 @@ const GFX_SHAFTS = `
     }
 `;
 
+// What the occlusion leaves of a colour. It keeps the sky's light away and not the sun's: what is bright keeps most of its own.
+// A pale thing in a corner is lit by its neighbours, which gives some back in its own colour (the same paper's fit)
+const GFX_AO_ON = `
+    vec3 aoOn(vec3 color, float read) {
+        float open = min(1.0, read * 2.06);
+        float lit = dot(color, vec3(0.2126, 0.7152, 0.0722));
+        open = mix(open, 1.0, 0.6 * smoothstep(0.25, 1.1, lit));
+        vec3 tone = clamp(color * 1.6, 0.0, 0.9);
+        vec3 back = ((open * (2.0404 * tone - 0.3324) + (-4.7951 * tone + 0.6417)) * open + (2.7552 * tone + 0.6903)) * open;
+        return color * max(vec3(open), back);
+    }
+`;
+
 // The most points of a tunnel's middle line the wet road's mirror reads (Graphics.setDry)
 const GFX_DRY_POINTS = 24;
 const GFX_COMPOSITE = `
@@ -805,6 +818,7 @@ const GFX_COMPOSITE = `
     // The effects (js/effects.js); each at 0 leaves the frame as it was before it
     uniform sampler2D tAO;
     uniform float uAO;
+    uniform float uSharp;
     uniform sampler2D tStreak;
     uniform float uStreak;
     uniform float uWet;
@@ -946,11 +960,20 @@ const GFX_COMPOSITE = `
     }
     #endif
 
+    ${GFX_AO_ON}
     void main() {
         vec2 fromCenter = vUv - 0.5;
         float radius = length(fromCenter);
 
         vec3 color = texture2D(tScene, vUv).rgb;
+        // (frames joined over time come out a little soft: each pixel goes away from the mean of its four neighbours, no
+        // further than they reach)
+        if (uSharp > 0.0) {
+            vec2 px = 1.0 / vec2(textureSize(tScene, 0));
+            vec3 n = texture2D(tScene, vUv + vec2(0.0, px.y)).rgb, s = texture2D(tScene, vUv - vec2(0.0, px.y)).rgb;
+            vec3 e = texture2D(tScene, vUv + vec2(px.x, 0.0)).rgb, w = texture2D(tScene, vUv - vec2(px.x, 0.0)).rgb;
+            color = clamp(color + (color - 0.25 * (n + s + e + w)) * uSharp, min(color, min(min(n, s), min(e, w))), max(color, max(max(n, s), max(e, w))));
+        }
 
         // Radial blur toward the screen edges sells speed without touching
         // the centre of the view, where the rider is looking
@@ -965,15 +988,9 @@ const GFX_COMPOSITE = `
 
         // Ambient occlusion: before the fog and the haze of the air are mixed in by the composite, so the far land
         // keeps its blue (the occlusion is gone by its fade distance in any case)
-        // It keeps the sky's light away and not the sun's: what is bright keeps most of its own. A pale thing in a corner
-        // is lit by its neighbours, which gives some back in its own colour (the same paper's fit)
+        // (with the frames joined over time it is in the picture already: js/steady.js)
         if (uAO > 0.5) {
-            float open = min(1.0, texture2D(tAO, vUv).r * 2.06);
-            float lit = dot(color, vec3(0.2126, 0.7152, 0.0722));
-            open = mix(open, 1.0, 0.6 * smoothstep(0.25, 1.1, lit));
-            vec3 tone = clamp(color * 1.6, 0.0, 0.9);
-            vec3 back = ((open * (2.0404 * tone - 0.3324) + (-4.7951 * tone + 0.6417)) * open + (2.7552 * tone + 0.6903)) * open;
-            color *= max(vec3(open), back);
+            color = aoOn(color, texture2D(tAO, vUv).r);
         }
 
         // The wet road mirrors what is bright above it: the bloom of each lamp and headlight is drawn out downward
@@ -1813,6 +1830,7 @@ class Graphics {
             uTint: { value: new THREE.Color(1, 1, 1) },
             tAO: { value: null },
             uAO: { value: 0 },
+            uSharp: { value: 0 },
             tStreak: { value: nothing },
             uStreak: { value: 0 },
             uWet: { value: 0 },
@@ -1882,7 +1900,7 @@ class Graphics {
     // Puts the effects of js/effects.js in force: ao 0, 1 or 2, and air, wet, trace, streaks, grade, smoothing, visor, visorFine, edgeBlur true or
     // false. Each is read where it is drawn, so a change shows on the next frame. Nothing here compiles a material
     setEffects(values) {
-        const fx = this.fx || (this.fx = { ao: 0, air: false, wet: false, trace: false, streaks: false, grade: false, smoothing: false, visor: false, visorFine: true, edgeBlur: true });
+        const fx = this.fx || (this.fx = { ao: 0, air: false, wet: false, trace: false, streaks: false, grade: false, smoothing: false, steady: false, visor: false, visorFine: true, edgeBlur: true });
         Object.assign(fx, values);
         if (!this.postEnabled) return;
         const options = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
@@ -1892,9 +1910,12 @@ class Graphics {
         }
         if (fx.air && this.airMaterial && !this.airTargets) this.airTargets = [0, 1].map(() => new THREE.WebGLRenderTarget(2, 2, { ...options, format: THREE.RedFormat }));
         if ((this.aoTargets || this.airTargets) && !this.nearTarget) this.nearTarget = new THREE.WebGLRenderTarget(2, 2, { ...options, type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+        if (fx.steady && this.atmosphereSupported && !this.steady && typeof Steady !== 'undefined') this.steady = new Steady(this.pass);
+        if (!fx.steady && this.steady) this.steady.dispose();
         if (fx.streaks && !this.streakTargets) this.streakTargets = [new THREE.WebGLRenderTarget(2, 2, options), new THREE.WebGLRenderTarget(2, 2, options)];
         if (fx.smoothing && !this.smoothTarget) this.smoothTarget = new THREE.WebGLRenderTarget(2, 2, { ...options, type: THREE.UnsignedByteType });
         if (fx.visor && this.visorMaterial && !this.visorTarget) this.visorTarget = new THREE.WebGLRenderTarget(2, 2, { ...options, type: THREE.UnsignedByteType });
+        this.setSamples();
         // The targets take the frame's size at the next draw
         this.targetsSized = null;
     }
@@ -1962,9 +1983,18 @@ class Graphics {
         const drawn = this.postEnabled ? msaa : canvas && !canvas.antialias ? 0 : 4;
         if (typeof RoadSurface !== 'undefined') RoadSurface.cutout.value = drawn > 0 ? 0 : 1;
         this.bloomOn = bloom;
-        if (!this.postEnabled || this.sceneTarget.samples === msaa) return;
+        this.msaa = msaa;
+        this.setSamples();
+    }
+
+    // The samples of the scene's target: the level's, or two where the frames are joined over time, which smooths the edges
+    // further than four did (WebGPU has one or four and nothing between)
+    setSamples() {
+        if (!this.postEnabled || this.msaa === undefined) return;
+        const samples = this.fx && this.fx.steady && this.steady && !this.renderer.capabilities.isWebGPU ? Math.min(this.msaa, 2) : this.msaa;
+        if (this.sceneTarget.samples === samples) return;
         // A target's samples are read when its framebuffer is made: the old one goes, the next draw makes it again
-        this.sceneTarget.samples = msaa;
+        this.sceneTarget.samples = samples;
         this.sceneTarget.dispose();
     }
 
@@ -1972,7 +2002,10 @@ class Graphics {
         this.renderer.getDrawingBufferSize(this.bufferSize);
         // (the share of the canvas's pixels a side the frame is drawn at: Sharpness. The canvas keeps its size, which a
         // change of the renderer's pixel ratio does not)
-        const share = this.sharpness === undefined ? 1 : this.sharpness;
+        // (joined over time, a frame of fewer pixels shows as much: what that pass costs is saved in the scene. A screen of one
+        // device pixel to a CSS pixel has none to spare)
+        const over = this.fx && this.fx.steady && this.steady && this.renderer.getPixelRatio() > 1.2 ? Steady.RULE.share : 1;
+        const share = (this.sharpness === undefined ? 1 : this.sharpness) * over;
         Graphics.drawnShare.value = share;
         const width = Math.max(2, Math.round(this.bufferSize.x * share));
         const height = Math.max(2, Math.round(this.bufferSize.y * share));
@@ -2059,37 +2092,42 @@ class Graphics {
         now.wet += ((this.wetTarget || 0) - now.wet) * k;
     }
 
+    static get SHARP() { return 0.6; }
+
+    airOn() { return !!(this.fx && this.fx.air && this.airTargets && this.air && this.air.light > 0.001); }
+
+    // The depth at half resolution, and the occlusion from it: whether there is one (this.aoTargets[1])
+    renderNear(camera) {
+        const fx = this.fx || {}, map = this.nearTarget, near = this.nearMaterial, ao = fx.ao && this.aoTargets ? this.aoMaterials[fx.ao] : null;
+        if (!(ao || this.airOn()) || !map || !this.sceneTarget.depthTexture) return false;
+        const p = Graphics.glView(camera).elements;
+        near.uniforms.tDepth.value = this.sceneTarget.depthTexture;
+        near.uniforms.uTexel.value.set(1 / this.sceneTarget.width, 1 / this.sceneTarget.height);
+        near.uniforms.uProj.value.set(p[10], p[14], 1 / p[0], 1 / p[5]);
+        this.renderPass(near, map);
+        if (!ao) return false;
+        const raw = this.aoTargets[0], blur = this.aoBlurMaterial;
+        ao.uniforms.tNear.value = map.texture;
+        ao.uniforms.uTexel.value.set(1 / map.width, 1 / map.height);
+        ao.uniforms.uProj.value.copy(near.uniforms.uProj.value);
+        this.renderPass(ao, raw);
+        blur.uniforms.tAO.value = raw.texture;
+        blur.uniforms.tNear.value = map.texture;
+        blur.uniforms.uTexel.value.set(1 / raw.width, 1 / raw.height);
+        this.renderPass(blur, this.aoTargets[1]);
+        return true;
+    }
+
     // The effects' passes after the scene and the bloom, and their uniforms in the composite
     renderEffects(camera) {
         const fx = this.fx || {};
         const c = this.compositeMaterial.uniforms;
         const now = this.gradeNow;
-        c.uAO.value = 0;
-        const map = this.nearTarget, near = this.nearMaterial;
-        const ao = fx.ao && this.aoTargets ? this.aoMaterials[fx.ao] : null, air = fx.air && this.airTargets && this.air && this.air.light > 0.001;
-        if ((ao || air) && map && this.sceneTarget.depthTexture) {
-            const p = Graphics.glView(camera).elements;
-            near.uniforms.tDepth.value = this.sceneTarget.depthTexture;
-            near.uniforms.uTexel.value.set(1 / this.sceneTarget.width, 1 / this.sceneTarget.height);
-            near.uniforms.uProj.value.set(p[10], p[14], 1 / p[0], 1 / p[5]);
-            this.renderPass(near, map);
-        }
+        const occluded = this.occluded === undefined ? this.renderNear(camera) : this.occluded;
+        c.uAO.value = occluded && !this.drawn ? 1 : 0;
+        if (occluded) c.tAO.value = this.aoTargets[1].texture;
         c.uAirOn.value = 0;
-        if (air && map && this.sceneTarget.depthTexture) this.renderAir(camera, map);
-        if (ao && map && this.sceneTarget.depthTexture) {
-            const raw = this.aoTargets[0];
-            ao.uniforms.tNear.value = map.texture;
-            ao.uniforms.uTexel.value.set(1 / map.width, 1 / map.height);
-            ao.uniforms.uProj.value.copy(near.uniforms.uProj.value);
-            this.renderPass(ao, raw);
-            const blur = this.aoBlurMaterial;
-            blur.uniforms.tAO.value = raw.texture;
-            blur.uniforms.tNear.value = map.texture;
-            blur.uniforms.uTexel.value.set(1 / raw.width, 1 / raw.height);
-            this.renderPass(blur, this.aoTargets[1]);
-            c.tAO.value = this.aoTargets[1].texture;
-            c.uAO.value = 1;
-        }
+        if (this.airOn() && this.nearTarget && this.sceneTarget.depthTexture) this.renderAir(camera, this.nearTarget);
         // The wet road's mirror draws on the bloom and the depth
         c.uWet.value = (fx.wet || fx.trace) && this.bloomOn !== false && this.atmosphereSupported && now ? now.wet : 0;
         c.uLamp.value = fx.wet ? 1 : 0;
@@ -2238,7 +2276,7 @@ class Graphics {
         this.sunScreen.set(this.sunView.x * 0.5 + 0.5, this.sunView.y * 0.5 + 0.5);
 
         const shafts = this.shaftsMaterial.uniforms;
-        shafts.tScene.value = this.sceneTarget.texture;
+        shafts.tScene.value = (this.drawn || this.sceneTarget).texture;
         shafts.tDepth.value = this.sceneTarget.depthTexture;
         this.renderPass(this.shaftsMaterial, this.shaftTarget);
         c.tShafts.value = this.shaftTarget.texture;
@@ -2297,8 +2335,16 @@ class Graphics {
         const renderer = this.renderer;
         this.resizeTargets();
 
+        // (the frames joined over time: js/steady.js)
+        const steady = this.fx && this.fx.steady && this.sceneTarget.depthTexture ? this.steady : null;
+        if (steady) {
+            steady.setSize(Math.round(this.bufferSize.x), Math.round(this.bufferSize.y));
+            steady.before(camera, this.sceneTarget.width, this.sceneTarget.height, this.sceneTarget.width === steady.targets[0].width);
+        }
         renderer.setRenderTarget(this.sceneTarget);
-        renderer.render(scene, camera);
+        try { renderer.render(scene, camera); } finally { if (steady) steady.after(camera); }
+        this.occluded = steady ? this.renderNear(camera) : undefined;
+        this.drawn = steady ? steady.draw(this, this.sceneTarget, scene, camera, this.movers ? this.movers() : null, this.occluded ? this.aoTargets[1] : null) : null;
 
         // Bloom: threshold, blur down a mip chain, then add each level back up
         const targets = this.bloomTargets;
@@ -2309,7 +2355,7 @@ class Graphics {
         this.renderAtmosphere(scene, camera);
         this.renderEffects(camera);
         this.renderCloudSea(scene, camera);
-        c.tScene.value = this.sceneTarget.texture;
+        c.tScene.value = (this.drawn || this.sceneTarget).texture;
         c.tBloom.value = targets[0].texture;
         // (and the eye's adaptation to a tunnel: Game.updateTubeAdaptation)
         c.uExposure.value = renderer.toneMappingExposure * (Number.isFinite(this.adaptation) ? this.adaptation : 1);
@@ -2319,6 +2365,7 @@ class Graphics {
         c.uTint.value.copy(this.grade.tint);
         const fx = this.fx || {};
         c.uSpeed.value = fx.edgeBlur === false ? 0 : Math.max(0, (this.speedRatio - 0.45) / 0.55);
+        c.uSharp.value = steady ? Graphics.SHARP : 0;
         c.uTime.value = this.time;
         c.uFlash.value = this.flash;
         const visor = !!(fx.visor && this.visorTarget && this.visorMaterial);
@@ -2330,7 +2377,7 @@ class Graphics {
         // Rain on the visor is drawn last, over the finished picture; a dry one costs nothing
         const wet = visor && !!this.visor && this.visor.amount > 0.001;
         const last = wet ? this.visorTarget : null;
-        if (fx.smoothing && this.smoothTarget) {
+        if (fx.smoothing && this.smoothTarget && !steady) {
             // The composite to a target, then the edge smoothing to the canvas
             this.renderPass(this.compositeMaterial, this.smoothTarget);
             this.smoothMaterial.uniforms.tSource.value = this.smoothTarget.texture;
@@ -2345,7 +2392,7 @@ class Graphics {
 
     renderBloom(targets) {
         const renderer = this.renderer;
-        this.prefilterMaterial.uniforms.tSource.value = this.sceneTarget.texture;
+        this.prefilterMaterial.uniforms.tSource.value = (this.drawn || this.sceneTarget).texture;
         this.prefilterMaterial.uniforms.uThreshold.value = this.grade.threshold;
         this.prefilterMaterial.uniforms.uTexel.value.set(1 / this.sceneTarget.width, 1 / this.sceneTarget.height);
         this.renderPass(this.prefilterMaterial, targets[0]);
