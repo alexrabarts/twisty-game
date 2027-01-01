@@ -5281,3 +5281,11 @@ Seen in the rides: the last view of a stop had parked vans in front of the group
 - The bunker has a view set by hand, from the road's corner.
 
 Measured over the twelve stops ridden in the three group states: worst turn 0.82 degrees a frame (limit 1.5). Red before and after: Grindelwald's view of the road (390 m against 450 m), two riders who touch for three frames at the Furka when the group is early, and leg 8's finish line in `world-stop-scene`.
+
+### Sixth batch: spikes by the railway, brooks from afar, outcrops in grass
+
+- **Spikes 29 m high beside the road before Disentis.** A railway's fill laid its slope over whatever land lay within 16 m of the bed. Under a track 30 m above the road that is the road's own bank, and the last nodes it reached stood up alone. A fill now lifts a road's bank only where it can run out by the next node (`WorldRail.shapeTile`). Nodes lifted 10 m and more: Oberalp to Disentis 11 before, 2 after; Iseltwald to Lauterbrunnen 15, 5; Göschenen to Susten 8, 0. Those left are the bed itself.
+- **Brooks and falls from afar** (`Streams`) were one white line of one width, painted down the hillside. Past 70 m, the whole effect by 260 m, a brook up to 6 m wide is now seen in pieces: wide and white over one rock, thin or hidden before the next. Nothing changes close up or on a river.
+- **Outcrops come up out of the grass** (`Roadside.block`): the blocks at the rim stood as high as those in the middle, so a small outcrop was a row of upright teeth (Furka to Hospental km 1.21 and 3.94).
+- **The green cut face above Lake Brienz** (km 7.34): ground near upright takes the stone's colour and cracks, whatever green the land over it has (`GroundTex`). A narrow green band is left along its top.
+- Frame time not measured. The brooks cost two more texture reads for each pixel of water.

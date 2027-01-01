@@ -853,7 +853,7 @@ if (uGround > 0.0) {
         }
         // A face too steep for blocks is broken along its beds and across them as the blocks are (each size until it is finer
         // than a pixel): a smooth sheet between them was the one thing that told the land from the rock on it
-        float broken = smoothstep(0.45, 0.9, steep) * max(grey, smoothstep(0.42, 0.56, 1.0 - up.y));
+        float broken = smoothstep(0.45, 0.9, steep) * max(grey, smoothstep(0.34, 0.48, 1.0 - up.y));
         if (broken > 0.0) {
             vec2 q = vec2(abs(up.x) > abs(up.z) ? vLandPos.z : vLandPos.x, vLandPos.y);
             q += (vec2(pieceNoise(q * 0.22), pieceNoise(q * 0.22 + 17.0)) - 0.5) * 1.6;
@@ -866,7 +866,9 @@ if (uGround > 0.0) {
             near *= mix(1.0, (0.88 + 0.24 * fract(small.x * 13.7)) * (1.0 - (0.02 + 0.3 * open) * (1.0 - smoothstep(0.0, 0.1 + pix * 3.0, small.y))), fineP);
             // (its ledges catch the sky, as the blocks' do)
             groundBend.y -= 0.45 * broken;
-            base = mix(base, dot(base, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.05, 1.0, 0.92), 0.6 * broken);
+            // (and the nearer upright the less of the slope's own green: no turf holds there, whatever the land over it is)
+            float upright = smoothstep(0.36, 0.52, 1.0 - up.y);
+            base = mix(base, max(dot(base, vec3(0.2126, 0.7152, 0.0722)), 0.13 * upright) * vec3(1.05, 1.0, 0.92), mix(0.6, 0.94, upright) * broken);
         }
         vec3 ground = base * near / max(expected, vec3(1e-4)) * mottle;
         diffuseColor.rgb = mix(base, ground, groundAll);
