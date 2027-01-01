@@ -21,7 +21,6 @@ class Moments {
         const toast = Object.freeze({ kind: 'site', site: 'innertkirchen', eye: [-2.3, -8.05, 1.72], to: [-2.12, -7.8, 1.7], aim: [-0.45, -6.05, 1.36], hfov: 62, s: 3.8, riders: [[-1.25, -6.15, 'toast'], [0.25, -6.15, 'toast']] });
         const cat = Object.freeze({ kind: 'site', site: 'innertkirchen', eye: [10.75, -8.3, 0.44], to: [10.45, -7.9, 0.36], aim: [9.6, -6.6, 0.2], hfov: 46, s: 3 });
         return Object.freeze({
-            'airolo-lookout': [selfie, flowers],
             'gotthard-north': [selfie, flowers],
             tremola: [flowers],
             'lookout-andermatt': [Object.freeze({ kind: 'site', site: 'gardenBeer', eye: [-9.6, 13.7, 1.7], to: [-9.2, 14.1, 1.65], aim: [-6.4, 17, 1.25], hfov: 56, s: 3.8, riders: [[-7.3, 18.3, 'toast'], [-5.4, 18.1, 'toast']] })],
@@ -49,7 +48,7 @@ class Moments {
 
     // The hands of each act from the shoulder, in shares of the arm's reach: [out, up, ahead] of the left and the right arm
     static hands(act, t, lead = true) {
-        const down = [0.16, -0.94, 0.1], swing = Math.sin(t * 5.2);
+        const down = [0.08, -0.96, 0.12], swing = Math.sin(t * 5.2);
         if (act === 'selfie') return lead ? { '-1': down, 1: [0.12, 0.3 + 0.015 * swing, 0.94] } : { '-1': [0.34, 0.2, 0.62], 1: [0.3, -0.62, 0.2] };
         if (act === 'toast') {
             const up = Moments.ease(Math.min(1, Math.max(0, (t - 0.5) / 0.9)));
@@ -60,7 +59,13 @@ class Moments {
             return { '-1': [0.16 + 0.24 * up, -0.94 + 1.82 * up, 0.1 - 0.12 * up], 1: [0.16 + 0.24 * up, -0.94 + 1.82 * up, 0.1 - 0.12 * up] };
         }
         if (act === 'point') return lead ? { '-1': down, 1: [0.68, 0.42 + 0.02 * swing, 0.56] } : { '-1': [0.34, -0.62, 0.06], 1: [0.34, -0.62, 0.06] };
+        if (act === 'valley') return { '-1': down, 1: [0.4, 0.06 + 0.015 * swing, 0.9] };
         if (act === 'sit') return { '-1': [0.1, -0.42, 0.72], 1: [0.1, -0.42, 0.72] };
+        // (up to the visor's edge, with it as it turns up, and down)
+        if (act === 'lift') {
+            const up = Moments.ease(Math.min(1, t / 0.28)) * (1 - Moments.ease(Math.min(1, Math.max(0, (t - 0.85) / 0.6)))), over = Moments.ease(Math.min(1, Math.max(0, (t - 0.25) / 0.45)));
+            return { '-1': down, 1: down.map((v, i) => v + ([-0.2, 0.34 + 0.2 * over, 0.5 - 0.06 * over][i] - v) * up) };
+        }
         if (act === 'wave') return { '-1': down, 1: [0.42 + 0.12 * swing, 0.84, 0.1] };
         return { '-1': down, 1: down };
     }
@@ -353,10 +358,10 @@ class Moments {
 
     // ---- the flowers ----
 
-    // Low among hawkbits at the edge of the stop, the held view behind them
-    flowers(row) {
+    // The land just past the stop's edge, from the player's bay on toward the held view: {x, y, z, dir, side}, or null
+    // where it is not open
+    meadow() {
         const { hold } = this.scene, dir = { x: -Math.sin(hold.yaw), z: -Math.cos(hold.yaw) }, side = { x: -dir.z, z: dir.x }, slot = this.stood[0].slot, area = (this.env.stopAreas || []).find(a => a.edgeDistance(slot.x, slot.z) < 1);
-        // (from the player's bay on toward the view, to the land past the stop's edge)
         let x = slot.x, z = slot.z, m = 0;
         // (and off any other asphalt, where no flower grows: a place with none within 60 m has no such shot)
         const hard = () => (area && area.edgeDistance(x, z) < 0.8) || (this.env.pavedAt && this.env.pavedAt(x, z, this.groundY(x, z))) || (this.env.ground.sideRoadY && Number.isFinite(this.env.ground.sideRoadY(x, z, 2) ?? NaN));
@@ -366,47 +371,108 @@ class Moments {
         if (!Number.isFinite(y) || !Number.isFinite(far) || far > y + 0.5) return null;
         const near = StopScene.facesNear((a, b, reach) => this.env.cameraFaces(a, b, reach), x, z, 24);
         if (EndShot.faceShare(near, { x, y: y + 0.6, z }, { x: x + dir.x * 20, y: y + 1.4, z: z + dir.z * 20 }, 0) < 1) return null;
-        const bunch = this.add(Moments.bunch()), eyeY = y + 0.62, aspect = this.scene.aspect, pitch = Math.max(-0.1, Math.min(0.12, hold.pitch));
-        bunch.position.set(x + dir.x * 0.95, eyeY - 0.06, z + dir.z * 0.95);
-        bunch.rotation.y = hold.yaw;
+        return { x, y, z, dir, side };
+    }
+
+    // The flowers before a lens `up` over the ground there
+    grow({ x, y, z, dir }, up) {
+        const bunch = this.add(Moments.bunch());
+        bunch.position.set(x + dir.x * 0.95, y + up - 0.06, z + dir.z * 0.95);
+        bunch.rotation.y = this.scene.hold.yaw;
+        return bunch;
+    }
+
+    sway(bunch, t) {
+        bunch.children.forEach((stem, k) => { stem.rotation.z = 0.05 * Math.sin(t * 1.7 + k * 1.3); stem.rotation.x = 0.03 * Math.sin(t * 1.3 + k * 2.1); });
+    }
+
+    // Low among hawkbits at the edge of the stop, the held view behind them
+    flowers(row) {
+        const { hold } = this.scene, spot = this.meadow();
+        if (!spot) return null;
+        const { x, y, z, side } = spot, bunch = this.grow(spot, 0.62), eyeY = y + 0.62, aspect = this.scene.aspect, pitch = Math.max(-0.1, Math.min(0.12, hold.pitch));
         return {
             s: row.s,
             at: (t, share) => {
-                bunch.children.forEach((stem, k) => { stem.rotation.z = 0.05 * Math.sin(t * 1.7 + k * 1.3); stem.rotation.x = 0.03 * Math.sin(t * 1.3 + k * 2.1); });
+                this.sway(bunch, t);
                 const d = (share - 0.5) * 0.16;
                 return { eye: { x: x + side.x * d, y: eyeY, z: z + side.z * d }, yaw: hold.yaw, pitch, roll: 0, fov: EndShot.vfovOf(row.hfov, aspect, 58) };
             }
         };
     }
 
-    // Seven flowers on their stems, heads round the lens's height, turned to the light and a little to the camera (+z)
-    static bunch() {
-        const group = new THREE.Group(), petal = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x3a2a00 }), green = new THREE.MeshLambertMaterial({ color: 0x5c7a2c, side: THREE.DoubleSide });
-        group.name = 'moment-flowers';
-        const pos = [], col = [];
-        // (two rings of narrow petals with a notched end, and the middle's short ones, darker)
-        for (const [n, r, w, lift, tone] of [[21, 1, 0.13, 0.05, [1, 0.8, 0.06]], [17, 0.74, 0.12, 0.16, [1, 0.72, 0.03]], [11, 0.42, 0.1, 0.22, [0.95, 0.55, 0.02]]]) for (let k = 0; k < n; k++) {
-            const a = (k + 0.31 * r) / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), long = r * (0.92 + 0.08 * Math.sin(k * 7.1));
-            const at = (d, across, up) => [c * d - s * across, s * d + c * across, up];
-            const [p, q, u, v] = [at(0.06, 0, 0.05), at(long * 0.6, w, lift), at(long * 0.6, -w, lift), at(long, 0, lift * 0.5)];
-            pos.push(...p, ...q, ...u, ...q, ...v, ...u);
-            for (let i = 0; i < 6; i++) col.push(...tone.map(value => value * (i === 0 ? 0.72 : 1)));
+    // A strip along `line` ([x, y, z] points) as wide as `wide(u)`, across `across`, into `out` {pos, col}: a blade, a
+    // stalk or a petal. Shaded from the root up by `tone(u)`
+    static strip(out, line, across, wide, tone) {
+        const n = line.length - 1, row = line.map(([x, y, z], i) => { const w = wide(i / n) / 2; return [[x - across[0] * w, y - across[1] * w, z - across[2] * w], [x + across[0] * w, y + across[1] * w, z + across[2] * w], tone(i / n)]; });
+        for (let i = 0; i < n; i++) {
+            const [a, b, c] = row[i], [d, e, f] = row[i + 1];
+            out.pos.push(...a, ...b, ...d, ...b, ...e, ...d);
+            out.col.push(...c, ...c, ...f, ...c, ...f, ...f);
         }
-        const head = new THREE.BufferGeometry();
-        head.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        head.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-        head.computeVertexNormals();
-        for (const [x, y, z, size, tip] of [[-0.3, -0.03, 0.05, 0.034, 0.7], [-0.17, -0.1, 0.2, 0.036, 0.5], [0.06, -0.12, 0.12, 0.034, 0.75], [0.24, 0.0, 0.02, 0.03, 0.8], [0.36, -0.09, 0.2, 0.036, 0.6], [-0.42, -0.13, -0.2, 0.03, 0.9], [0.14, -0.02, -0.3, 0.027, 0.9]]) {
-            const stem = new THREE.Group(), bloom = new THREE.Mesh(head, petal), stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.003, 0.6, 5), green), cup = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.02, 7), green);
-            stem.position.set(x, y - 0.6, z);
-            stalk.position.y = 0.3;
-            cup.position.y = 0.595;
-            cup.rotation.x = Math.PI;
-            bloom.position.y = 0.604;
-            bloom.scale.setScalar(size);
-            bloom.rotation.set(-tip, 0, x * 0.8);
-            stem.add(stalk, cup, bloom);
+    }
+
+    static geometry({ pos, col }) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.computeVertexNormals();
+        return g;
+    }
+
+    // Hawkbits and seeding grass as in the photo of the place: seven heads round the lens's height, each of narrow
+    // strap petals in four rings that curl up toward the middle, green scaled cups under them, two of them still in bud,
+    // among oat grass and blades. Heads turned to the light and a little to the camera (+z)
+    static bunch() {
+        const group = new THREE.Group(), petal = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x2c2000 }), leaf = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x0a0e03 });
+        group.name = 'moment-flowers';
+        const wild = k => { const v = Math.sin(k * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
+        const head = { pos: [], col: [] };
+        for (const [n, r, w, rise, curl, tone] of [[26, 1, 0.13, 0.02, -0.05, [1, 0.79, 0.03]], [22, 0.84, 0.12, 0.09, 0.02, [1, 0.74, 0.02]], [17, 0.62, 0.11, 0.17, 0.1, [1, 0.68, 0.01]], [13, 0.38, 0.09, 0.22, 0.2, [0.98, 0.56, 0.01]]]) for (let k = 0; k < n; k++) {
+            const a = (k + 0.5 * wild(k + n)) / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), long = r * (0.86 + 0.14 * wild(k * 3 + n)), bend = curl + 0.1 * (wild(k * 5 + n) - 0.5);
+            const line = [0.03, 0.35, 0.7, 1].map(u => [c * long * u, s * long * u, 0.04 + rise * Math.sin(u * 1.6) + bend * u * u]);
+            // (a strap, as wide near its square end as along it)
+            Moments.strip(head, line, [-s, c, 0], u => w * (u < 0.1 ? 0.45 : u > 0.95 ? 0.72 : 1), u => tone.map(v => v * (0.68 + 0.32 * Math.min(1, u * 1.6))));
+        }
+        const bloomed = Moments.geometry(head), cup = new THREE.ConeGeometry(0.4, 0.62, 9, 1, true);
+        cup.rotateX(-Math.PI / 2);
+        cup.translate(0, 0, -0.27);
+        cup.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: cup.attributes.position.count }, () => [0.13, 0.2, 0.05]).flat(), 3));
+        const stalk = (x, z, h, bend, wide, tone) => { const out = { pos: [], col: [] }; for (const across of [[1, 0, 0], [0, 0, 1]]) Moments.strip(out, [0, 0.25, 0.5, 0.75, 1].map(u => [bend * u * u, h * u, 0.3 * bend * u * u]), across, u => wide * (1 - 0.35 * u), () => tone); return out; };
+        for (const [x, y, z, size, tip, bud] of [[-0.3, -0.03, 0.05, 0.036, 0.62], [-0.17, -0.11, 0.2, 0.04, 0.45], [0.06, -0.13, 0.12, 0.037, 0.7], [0.25, 0.0, 0.02, 0.033, 0.8], [0.37, -0.1, 0.2, 0.039, 0.5], [-0.42, -0.13, -0.2, 0.032, 0.9], [0.14, -0.03, -0.3, 0.029, 0.95], [-0.06, -0.02, 0, 0.014, 1.2, true], [0.31, -0.16, 0.1, 0.014, 1.1, true]]) {
+            const stem = new THREE.Group(), bend = -0.05 + 0.1 * wild(x * 90 + 7), top = new THREE.Group(), bloom = new THREE.Mesh(bloomed, petal), calyx = new THREE.Mesh(cup, leaf);
+            stem.position.set(x - bend, y - 0.6, z);
+            const g = Moments.geometry(stalk(0, 0, 0.6, bend, 0.0052, [0.2, 0.32, 0.08]));
+            // (a bud shows a tuft of yellow out of its cup)
+            if (bud) bloom.scale.set(0.42, 0.42, 2.2);
+            top.add(bloom, calyx);
+            top.position.set(bend, 0.604, 0.3 * bend);
+            top.scale.setScalar(size);
+            top.rotation.set(-tip, 0.5 * (wild(x * 50) - 0.5), x * 0.8);
+            stem.add(new THREE.Mesh(g, leaf), top);
             group.add(stem);
+        }
+        // The grass: blades from under the picture, and oat grass with its seed heads over the flowers against the sky
+        for (let c = 0; c < 15; c++) {
+            const tuft = new THREE.Group(), out = { pos: [], col: [] }, cx = -0.66 + 0.094 * c, cz = -0.45 + 0.75 * wild(c + 40);
+            for (let k = 0; k < 13; k++) {
+                const q = c * 31 + k, h = 0.34 + 0.24 * wild(q), a = wild(q + 200) * Math.PI * 2, lean = 0.06 + 0.16 * wild(q + 300), dry = wild(q + 400) > 0.78, x = (wild(q + 500) - 0.5) * 0.16, z = (wild(q + 600) - 0.5) * 0.16;
+                const tone = dry ? [0.46, 0.38, 0.18] : [0.17 + 0.1 * wild(q + 700), 0.31 + 0.1 * wild(q + 800), 0.06];
+                Moments.strip(out, [0, 0.3, 0.6, 0.85, 1].map(u => [x + Math.cos(a) * lean * u * u, h * (u - 0.12 * u * u), z + Math.sin(a) * lean * u * u]), [Math.sin(a), 0, -Math.cos(a)], u => 0.0062 * (1 - u * u) + 0.0004, u => tone.map(v => v * (0.55 + 0.6 * u)));
+            }
+            if (c % 3 === 0) {
+                const h = 0.72 + 0.12 * wild(c + 900), bend = 0.08 * (wild(c + 950) - 0.4), s = stalk(0, 0, h, bend, 0.003, [0.42, 0.36, 0.17]);
+                out.pos.push(...s.pos);
+                out.col.push(...s.col);
+                for (let k = 0; k < 11; k++) {
+                    const u = 0.66 + 0.032 * k, a = k * 2.4, far = 0.045 * (1 - 0.06 * k), x = bend * u * u, y = h * u, dx = Math.cos(a), dz = Math.sin(a);
+                    Moments.strip(out, [[x, y, 0], [x + dx * far * 0.6, y + 0.022, dz * far * 0.6], [x + dx * far, y + 0.012, dz * far]], [0, 1, 0], () => 0.0012, () => [0.42, 0.36, 0.17]);
+                    Moments.strip(out, [0, 0.35, 0.7, 1].map(v => [x + dx * (far + 0.006 * v), y + 0.014 - 0.024 * v, dz * (far + 0.006 * v)]), [-dz * 0.5 + dx * 0.6, 0.1, dx * 0.5 + dz * 0.6], v => 0.0075 * Math.sin(0.25 + 2.7 * v), v => [0.5 - 0.1 * v, 0.38 - 0.1 * v, 0.22]);
+                }
+            }
+            tuft.position.set(cx, -0.6, cz);
+            tuft.add(new THREE.Mesh(Moments.geometry(out), leaf));
+            group.add(tuft);
         }
         return group;
     }

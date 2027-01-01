@@ -842,7 +842,7 @@ class SoundManager {
             this.ramp(g.model.load, box && box.shift === 'up' && box.cut < 1 ? 0 : box && box.shift === 'down' && box.cut > 1 ? Math.max(s.load, 0.45) : s.load, at);
         }
         const revs = box ? box.revs : 0;
-        const want = running ? Sound.MIX.engine * voice.level * (0.65 + 0.35 * s.load) * (0.7 + 0.3 * revs) * box.cut : 0;
+        const want = running ? Sound.MIX.engine * voice.level * (0.65 + 0.35 * s.load) * (0.7 + 0.3 * revs) * box.cut / (1 + (frame.away || 0) / 9) : 0;
         s.gain = Sound.slew(s.gain, want, ramps.gain, dt);
         this.ramp(g.engineGain.gain, s.gain, at);
         s.tone = Sound.slew(s.tone, Math.log2(Math.min(6000, Math.max(350, f0 * (9 + 27 * s.load)))), ramps.filter, dt);
@@ -1195,6 +1195,58 @@ class SoundManager {
             osc.stop(t + ring * 6);
             osc.onended = () => { osc.disconnect(); env.disconnect(); };
         }
+    }
+
+    // The small sounds of a bike put away (StopFilm): `stand` the side stand's knock on the ground, `visor` the click of
+    // a visor turned up, `tick` the exhaust as it cools. Each short strokes of a ringing tone with a touch of noise
+    playStopSound(kind) {
+        const rule = { stand: [[190, 0.1, 0.045, 0], [1250, 0.035, 0.03, 0]], visor: [[1700, 0.05, 0.012, 0], [1150, 0.04, 0.016, 0.11]], tick: [[3100, 0.016, 0.01, 0]] }[kind];
+        if (!rule || !this.enabled || !this.wake()) return;
+        const ctx = this.audioContext, g = this.graph;
+        for (const [hz, level, ring, after] of rule) {
+            const t = ctx.currentTime + 0.01 + after, osc = ctx.createOscillator(), env = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(hz, t);
+            osc.frequency.exponentialRampToValueAtTime(hz * 0.82, t + ring * 3);
+            env.gain.setValueAtTime(0, t);
+            env.gain.linearRampToValueAtTime(level, t + 0.0015);
+            env.gain.setTargetAtTime(0, t + 0.002, ring);
+            osc.connect(env);
+            env.connect(g.fxBus);
+            osc.start(t);
+            osc.stop(t + ring * 8);
+            osc.onended = () => { osc.disconnect(); env.disconnect(); };
+        }
+    }
+
+    // The air over an open place, 0 to 1, heard once the engines are off (StopFilm): dulled noise that comes and goes
+    breeze(level) {
+        if (!this.enabled || (!level && !this.air) || !this.wake()) return;
+        const ctx = this.audioContext, t = ctx.currentTime;
+        if (!this.air) {
+            const source = ctx.createBufferSource(), top = ctx.createBiquadFilter(), out = ctx.createGain(), gust = ctx.createOscillator(), deep = ctx.createGain();
+            source.buffer = this.noiseBuffer();
+            source.loop = true;
+            source.playbackRate.value = 0.6;
+            top.type = 'lowpass';
+            top.frequency.value = 420;
+            out.gain.value = 0;
+            gust.frequency.value = 0.19;
+            deep.gain.value = 130;
+            gust.connect(deep);
+            deep.connect(top.frequency);
+            source.connect(top);
+            top.connect(out);
+            out.connect(this.graph.fxBus);
+            source.start(t);
+            gust.start(t);
+            this.air = { source, gust, out };
+        }
+        const air = this.air;
+        air.out.gain.cancelScheduledValues(t);
+        air.out.gain.setTargetAtTime(0.07 * level, t, level ? 0.5 : 0.25);
+        // (none left running once it has died away)
+        if (!level) { this.air = null; air.source.stop(t + 2); air.gust.stop(t + 2); air.source.onended = () => air.out.disconnect(); }
     }
 
     // A crash: a low thud and a short burst of dulled noise, both soft; the scrape that follows is the bike sliding

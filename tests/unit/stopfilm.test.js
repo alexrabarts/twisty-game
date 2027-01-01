@@ -1,0 +1,138 @@
+// A leg's end told in shots (js/world/stopfilm.js): the shots come in their order, each at the part of the ride it is
+// about, the card comes up in the last, and a skip puts back what a shot moved
+import { describe, test, expect } from '@jest/globals';
+import { loadScript, realThree } from '../helpers/load-game.js';
+import { ALL_STAGES } from '../helpers/world-stages.js';
+
+const THREE = realThree();
+const turn = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+// Each rider rides 60 m along +z at SPEED m/s, one after the other, into a bay of its own
+const LENGTH = 60, parkedAt = k => 26 + 7 * k;
+let SPEED = 2.5;
+const EndShot = {
+    turn, vfovOf: (hfov, aspect, most) => Math.min(most, hfov / aspect), faceShare: () => 1,
+    trackAt: (ride, k, t) => { const m = Math.max(0, Math.min(LENGTH, LENGTH - SPEED * (parkedAt(k) - t))); return { x: 3 * k, z: m - LENGTH, heading: 0, speed: m < LENGTH ? SPEED : 0, lean: 0, m }; },
+    wayAt: (way, m) => ({ x: way.x, y: 0, z: m - LENGTH, h: 0 })
+};
+const StopScene = {
+    VISOR_UP: 1.1, GET_OFF_S: 1.6, STAND_SIDE_M: 0.75, facesNear: () => null, hang() {},
+    stand: (r) => { r.kept = { position: r.bike.rider.position.clone(), quaternion: r.bike.rider.quaternion.clone() }; r.bike.rider.position.set(0.75, 0.4, 0); return true; },
+    seat(r) { r.bike.rider.position.copy(r.kept.position); r.bike.rider.quaternion.copy(r.kept.quaternion); r.stood = false; }
+};
+const WorldSights = new Function('THREE', loadScript('world/sights.js') + '\nreturn WorldSights;')(THREE);
+const { StopFilm } = new Function('THREE', 'EndShot', 'StopScene', 'WorldSights', `${loadScript('world/moments.js')}\n${loadScript('world/stopfilm.js')}\nreturn { StopFilm };`)(THREE, EndShot, StopScene, WorldSights);
+const ID = 'airolo-lookout', LIST = StopFilm.LIST[ID];
+
+function rider(k) {
+    const group = new THREE.Group(), body = new THREE.Group(), visor = new THREE.Object3D(), headlight = new THREE.Group();
+    group.position.set(3 * k, 0, 0);
+    headlight.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ emissive: 0xffffff })));
+    group.add(body, headlight);
+    body.add(visor);
+    const limb = (side, y, reach) => { const l = { root: new THREE.Vector3(0.15 * side, y, 0), reach, end: null, place(p) { l.end = p.clone(); }, at: () => (l.end || l.root).clone(), rest() {} }; return l; };
+    const bike = { group, bikeGroup: group, rider: body, visor, headlight, riderBasePos: new THREE.Vector3(), legs: { '-1': limb(-1, 0.5, 0.8), 1: limb(1, 0.5, 0.8) }, arms: { '-1': limb(-1, 1, 0.6), 1: limb(1, 1, 0.6) } };
+    return { bike, player: k === 0, stood: false, parkedAt: parkedAt(k), slot: { x: 3 * k, z: 0, heading: 0 }, way: { x: 3 * k, length: LENGTH } };
+}
+
+function set(extra = {}) {
+    const riders = [0, 1, 2, 3].map(rider), heard = [];
+    const scene = { riders, playerIndex: 0, ride: {}, rideT: 0, aspect: 1.6, stop: { id: 'stop' }, settleHold() {}, playerParkedS: parkedAt(0), allParkedS: parkedAt(3), hold: { eye: { x: 0, y: 6, z: -14 }, yaw: Math.PI, pitch: -0.1, fov: 45 } };
+    const area = { stop: { id: 'stop' }, edgeDistance: (x, z) => Math.max(0, z - 8, -20 - z, Math.abs(x) - 30) };
+    const env = { config: { id: ID }, ground: { groundY: () => 0 }, cameraFaces: () => null, stopAreas: [area], ...extra };
+    const game = { scene: new THREE.Group(), sights: null, soundManager: { playStopSound: n => heard.push(n), playCowbell: () => heard.push('bell'), breeze() {} } };
+    return { riders, scene, heard, game, film: StopFilm.begin(scene, env, game) };
+}
+
+// The scene as StopScene.step and Game.stepStopScene drive it
+function play({ riders, scene, film }, seconds, each = () => {}) {
+    const dt = 1 / 30;
+    for (let t = 0; t < seconds; t += dt) {
+        scene.rideT = film.tick(dt);
+        for (const r of riders) if (!r.stood && !r.waits && scene.rideT - r.parkedAt >= StopScene.GET_OFF_S) r.stood = StopScene.stand(r);
+        each(film.view(dt), t);
+    }
+}
+
+describe('the film of a leg', () => {
+    test('a leg has a film of shots the class knows, the held view last, no longer than half a minute', () => {
+        for (const [id, list] of Object.entries(StopFilm.LIST)) {
+            expect(ALL_STAGES).toContain(id);
+            for (const row of list) expect(typeof StopFilm.prototype[row.kind]).toBe('function');
+            expect(list.at(-1)).toEqual({ kind: 'hold', s: Infinity });
+            expect(list.slice(0, -1).reduce((n, row) => n + row.s, 0)).toBeLessThanOrEqual(30);
+        }
+        const { scene, game } = set();
+        expect(StopFilm.begin(scene, { config: { id: 'tremola' } }, game)).toBe(null);
+    });
+
+    test('the shots come in order, each at its part of the ride, and the clock never goes back', () => {
+        const all = set(), seen = [], { scene, film } = all;
+        let last = 0, card = null;
+        play(all, 30, (cam, t) => {
+            expect(scene.rideT).toBeGreaterThanOrEqual(last);
+            last = scene.rideT;
+            expect([cam.eye.x, cam.eye.y, cam.eye.z, cam.yaw, cam.pitch, cam.fov].every(Number.isFinite)).toBe(true);
+            expect(cam.eye.y).toBeGreaterThan(0.25);
+            if (seen.at(-1)?.kind !== film.row.kind) seen.push({ kind: film.row.kind, t, at: scene.rideT });
+            if (card === null && film.cardDue) card = t;
+        });
+        expect(seen.map(s => s.kind)).toEqual(LIST.map(row => row.kind));
+        const at = Object.fromEntries(seen.map(s => [s.kind, s.at]));
+        expect(at.engine).toBeLessThan(scene.playerParkedS);
+        expect(at.visor).toBeGreaterThan(scene.playerParkedS);
+        // (nobody is still on the way in the shots of the group at rest, however late the last came)
+        expect(at.rail).toBeGreaterThan(scene.allParkedS + StopScene.GET_OFF_S);
+        expect(card).toBeCloseTo(film.holdS + StopFilm.RULE.cardS, 0);
+    });
+
+    test('a quick rider: the cut to the engine still comes before the bike stops', () => {
+        SPEED = 6;
+        const all = set(), at = {};
+        play(all, 12, () => { at[all.film.row.kind] ??= all.scene.rideT; });
+        SPEED = 2.5;
+        expect(at.bay).toBeLessThan(at.engine);
+        expect(at.engine).toBeLessThan(all.scene.playerParkedS);
+    });
+
+    test('the engine is off, the lamp dark and the stand down once it has stopped, and heard once', () => {
+        const all = set(), lens = all.riders[0].bike.headlight.children[0], lit = lens.material;
+        play(all, 16);
+        expect(all.film.engineOff).toBe(true);
+        expect(lens.material.emissive.getHex()).toBe(0);
+        expect(lit.emissive.getHex()).toBe(0xffffff);
+        expect(all.riders[0].bike.group.getObjectByName('side-stand')).toBeDefined();
+        expect(all.heard.filter(n => n === 'stand')).toHaveLength(1);
+        expect(all.heard.filter(n => n === 'visor')).toHaveLength(1);
+        all.film.dispose();
+        expect(lens.material).toBe(lit);
+        for (const r of all.riders) expect(r.bike.group.getObjectByName('side-stand')).toBeUndefined();
+    });
+
+    for (const [i, row] of LIST.entries()) test(`a skip in the ${row.kind} shot leaves nothing behind`, () => {
+        const all = set(), { film, game } = all;
+        play(all, LIST.slice(0, i).reduce((n, r) => n + r.s, 0) + 1.2);
+        expect(film.row.kind).toBe(row.kind);
+        film.end();
+        expect([film.held, film.cardDue, all.riders[0].waits]).toEqual([true, true, false]);
+        expect(game.scene.children).toHaveLength(0);
+    });
+
+    test('the player gets off on the side with no bike, and with one on each side stays in the saddle', () => {
+        const all = set(), { film, riders } = all, late = 100;
+        expect(film.crowded(1, late)).toBe(false);
+        riders[1].slot.x = 0.9;
+        expect([film.crowded(1, late), film.crowded(-1, late)]).toEqual([true, false]);
+        // (not yet there, and not before the shot is over)
+        expect(film.crowded(1, riders[1].parkedAt - 2)).toBe(false);
+        riders[2].slot.x = -0.9;
+        expect(film.crowded(-1, late)).toBe(true);
+    });
+
+    test('where nothing has a clear place the film goes on to the held view', () => {
+        const all = set({ scenery: { props: { at: () => ({ label: 'a wall' }) } } }), kinds = new Set();
+        play(all, 12, () => { if (!all.film.missed) kinds.add(all.film.row.kind); });
+        expect(all.film.held).toBe(true);
+        for (const kind of ['road', 'beside', 'bay', 'engine']) expect(kinds.has(kind)).toBe(false);
+        expect(all.riders[0].stood).toBe(true);
+    });
+});

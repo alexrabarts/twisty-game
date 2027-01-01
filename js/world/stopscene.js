@@ -831,7 +831,7 @@ class StopScene {
             at.s = on.s;
             at.shown = true;
             at.parked = t >= r.parkedAt;
-            at.stand = at.parked && t - r.parkedAt >= StopScene.GET_OFF_S;
+            at.stand = at.parked && !r.waits && t - r.parkedAt >= StopScene.GET_OFF_S;
             return at;
         });
         // (the ride's clock: fast while the camera holds and every rider still riding is out of its view)
@@ -841,7 +841,9 @@ class StopScene {
             const riding = now.filter(at => !at.parked);
             if (riding.length && !riding.some(at => this.inHold(at))) rate = StopScene.WARP;
         }
-        this.rideT = this.skipped ? Math.max(this.rideT, this.t) : this.rideT + dt * rate;
+        // (a leg told in shots keeps the clock itself, and brings its own camera and its own word for the card: StopFilm)
+        const film = this.film && !this.skipped ? this.film : null;
+        this.rideT = this.skipped ? Math.max(this.rideT, this.t) : film ? film.tick(dt) : this.rideT + dt * rate;
         const out = ridersAt(this.rideT);
         const lead = out[this.playerIndex];
         if (lead) this.hintS = lead.s;
@@ -850,7 +852,7 @@ class StopScene {
         const camera = this.camera && !this.skipped && lead
             ? this.camera.at(this.t, { x: lead.x, y: lead.y, z: lead.z, heading: lead.heading }, dt, this.playerAt(this.rideT + EndShot.TUNING.foreseeS))
             : held;
-        return { riders: out, camera, card: this.skipped ? this.t >= this.cardAt : this.cardDue, held: this.t >= this.flyS };
+        return { riders: out, camera, card: this.skipped ? this.t >= this.cardAt : film ? film.cardDue : this.cardDue, held: film ? film.held : this.t >= this.flyS };
     }
 
     // ---- in the page: the bars, the riders off the bike, the vape clouds ----
