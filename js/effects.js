@@ -157,6 +157,21 @@ const Effects = {
             apply: (game, level) => game.graphics.setEffects({ grade: level === 'on' })
         },
         {
+            id: 'steady', name: 'Steady edges', group: 6,
+            hint: 'Joins each frame with those before it, so wires, leaves and far edges do not flicker as you ride',
+            levels: ['off', 'on'], default: 'on', presets: { low: 'off', balanced: 'on', high: 'on' },
+            // (0.1 and 0.4 ms at 2880 x 1800, where the scene is drawn at 0.9 of the pixels a side and two samples for it; 1 ms
+            // at 1440 x 900 on a screen of one device pixel to a CSS pixel, where it is not)
+            cost: { on: 0.4 }, cpu: 0.1, needs: 'depth',
+            // (Auto keeps it to the Low level: with no samples there, every edge is a stair without it)
+            keep: { on: 0.25 },
+            switch: 'Graphics.setEffects({ steady }): the scene is drawn a part of a pixel aside each frame, and one pass joins it with the past (js/steady.js); no material compiles again',
+            apply: (game, level) => {
+                game.graphics.movers = typeof Steady === 'undefined' ? null : () => Steady.movers(game);
+                game.graphics.setEffects({ steady: level === 'on' });
+            }
+        },
+        {
             id: 'smoothing', name: 'Edge smoothing', group: 6,
             hint: 'Smooths thin things (rails, wires, grass) after the samples',
             levels: ['off', 'on'], default: 'off', presets: { low: 'off', balanced: 'off', high: 'on' },
