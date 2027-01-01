@@ -5354,3 +5354,11 @@ Not measured: frame time of the blended reads in WebGPU, and the near and far tr
 - **The play-through tool** called a view under a railway bridge "under the land": the height record counts the track on the bridge as land.
 
 `atmosphere-track.test.js` lists the game's constants itself and has `beamLight` now. Frame time not measured.
+
+## Sweep of 2027-01-01, fourteenth batch: shade, joints and drives
+
+- **Junctions.** The ground under a side road's verge sinks under the corner's asphalt also where the whole piece lies inside it (`asphalted` in `RoadMesh.edgeWorksSteps`): a green wedge lay on the lay-by at goeschenen-susten km 8.04. `world-meets` counts fell or stayed (goeschenen-susten bands 8 to 2, ledges 8 to 2). airolo-lookout ledges 1 and tremola markings 11 are the same on the released build.
+- **A lit tunnel that a gallery meets.** The lamps' light runs out into the gallery over `LIGHTING.lampsOutM` (18 m), the gallery's own day gives way to it there, and the rider's beam comes up over the same metres. It began at a hard line (gotthard-north km 13.80). A lamp is hung only where the light is whole. `tube-daylight` and `world-tube-lining` say so.
+- **Drives' banks (`js/world/access.js`).** The ways are built in a leg's first frame, before the land is in; their banks kept the fallback colour, a yellow band on a dark slope (scheidegg-innertkirchen km 10.63). They are made again when land that was missed arrives (`missed`, `heldCount`), and a bank is lit by the land's own normal. A bank over `BANK_LONG_M` (3 m) long and over twice as long as the way is high is a low dry-stone wall now: at 1:1 on a slope near 1:1 it ran 10 m down over the crags. These walls have no collider, as before.
+- **Shade on paving (`LandShade.pavedShade`, `PAVED_SHEEN`).** A shadow on dry asphalt measured sRGB 34, 51, 74 in both renderers; now 43, 50, 58. The blue came from the sky's picture (the environment map), not from the hemisphere light. One rule serves the near and far road, junction paving, car parks, stop areas and the towns' yards. The day in a tube's mouth is greyed the same way (`tubeDayLeft`, `tubeGalleryFill`).
+- Not measured: frame time. Tests: 16 suites, 339 passed; `world-access` keeps its three old failures.

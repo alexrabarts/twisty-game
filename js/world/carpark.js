@@ -506,7 +506,7 @@ float cpNoise(vec2 p) {
         const t = typeof RoadSurface !== 'undefined' ? RoadSurface.textures() : null;
         const material = new THREE.MeshStandardMaterial({ map: t ? t.asphalt.map : null, normalMap: t ? t.asphalt.normal : null, vertexColors: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
         material.name = 'carpark-area';
-        if (typeof LandShade !== 'undefined') LandShade.patch(material);
+        if (typeof LandShade !== 'undefined') LandShade.patch(material, { paved: true });
         const texture = new THREE.DataTexture(detail.data, detail.nx, detail.nz, THREE.RGBAFormat);
         texture.magFilter = THREE.LinearFilter;
         texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -536,7 +536,7 @@ float cpNoise(vec2 p) {
                 .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
     roughnessFactor *= 1.0 - 0.4 * cpD.r - 0.12 * cpD.g;`);
         };
-        material.customProgramCacheKey = () => (slabs ? 'carpark-slabs-1' : 'carpark-area-1');
+        material.customProgramCacheKey = () => (slabs ? 'carpark-slabs-2' : 'carpark-area-2');
         return material;
     }
 

@@ -649,7 +649,20 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
 }`;
     }
 
-    static patch(material, { curvature = false, detail = false, stone = false, floor = 1, edge = false, town = edge } = {}) {
+    // The light a paved surface's shade takes from the sky, in GLSL: lit by the land and the clouds as well, it is greyer than
+    // the clear sky's own blue (four times as blue as red: a shadow on asphalt was navy). `share` how much of the surface is
+    // paved. One rule for the road, the junctions, the car parks and the towns' yards, or they part in the shade
+    static pavedShade(share = '1.0') {
+        return `reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), 0.6 * ${share});`;
+    }
+
+    // (and its sheen: the rougher it is the wider the view it mirrors, the land and the haze over it with the sky; a wet one
+    // keeps more of the sky)
+    static get PAVED_SHEEN() {
+        return 'reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722))), mix(0.35, 0.85, smoothstep(0.25, 0.7, roughnessFactor)));';
+    }
+
+    static patch(material, { curvature = false, detail = false, stone = false, floor = 1, edge = false, town = edge, paved = false } = {}) {
         if (material.userData.landShade) return material;
         const S = LandShade.STONE;
         const f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
@@ -934,7 +947,9 @@ if (landStand.w > 0.0) {
 }` : stone ? `#include <normal_fragment_maps>
 if (steel.w > 0.5) normal = normalize(normal * sqrt(max(0.0, 1.0 - steel.x * steel.x)) + (viewMatrix * vec4(0.0, steel.x, 0.0, 0.0)).xyz);
 else ${Stonework.NORMAL_GLSL}` : '#include <normal_fragment_maps>')
-                .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+                .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${paved ? `
+${LandShade.pavedShade()}
+${LandShade.PAVED_SHEEN}` : ''}
 reflectedLight.indirectDiffuse *= uIndirect;
 // The sky's floor: a face turned from the sun still sees the sky, so it keeps uLandFloor of its albedo (all of it
 // facing up, 0.6 of it facing down) and never crushes to black
@@ -962,7 +977,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
             // (the near tiles only: the far land lies past the mask round the bike)
             if (detail && town && typeof TownGround !== 'undefined' && (webgl2 || renderer.extensions?.has('OES_standard_derivatives'))) TownGround.inject(shader);
         };
-        const key = `land4-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 3 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        const key = `land4-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 3 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${paved ? '-paved' : ''}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
         // Read at each compile: GroundTex.bare and GroundCover.bare leave each out (a probe's check that off is the old land)
         material.customProgramCacheKey = () => `${key}${detail && !LandShade.compact && typeof GroundTex !== 'undefined' && !GroundTex.bare ? '-ground' : ''}${detail && typeof GroundCover !== 'undefined' && !GroundCover.bare ? '-cover' : ''}`;
         material.needsUpdate = true;

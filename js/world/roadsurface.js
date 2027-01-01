@@ -539,7 +539,7 @@ class RoadSurface {
     // The far ribbon (LOD1) and side roads: flat vertex colours, lit like the near ribbon so the change of level hides
     static farMaterial() {
         if (!RoadSurface.far) {
-            RoadSurface.far = LandShade.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: RoadSurface.WET.farRough, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+            RoadSurface.far = LandShade.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: RoadSurface.WET.farRough, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { paved: true });
             if (RoadSurface.wetness) RoadSurface.writeFarWet(RoadSurface.far, RoadSurface.wetness);
         }
         return RoadSurface.far;
@@ -550,7 +550,7 @@ class RoadSurface {
     static pavingMaterial() {
         if (!RoadSurface.paving) {
             const t = RoadSurface.textures();
-            RoadSurface.paving = LandShade.patch(new THREE.MeshStandardMaterial({ map: t.asphalt.map, normalMap: t.asphalt.normal, vertexColors: true, roughness: RoadSurface.WET.farRough, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }));
+            RoadSurface.paving = LandShade.patch(new THREE.MeshStandardMaterial({ map: t.asphalt.map, normalMap: t.asphalt.normal, vertexColors: true, roughness: RoadSurface.WET.farRough, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }), { paved: true });
             if (RoadSurface.wetness) RoadSurface.writeFarWet(RoadSurface.paving, RoadSurface.wetness);
         }
         return RoadSurface.paving;
@@ -609,7 +609,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-18${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-19${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         if (RoadSurface.divert) RoadSurface.setDivert(RoadSurface.divert);
@@ -1272,6 +1272,8 @@ varying vec4 vRoadDay;
 ${TubeShade.LAMPS_GLSL}`);
         shader.fragmentShader = TubeShade.splitLights(shader.fragmentShader);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <aomap_fragment>', `#include <aomap_fragment>
+${LandShade.pavedShade('(1.0 - roadVerge)')}
+${LandShade.PAVED_SHEEN}
 if (vRoadTube.y > -59.0) {
     float tubeShare = vRoadTube.x;
     vec3 tubeLight = vRoadDay.x > 0.001 ? tubeLamps(roadAlong, roadLat, 0.0, vec3(0.0, 0.0, 1.0), vRoadTube.y) * vRoadDay.x : vec3(0.0);
@@ -1281,7 +1283,7 @@ if (vRoadTube.y > -59.0) {
     reflectedLight.directDiffuse = tubeNearDiffuse + (reflectedLight.directDiffuse - tubeNearDiffuse) * tubeSun;
     reflectedLight.directSpecular = tubeNearSpecular + (reflectedLight.directSpecular - tubeNearSpecular) * tubeSun;
     vec3 tubeN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
-    reflectedLight.directDiffuse += diffuseColor.rgb * tubeBeam(tubeWorldOf(-vViewPosition), tubeN) * tubeHold * (abs(vRoadDay.z) > 0.5 ? ${f(TubeShade.BEAM.gallery)} : 1.0);
+    reflectedLight.directDiffuse += diffuseColor.rgb * tubeBeam(tubeWorldOf(-vViewPosition), tubeN) * tubeHold * (abs(vRoadDay.z) > 0.5 ? mix(${f(TubeShade.BEAM.gallery)}, 1.0, vRoadDay.x) : 1.0);
     // (in a gallery the sky comes in sideways, grey, and the road mirrors the roof, not the sky: tubeGalleryFill; the
     // road's own sky light is a dark asphalt's, so it takes 2.6 times the fill to read as the walkway beside it does)
     bool tubeGallery = abs(vRoadDay.z) > 0.5;
@@ -1289,7 +1291,7 @@ if (vRoadTube.y > -59.0) {
     // sky's own blue lay on the road there, navy between grey walls)
     float tubeRoofed = max(tubeHold, smoothstep(-2.0, 3.0, vRoadTube.y));
     reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722))), tubeRoofed);
-    reflectedLight.indirectDiffuse = (tubeGallery ? tubeGalleryFill(reflectedLight.indirectDiffuse, tubeShare, tubeHold, 1.0, roadLat / vRoadDay.z) * mix(1.0, 2.6, tubeHold) : tubeDayLeft(mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), tubeRoofed), tubeShare) * mix(1.0, 2.6, tubeJoint(tubeHold, tubeShare))) + diffuseColor.rgb * tubeLight;
+    reflectedLight.indirectDiffuse = (tubeGallery ? tubeGalleryFill(reflectedLight.indirectDiffuse, tubeShare, tubeHold, 1.0, roadLat / vRoadDay.z, vRoadDay.x) * mix(1.0, 2.6, tubeHold * (1.0 - 0.5 * vRoadDay.x)) : tubeDayLeft(mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), tubeRoofed), tubeShare) * mix(1.0, 2.6, tubeJoint(tubeHold, tubeShare))) + diffuseColor.rgb * tubeLight;
     // (the sky's sheen held out by the roof, as the sun is: a dark tunnel's paint does not shine blue)
     tubeShare = max(tubeShare, (tubeGallery ? 0.9 : 0.97) * tubeHold);
     // (the lamps' sheen on the surface, more on a wet road, in place of the sky's)

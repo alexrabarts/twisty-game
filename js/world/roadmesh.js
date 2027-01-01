@@ -2265,8 +2265,9 @@ class RoadMesh {
         };
         // Whether that asphalt's edge runs through or by a piece, its corners as [place, the carriageway's edge there, away]. (The
         // ride's own reads as asphalt up to its carriageway everywhere: only what reaches past that is a junction's)
+        const asphalted = corners => corners.map(([p, c, away]) => { const at = asphaltAt(p, c[1], away); return at && !(foot.corner && at.f > away - 0.05) ? at.f : Infinity; });
         const edged = corners => {
-            const f = corners.map(([p, c, away]) => { const at = asphaltAt(p, c[1], away); return at && !(foot.corner && at.f > away - 0.05) ? at.f : Infinity; });
+            const f = asphalted(corners);
             return Math.min(...f) < RoadMesh.CORNER_FINE_M && Math.max(...f) > -RoadMesh.CORNER_FINE_M;
         };
         const beneath = (q, at) => (at && at.f < RoadMesh.CORNER_STEP_M / 2 ? [q[0], Math.min(q[1], at.y - at.sink), q[2]] : q);
@@ -2759,7 +2760,9 @@ class RoadMesh {
                         const [ca, cb, pb, pa] = q, n = Math.max(1, Math.ceil(Math.hypot(cb[0] - ca[0], cb[2] - ca[2]) / RoadMesh.SIDE_UNDER_PIECE_M));
                         const wide = Math.hypot(pa[0] - ca[0], pa[2] - ca[2]), at = i => [[lerp(ca, cb, i / n), 0], [lerp(pa, pb, i / n), wide]].map(([p, away]) => [p, lerp(ca, cb, i / n), away]);
                         let by = false;
-                        for (let i = 0; i < n && !by; i++) by = edged([...at(i), ...at(i + 1)]);
+                        // (a piece with all of it inside the asphalt too: asked for its edge alone, it lay 4 cm over the asphalt as a
+                        // wedge of grass where two roads part, goeschenen-susten km 8.04)
+                        for (let i = 0; i < n && !by; i++) by = Math.min(...asphalted([...at(i), ...at(i + 1)])) < RoadMesh.CORNER_FINE_M;
                         const up = p => [p[0], p[1] + RoadMesh.APRON_UNDER_M - V.underM, p[2]];
                         if (by) groundUnder(apronOut, up(ca), up(cb), up(pb), up(pa), tintAt(ca), tintAt(cb));
                         else RoadMesh.quad(apronOut, ...q.map(p => [p[0], p[1] - V.underM, p[2]]), q.map(tintAt));

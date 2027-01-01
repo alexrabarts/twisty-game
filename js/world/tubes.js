@@ -49,7 +49,7 @@ class TubeLining {
     // portal, and within `crestM` of it in height). A longer tunnel keeps its lamps. An unlit tunnel holds out
     // `dark` of the day deep inside (what still comes in from its portals); a gallery's roof holds out the sun from
     // `holdM` in (TubeLining.hold), and the openings let it in again (TubeShade: tubeWindow)
-    static get LIGHTING() { return { shortM: 200, sightM: 300, slackM: 1.0, crestM: 1.5, dark: 0.9, holdM: 3, joint: 0.55, jointM: 30 }; }
+    static get LIGHTING() { return { shortM: 200, sightM: 300, slackM: 1.0, crestM: 1.5, dark: 0.9, holdM: 3, joint: 0.55, lampsOutM: 18, jointM: 30 }; }
 
     // Whether a tube's run has lamps: {gallery, length (m), sight (its exit seen from its entrance)}
     static lit({ gallery = false, length = Infinity, sight = false } = {}) {
@@ -533,8 +533,8 @@ class TubeLining {
             if (i % 2 !== 0 && !(inM < T.entranceM)) continue;
             // (a lamp belongs to the segment its middle falls in, cut to it where it reaches past)
             if (!(s >= a.s && s < b.s)) continue;
-            // (none in a gallery or a short tunnel: TubeLining.lit)
-            if (opts.lampsAt && !(opts.lampsAt(s) >= 0.5)) continue;
+            // (none in a gallery or a short tunnel: TubeLining.lit; nor where a lit tunnel's light runs out into a gallery)
+            if (opts.lampsAt && !(opts.lampsAt(s) > 0.99)) continue;
             // (whole: a lamp that reaches past the segment's end is laid on along its way)
             const t0 = tOf(s - Lp.long / 2), t1 = tOf(s + Lp.long / 2);
             // (a side road's lamp is its lens alone, flush a few centimetres under the roof, in the lining's mesh: a side
@@ -545,7 +545,7 @@ class TubeLining {
         if (opts.lampsOnly) return;
         // A conduit beside the lamps' line, the length of the segment (where there are lamps)
         const Cd = T.conduit;
-        if (!opts.lampsAt || opts.lampsAt((a.s + b.s) / 2) >= 0.5) hung(0, 1, Cd.lat, Cd.lat + Cd.wide, Cd.deep, Lp.gap, K.metal, C.metal);
+        if (!opts.lampsAt || opts.lampsAt((a.s + b.s) / 2) > 0.99) hung(0, 1, Cd.lat, Cd.lat + Cd.wide, Cd.deep, Lp.gap, K.metal, C.metal);
         // The cable tray: on the concrete wall of a tunnel, on the mountain side of a gallery (stood off the rock's
         // face there); its bottom and its lip (its back against the wall, its top unseen)
         const side = opts.open ? -opts.open : opts.rock ? -opts.rock : 1;
@@ -1007,16 +1007,17 @@ vec3 tubeBeam(vec3 world, vec3 nW) {
 // grey, not the sky's blue (a dark tunnel's paint read blue)
 vec3 tubeDayLeft(vec3 indirect, float share) {
     float grey = dot(indirect, vec3(0.2126, 0.7152, 0.0722));
-    return mix(indirect, vec3(grey), share) * (1.0 - share);
+    return mix(indirect, vec3(grey), max(share, 0.7)) * (1.0 - share);
 }
 // How near a tunnel's metres are to a gallery that opens into it, 1 where they meet: its roof holds the sun out there but its
 // share of the day is the gallery's (WorldEnvironment.tubeInfo: joint)
 float tubeJoint(float hold, float share) { return clamp((hold * 0.88 - share) / 0.33, 0.0, 1.0); }
+// (lit: near a lit tunnel's joint, 1 there: less day comes to a gallery's blind end, and the lamps take its place)
 // (toward -1 at the hill-side wall to 1 at the openings: the light falls off away from them)
-vec3 tubeGalleryFill(vec3 indirect, float share, float hold, float up, float toward) {
+vec3 tubeGalleryFill(vec3 indirect, float share, float hold, float up, float toward, float lit) {
     float grey = dot(indirect, vec3(0.2126, 0.7152, 0.0722));
-    vec3 fill = grey * vec3(1.0) * mix(0.4, 0.75, 0.5 + 0.5 * up) * (0.675 + 0.325 * clamp(toward, -1.0, 1.0));
-    return mix(indirect * (1.0 - share), fill, hold);
+    vec3 fill = grey * vec3(1.0) * mix(0.4, 0.75, 0.5 + 0.5 * up) * (0.675 + 0.325 * clamp(toward, -1.0, 1.0)) * (1.0 - 0.35 * lit);
+    return mix(mix(indirect, vec3(grey), 0.7) * (1.0 - share), fill, hold);
 }`;
     }
 
@@ -1278,13 +1279,13 @@ totalEmissiveRadiance += tubeEmit;`)
     float hold = inside ? vTubeDay.y : 0.0;
     float sunKeep = 1.0 - hold * (1.0 - (hold > 0.0 ? tubeWindow(tubeS, vTubeAux.z, tubeH, along, vTubeDay.z, vTubeDay.w) : 0.0));
     reflectedLight.directDiffuse = tubeNearDiffuse + (reflectedLight.directDiffuse - tubeNearDiffuse) * sunKeep;
-    if (inside) reflectedLight.directDiffuse += diffuseColor.rgb * tubeBeam(vTubeWorld, nW) * (abs(vTubeDay.z) > 0.5 ? ${f(TubeShade.BEAM.gallery)} : 1.0);
-    reflectedLight.indirectDiffuse = (abs(vTubeDay.z) > 0.5 ? tubeGalleryFill(reflectedLight.indirectDiffuse, share, hold, nW.y, vTubeAux.z / vTubeDay.z) : tubeDayLeft(mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), hold), share)) + diffuseColor.rgb * lamps;
+    if (inside) reflectedLight.directDiffuse += diffuseColor.rgb * tubeBeam(vTubeWorld, nW) * (abs(vTubeDay.z) > 0.5 ? mix(${f(TubeShade.BEAM.gallery)}, 1.0, vTubeDay.x) : 1.0);
+    reflectedLight.indirectDiffuse = (abs(vTubeDay.z) > 0.5 ? tubeGalleryFill(reflectedLight.indirectDiffuse, share, hold, nW.y, vTubeAux.z / vTubeDay.z, vTubeDay.x) : tubeDayLeft(mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), hold), share)) + diffuseColor.rgb * lamps;
     // (the day that still comes in, by the share left to it, thrown back by the road and the walls: an underside of a
     // gallery's roof or a portal's soffit is shaded concrete, never a black slab, as RoadMesh.material's floor)
     float upT = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
     // (in a gallery the day through the openings and off its sunlit floor: the floor's light, less away from them)
-    float floorDay = abs(vTubeDay.z) > 0.5 && inside ? 1.5 * (0.675 + 0.325 * clamp(vTubeAux.z / vTubeDay.z, -1.0, 1.0)) * mix(0.55, 1.0, max(upT, 0.0)) : (1.0 - share) * (1.0 + 0.5 * tubeJoint(hold, share));
+    float floorDay = abs(vTubeDay.z) > 0.5 && inside ? 1.5 * (0.675 + 0.325 * clamp(vTubeAux.z / vTubeDay.z, -1.0, 1.0)) * mix(0.55, 1.0, max(upT, 0.0)) * (1.0 - 0.65 * vTubeDay.x) : (1.0 - share) * (1.0 + 0.5 * tubeJoint(hold, share));
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * 3.0 * floorDay * (0.8 + 0.2 * upT));
 }`);
             LandShade.injectHaze(shader);
