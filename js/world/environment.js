@@ -1223,7 +1223,7 @@ class WorldEnvironment {
             }
         }
         // (a trail is trodden earth with no line on it: RoadSurface's `roadWay`, and a plank bridge of its own)
-        if (this.trail) points.forEach((p, i) => { if (p.trail) Object.assign(styles[i], { centre: RoadSurface.CENTRE.none, left: E.none, right: E.none, unlined: true, way: true }); });
+        if (this.trail) points.forEach((p, i) => { if (p.trail) Object.assign(styles[i], { centre: RoadSurface.CENTRE.none, left: E.none, right: E.none, unlined: true, way: true, rut: this.trail.rutAt(p.s) }); });
         this.styles = styles;
         // (no edge line on a side of the ride with a sidewalk: TownGround.restyle)
         if (this.town) this.town.restyle(styles);

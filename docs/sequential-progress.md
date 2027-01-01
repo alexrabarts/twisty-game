@@ -5586,3 +5586,11 @@ The second leg told in shots, signed off by the owner in its second version. The
 - The held view stands over the yard, so no late rider goes through it.
 - Looked at with no group, with some of it ahead and with a late one, with every shot skipped, in WebGL and WebGPU, and on a ride. Shots six and seven were looked at with the group behind and on a ride; alone only the test has them.
 - Not measured: frame time, a phone. Nobody has listened to the flute, the bell or the glasses.
+
+## Ruts in the trail's corners, and help only there (2027-01-01)
+
+The owner: "on the mtb track, only assist on corners and only where the track is "dug in" ...perhaps we need to update the textures as well and make the ruts clearer".
+
+- The trail held the tyres along its whole length. It does so now only in a corner with a rut, 59 of them, 1.0 of 6.3 km. One number for each place (`TrailWorks.dugAt`) is both the depth that is drawn and the strength of the hold.
+- The rut is dark packed earth with the marks of the knobs and a pale lip at either side; it is shaded as a groove, the ground itself is not cut. On a berm it runs up on the bank. Timber and jumps have none.
+- Ridden by the pilot over four parts at up to 9 m/s: no fall. Not ridden by hand, on a phone or with a controller; frame time not measured.

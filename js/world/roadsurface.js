@@ -997,7 +997,13 @@ roadRough = mix(roadRough, roadBareRough, roadSett);
 float roadWay = step(vRoadKind.x, -0.5);
 // (and a mountain bike trail -2: one band of bare trodden earth, TrailWorks)
 float roadSingle = step(vRoadKind.x, -1.5);
-float roadWornK = max(vRoadKind.x, 0.0), roadGravelK = vRoadKind.y;
+float roadWornK = max(vRoadKind.x, 0.0), roadGravelK = min(vRoadKind.y, 1.0);
+// (a trail's corner has a rut in it: how deep, 0 to 1, and how far across from its middle, wandering a little)
+float roadDug = clamp(-2.0 - vRoadKind.x, 0.0, 1.0);
+float roadDugAt = roadLat - (vRoadKind.y - 3.0) - (landNoise(vec2(roadS * 0.45, 31.0)) - 0.5) * 0.14;
+float roadDugW = 0.13 + 0.05 * landNoise(vec2(roadS * 0.9, 37.0));
+float roadDugK = roadDug * exp(-pow(abs(roadDugAt) / roadDugW, 4.0));
+float roadLipK = roadDug * exp(-pow((abs(roadDugAt) - roadDugW - 0.13) / 0.09, 2.0));
 if (roadWornK > 0.0) {
     float wornPatch = smoothstep(0.6, 0.64, landNoise(vec2(roadS * 0.22 + 5.0, roadLat * 0.7)) + (landNoise(vec2(roadS * 3.1, roadLat * 3.1)) - 0.5) * 0.05);
     vec3 wornTone = mix(roadAlbedo * 1.08 + roadGravel * 0.04, roadAlbedo * 0.72, wornPatch);
@@ -1038,6 +1044,11 @@ if (roadGravelK > 0.0) {
     vec3 track = mix(stone, stone * mix(0.78, 0.55, roadWay), rut * 0.75);
     track = mix(track, roadGrass * (0.75 + 0.5 * tuftG), grass);
     track *= mix(vec3(1.0), vec3(1.16, 1.0, 0.82) * (0.8 + 0.4 * tuftG), roadSingle);
+    // (the rut: damp earth packed smooth by tyres, its knobs' marks across it, crumbs thrown up pale on either lip)
+    float knobs = 0.5 + 0.5 * sin((roadS + abs(roadDugAt) * 0.6) * 6.2832 / 0.07);
+    knobs = mix(0.5, knobs, 1.0 - smoothstep(0.01, 0.035, roadFwAlong));
+    track = mix(track, roadGravel * vec3(1.1, 0.9, 0.7) * (0.3 + 0.07 * knobs + 0.06 * grain), roadDugK * 0.92);
+    track = mix(track, roadGravel * vec3(1.16, 1.0, 0.82) * (0.8 + 0.45 * grain), roadLipK * (0.45 + 0.4 * tuftG));
     roadAlbedo = mix(roadAlbedo, track, roadGravelK);
     roadRough = mix(roadRough, mix(0.97, 0.88, rut), roadGravelK);
 }
@@ -1311,6 +1322,9 @@ vec3 mapN = roadN.xyz * 2.0 - 1.0;
 // Seen edge-on, the relief's light is all in the pixels' few last rows and flickers: it weakens as the road turns away
 float roadFacing = smoothstep(0.03, 0.3, abs(dot(normal, normalize(vViewPosition))));
 mapN.xy *= normalScale * mix(0.25, 1.0, roadNear) * roadFacing * (1.0 - roadPaintCover * 0.6) * (1.0 - roadVerge * 0.5);
+// (a trail's rut has sides: they tilt away from it up to the lip and down again outside it)
+float dugSide = roadDug * (exp(-pow((abs(roadDugAt) - roadDugW) / 0.07, 2.0)) - 0.5 * exp(-pow((abs(roadDugAt) - roadDugW - 0.24) / 0.08, 2.0)));
+mapN.x -= sign(roadDugAt) * dugSide * 0.9 * (1.0 - smoothstep(0.03, 0.15, roadFwLat));
 normal = normalize(tbn * mapN);`);
     }
 }
