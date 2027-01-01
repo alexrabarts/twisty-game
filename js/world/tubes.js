@@ -1040,6 +1040,7 @@ attribute vec4 tubeAux;
 attribute vec2 tubeLocal;
 attribute vec4 tubeDay;
 varying vec4 vTubeDay;
+varying float vTubeCap;
 varying vec4 vTube;
 varying vec4 vTubeAux;
 varying vec2 vTubeLocal;
@@ -1050,6 +1051,10 @@ vTube = tube;
 vTubeAux = tubeAux;
 vTubeLocal = tubeLocal;
 vTubeDay = tubeDay;
+// (the most of the tube's own light at this row, tubeInfo's cap: read back from the row's share, its depth known)
+float tubeDeep = clamp(tubeAux.w / ${f(TubeLining.TUBE.dayM)}, 0.0, 1.0);
+tubeDeep = tubeDeep * tubeDeep * (3.0 - 2.0 * tubeDeep);
+vTubeCap = tubeDeep > 0.02 ? clamp(tube.w / tubeDeep, 0.0, 1.0) : 1.0;
 vTubeWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vTubeNormal = mat3(modelMatrix) * objectNormal;`);
             shader.fragmentShader = shader.fragmentShader
@@ -1060,6 +1065,7 @@ varying vec4 vTube;
 varying vec4 vTubeAux;
 varying vec2 vTubeLocal;
 varying vec4 vTubeDay;
+varying float vTubeCap;
 varying vec3 vTubeWorld;
 varying vec3 vTubeNormal;
 ${TubeShade.LAMPS_GLSL}
@@ -1267,9 +1273,11 @@ totalEmissiveRadiance += tubeEmit;`)
     bool atWall = vTubeAux.z * wallSide > abs(vTubeDay.z) - 0.6;
     if (abs(vTubeDay.z) > 0.5 && atWall && (dot(nW, right) * wallSide > 0.3 || (nW.y > 0.7 && tubeH > ${f(T.open.to)}))) inside = false;
     // (a tunnel's share of the tube's own light from the metres in from the portal, as TubeLining.share, worked per pixel:
-    // taken from the rows' corners it bends at every row and shows as a band across the wall)
+    // taken from the rows' corners it bends at every row and shows as a band across the wall; the most of it is the
+    // row's: an unlit tunnel keeps a little day deep inside, and more toward a gallery that opens into it. From the
+    // depth alone its walls were black beside a lit road, up to a hard line where the gallery began)
     float shareT = clamp(vTubeAux.w / ${f(TubeLining.TUBE.dayM)}, 0.0, 1.0);
-    float shareFrag = abs(vTubeDay.z) > 0.5 ? vTube.w : shareT * shareT * (3.0 - 2.0 * shareT);
+    float shareFrag = abs(vTubeDay.z) > 0.5 ? vTube.w : shareT * shareT * (3.0 - 2.0 * shareT) * vTubeCap;
     float share = inside ? shareFrag : 0.0;
     vec3 nT = vec3(dot(nW, along), dot(nW, right), nW.y);
     // (the lamps of a lit tunnel only: TubeLining.lit)
@@ -1290,7 +1298,7 @@ totalEmissiveRadiance += tubeEmit;`)
 }`);
             LandShade.injectHaze(shader);
         };
-        material.customProgramCacheKey = () => 'world-tube-7';
+        material.customProgramCacheKey = () => 'world-tube-8';
         TubeShade.lining = material;
         return material;
     }

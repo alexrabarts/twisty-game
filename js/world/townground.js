@@ -751,7 +751,7 @@ class TownGround {
         const lin = c => c.map(v => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
         const kerb = lin(C.kerb), walk = lin(C.walk);
         const positions = [], colors = [], marks = [];
-        const lift = RoadMesh.LIFT_M;
+        const lift = RoadMesh.LIFT_M, VERGE = typeof RoadSurface !== 'undefined' ? RoadSurface.VERGE_M : 1.1;
         const at = (p, off, y) => [p.x + Math.cos(p.heading) * off, y, p.z - Math.sin(p.heading) * off];
         // (`part` is the part's code at a, b and `rise` more at c, d: across the face or the gutter it runs 0 to 0.9,
         // which the shader reads as where in it a pixel lies)
@@ -792,17 +792,23 @@ class TownGround {
             quad(a.edgeHi, b.edgeHi, b.kerbOut, a.kerbOut, kerb, 0, a.s, b.s);
             quad(a.kerbOut, b.kerbOut, b.walkOut, a.walkOut, walk, 1, a.s, b.s);
             quad(a.walkOut, b.walkOut, b.footOut, a.footOut, walk, 3, a.s, b.s);
-            // (a run's end slopes down into the land over endRunM: open, the slab hung over ground that falls away
-            // before it; closed upright, it stood there as a block)
+            // (a run's end slopes down onto the ground over endRunM: open, the slab hung over ground that falls away
+            // before it; closed upright, it stood there as a block. Onto the ground as it is drawn, the road's verge and
+            // the land past it, with a corner at the verge's edge: straight from the kerb to the land it ran under the
+            // verge, and every sidewalk ended in a torn corner. Its foot lies a centimetre over the ground, one line across)
             for (const [r, row, next, way] of [[i, rows[0], code - 2, -1], [i + 1, rows[1], code + 2, 1]]) {
                 if (drawn.has(next)) continue;
-                const p = points[r], dx = Math.sin(p.heading) * S.endRunM * way, dz = Math.cos(p.heading) * S.endRunM * way;
+                const p = points[r], half = p.width / 2, dx = Math.sin(p.heading) * S.endRunM * way, dz = Math.cos(p.heading) * S.endRunM * way;
                 const down = v => {
-                    const x = v[0] + dx, z = v[2] + dz, land = this.ground.tileHeight(x, z);
-                    return [x, Math.min(v[1], land === null ? row.footOut[1] : land) - 0.05, z];
+                    const x = v[0] + dx, z = v[2] + dz, land = this.ground.groundY(x, z, null);
+                    return [x, Math.min(v[1], Number.isFinite(land) ? land + lift + 0.012 : row.footOut[1]), z];
                 };
-                const tops = [row.edgeHi, row.walkOut, row.footOut], feet = [down([row.edgeHi[0], row.edgeLo[1], row.edgeHi[2]]), down(row.walkOut), down(row.walkOut)];
-                for (let k = 0; k < 2; k++) {
+                const tops = [row.edgeHi], feet = [down([row.edgeHi[0], row.edgeLo[1] + 0.032, row.edgeHi[2]])];
+                for (const lat of [VERGE, VERGE + 0.1].filter(v => v < width)) tops.push(at(p, sign * (half + lat), row.walkOut[1]));
+                tops.push(row.walkOut, row.footOut);
+                for (const top of tops.slice(1, -1)) feet.push(down(top));
+                feet.push(down(row.footOut));
+                for (let k = 0; k < tops.length - 1; k++) {
                     const face = [tops[k], tops[k + 1], feet[k + 1], feet[k]];
                     if (sign * way > 0) face.reverse();
                     quad(face[0], face[1], face[2], face[3], walk, 3, row.s, row.s);
