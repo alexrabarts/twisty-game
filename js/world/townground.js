@@ -4,9 +4,9 @@
 //   levels     the density of a point is the share of the ground within RULE.radiusM covered by the footprints of
 //              houses, chapels and sheds (not walls). Town core from levels.core, village street from levels.street,
 //              edge of village from levels.edge; a house with less round it is a farmstead
-//   ground     a core is paved wall to wall (setts); a village street is paved within streetRoadM of a road and
-//              streetYardM of a house (asphalt or concrete), its gardens are the land; the edge of a village has a
-//              gravel yard edgeYardM round each house; a farmstead a gravel yard farmYardM round its house when a road
+//   ground     a core is paved wall to wall (setts); a village street is paved along a road (streetRoadM), before a
+//              house that stands within streetFrontM of it and streetYardM round a house (asphalt), its gardens are the
+//              land; the edge of a village has a yard edgeYardM round each house and its front (asphalt); a farmstead a gravel yard farmYardM round its house when a road
 //              is within farmRoadM. Read per pixel in the land's shader from a window texture round the bike (`mask`,
 //              GLSL), and on a ride's verge in the near road's shader. The physics rides the paving as a road
 //              (WorldGround.zoneAt), the ground cover and the trees keep off it (GroundCover.site, Scenery tree sites)
@@ -45,7 +45,13 @@ class TownGround {
             backRoadM: 40,
             // The density either side of the core's threshold over which setts give way to asphalt
             settBlend: 0.03,
-            streetRoadM: 10,
+            streetRoadM: 1,
+            // Outside a core a house's ground is paved to the road it faces only where it stands within streetFrontM of it, and
+            // no wider than its front: what lies between the houses of a village are gardens. Paved 10 m along every road
+            // and 40 m before every front, a village lay in one brown stain with wavy edges, over its ditches, banks and
+            // gardens alike (the play-through of 2027-01-01: on nine legs of fifteen)
+            streetFrontM: 10,
+            streetSideM: 0.5,
             streetYardM: 4,
             // In a village (a core, a village street or its edge) the ground between a house and the road it faces is
             // paved to its front, however far it stands back, to frontYardM from the carriageway's edge; frontSideM past
@@ -91,7 +97,8 @@ class TownGround {
         return {
             setts: [0.33, 0.32, 0.30],
             joint: [0.18, 0.18, 0.17],
-            asphalt: [0.34, 0.33, 0.31],
+            // (near the road's own grey: browner than it, a yard read as bare earth beside the street)
+            asphalt: [0.355, 0.355, 0.35],
             // (a yard's gravel warm, as the photos' crushed limestone and its dust are: a grey read as a puddle)
             gravel: [0.39, 0.355, 0.30],
             // (the slab band where setts meet asphalt and a town road's gutter: about 120 on the photos)
@@ -383,7 +390,7 @@ class TownGround {
             // (the street side of a house to the road, in a core, a village street or at its edge: the critics read
             // meadow there as a field, not a village; at Andermatt's start the houses along the main street stand at
             // the edge's density)
-            const v = this.frontYard(x, z, core > 0 || street > 0 ? R.frontYardM : R.edgeFrontM);
+            const v = core > 0 ? this.frontYard(x, z, R.frontYardM) : this.frontYard(x, z, street > 0 ? R.streetFrontM : R.edgeFrontM, R.streetSideM);
             if (v > share) {
                 share = v;
                 out.sett = step(L.core - R.settBlend, L.core + R.settBlend, d);
@@ -392,7 +399,8 @@ class TownGround {
         }
         if (share < 1 && edge > 0) {
             const v = edge * ramp(R.edgeYardM - this.houseDistance(x, z));
-            if (v > share) { share = v; kind = K.gravel; out.sett = 0; }
+            // (asphalt as the front of it is: a gravel yard round an asphalt front left islands of gravel at the door)
+            if (v > share) { share = v; kind = K.asphalt; out.sett = 0; }
         }
         if (share < 1 && out.level === TownGround.LEVEL.none) {
             const house = this.houseDistance(x, z, true);
@@ -419,7 +427,7 @@ class TownGround {
             if (fall !== null) share *= 1 - step(mix(F.yard[0], F.core[0]), mix(F.yard[1], F.core[1]), fall);
         }
         out.share = share;
-        out.kind = kind;
+        out.kind = share > 0 ? kind : K.gravel;
         if (oriented && share > 0 && road === null) this.roadDistance(x, z, 40, out);
         return out;
     }
@@ -458,8 +466,7 @@ class TownGround {
     // 1 where (x, z) lies between a house and the road it faces (the house within frontSideM of the line out from the
     // nearest road's carriageway edge through the point, the road within F), else 0. Sphere-traced along that
     // line by the distance to the nearest wall
-    frontYard(x, z, F = TownGround.RULE.frontYardM) {
-        const side = TownGround.RULE.frontSideM;
+    frontYard(x, z, F = TownGround.RULE.frontYardM, side = TownGround.RULE.frontSideM) {
         const ray = this.ray || (this.ray = {});
         const road = this.roadDistance(x, z, F, ray);
         if (!(road < F) || (!ray.awayX && !ray.awayZ)) return 0;
@@ -1053,7 +1060,8 @@ vec3 townPaving(vec2 p, vec4 t, vec4 r, vec4 gx, vec4 gz, vec4 x, vec4 dp) {
     vec4 dq = vec4(dot(dp.xy, d), dot(dp.xy, vec2(d.y, -d.x)), dot(dp.zw, d), dot(dp.zw, vec2(d.y, -d.x))) / ${f(TownGround.PATTERN_M)};
     float soft = max(px, 0.01);
     float f1 = landNoise(p * 0.7), f2 = landNoise(p * 0.15 + 3.1), f3 = landNoise(p * 0.04 + 7.7), f4 = landNoise(p * 0.025 + 1.3);
-    float fields = 0.66 + 0.24 * f1 + 0.26 * f2 + 0.36 * f3;
+    // (asphalt is one laying, so its tone moves less: at the setts' own range its patches read as puddles)
+    float fields = mix(0.66 + 0.24 * f1 + 0.26 * f2 + 0.36 * f3, 0.95 + 0.06 * f1 + 0.08 * f2 + 0.1 * f3, clamp(1.0 - 2.0 * r.y, 0.0, 1.0) * (1.0 - r.z));
     vec3 townTint = vec3(1.0 + 0.05 * (f4 - 0.5), 1.0, 1.0 - 0.06 * (f4 - 0.5));
     // Gravel where its own share is a half or more, at a line; on the paving's side of it a row of edging stones
     // 0.14 m wide, light, jointed every half metre, with a dark joint to the gravel (a slab band or kerb line wherever
@@ -1093,7 +1101,7 @@ vec3 townPaving(vec2 p, vec4 t, vec4 r, vec4 gx, vec4 gz, vec4 x, vec4 dp) {
     // Asphalt: its grain at two scales, turned against each other so no repeat lines up
     vec2 rr = mat2(0.8, -0.6, 0.6, 0.8) * p / ${f(TownGround.PATTERN_M * 1.7)} + 0.37;
     float asphM = townTex(q / ${f(TownGround.PATTERN_M)}, dq).a * 2.0 / ${M[3]} * mix(1.0, texture2D(tTownPattern, rr).a * 2.0 / ${M[3]}, 0.5);
-    vec3 asphalt = ${lin(C.asphalt)} * asphM * (1.0 - 0.1 * (1.0 - smoothstep(0.0, 1.2, -edgeM)) * (1.0 - wG)) * mix(1.0, 0.86, patchA);
+    vec3 asphalt = ${lin(C.asphalt)} * asphM * (1.0 - 0.1 * (1.0 - smoothstep(0.0, 1.2, -edgeM)) * (1.0 - wG)) * mix(1.0, 0.95, patchA);
     // Gravel: coarse stones at two scales over warm fines, mottled at a third of a metre, and worn into two ruts
     // a track's width apart where the yard is driven from the road to the house (across the road's heading)
     float gravM = texture2D(tTownPattern, p / ${f(TownGround.PATTERN_M * 1.8)}).b * 2.0 / ${M[2]} * mix(1.0, texture2D(tTownPattern, rr * 0.45).b * 2.0 / ${M[2]}, 0.5);
@@ -1111,7 +1119,7 @@ vec3 townPaving(vec2 p, vec4 t, vec4 r, vec4 gx, vec4 gz, vec4 x, vec4 dp) {
     float roadD = x.g * ${f(25.5)}, houseD = x.b * ${f(12.75)};
     float kerbDirt = 1.0 - smoothstep(0.2, 1.6, roadD + 0.8 * (f1 - 0.5));
     float wallDamp = 1.0 - smoothstep(0.15, 1.2, houseD + 0.5 * (landNoise(p * 1.9) - 0.5));
-    return c * mix(1.0, 0.82, kerbDirt) * mix(1.0, 0.76, wallDamp) * mix(1.0, 0.92, stain);
+    return c * mix(1.0, 0.82, kerbDirt) * mix(1.0, 0.76, wallDamp) * mix(1.0, 0.965, stain);
 }`;
     }
 

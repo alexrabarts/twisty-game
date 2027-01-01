@@ -5247,3 +5247,10 @@ First batch:
 - **A crash of the traffic's is cleared only out of sight.** On a hairpin road 200 m past it along the road is in front of the player again.
 - **The way out at Lauterbrunnen.** The stop's record had none, so a car was parked in it: a player who set off straight hit it after 3 s.
 - Tests: `world-scene-traffic` compared a car across the time it was out of sight; `world-group-cars` rides with everyday drivers, as the sports cars of 2026-12-31 leave too few to go by. No limit changed.
+
+Second batch:
+
+- **A village's ground.** Outside a core, every street was paved 10 m to each side and every house 40 m out to its road, so a village lay in one brown stain with wavy edges over its gardens, ditches and banks (nine legs of the first fifteen). Now a strip of 1 m runs along a street, a house has its yard of 4 m (3 m at the edge), and its front is paved to the road only where it stands within 10 m, as wide as the house (`streetFrontM`, `streetSideM`). The rest is garden. A core is as it was. A yard's asphalt has the road's grey and an even tone; an edge yard is asphalt like its front, not a gravel island at the door.
+- **A way to a building meets the railway on the level** (`WorldAccess.meetRail`). One that crosses comes up to 3 cm under the rails' heads, so the rails lie in its asphalt; one that only brushes the bed goes in under the ballast. Each was a loose sheet over the track. New test `world-access-rail`.
+- **No plants on a way to a building** (`GroundCover.site`): flowers grew out of the drives' asphalt.
+- Tests: `town-ground` names other places for the same rules, as the ground across the road from the houses is a garden now.

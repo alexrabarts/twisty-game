@@ -59,6 +59,49 @@ class WorldAccess {
         return { ...json, paths: json.paths.map(p => (unbuilt.has(p.id) ? { ...p, x: undelta([]), z: undelta([]), y: undelta([]) } : { ...p, x: undelta(p.x), z: undelta(p.z), y: undelta(p.y) })) };
     }
 
+    // The ways laid to the railway they meet on the level (within RAIL_RISE_M of its rails). One that crosses the track is
+    // brought up to the rails' heads over the bed and eases back to its own height over RAIL_EASE_M, so the rails show in
+    // it as at any level crossing; one that only brushes the bed goes in under the ballast. Each lay over the rails as a
+    // loose sheet, which covered the track and let it out again (lauterbrunnen-grindelwald km 7.74 and 8.34)
+    static get RAIL_RISE_M() { return 1.2; }
+    static get RAIL_EASE_M() { return 9; }
+    static get RAIL_UNDER_M() { return 0.03; }
+    meetRail(rail) {
+        const F = WorldRail.FLAG, met = [];
+        for (const p of this.paths) {
+            let at = null, crosses = false;
+            for (let i = 0; i < p.n; i++) {
+                const next = Math.min(p.n - 1, i + 1);
+                for (const o of rail.near(p.x[i], p.z[i], Math.max(6, p.s[next] - p.s[i] + 3))) {
+                    if (o.pc.f[o.i] & (F.tunnel | F.bridge | F.gallery)) continue;
+                    if (Math.abs(p.y[i] - o.y) > WorldAccess.RAIL_RISE_M) continue;
+                    const half = WorldRail.bedHalf(o.pc, o.i);
+                    if (!at) at = new Array(p.n).fill(null);
+                    if (o.d < half + p.half && (!at[i] || o.d < at[i].d)) at[i] = { d: o.d, y: o.y, half };
+                    // (the track between this sample and the next: on one side of it here, on the other there)
+                    const ax = o.pc.x[o.i], az = o.pc.z[o.i], ux = o.pc.x[o.i + 1] - ax, uz = o.pc.z[o.i + 1] - az;
+                    const side = k => (p.x[k] - ax) * uz - (p.z[k] - az) * ux, along = k => ((p.x[k] - ax) * ux + (p.z[k] - az) * uz) / (ux * ux + uz * uz || 1);
+                    const a = side(i), b = side(next);
+                    if ((a < 0) !== (b < 0)) { const t = a / (a - b), u = along(i) + (along(next) - along(i)) * t; if (u >= -0.05 && u <= 1.05) { crosses = true; if (!at[i]) at[i] = { d: o.d, y: o.y, half }; } }
+                }
+            }
+            if (!at || !at.some(Boolean)) continue;
+            const was = Float64Array.from(p.y), y = p.y = Float64Array.from(p.y);
+            if (!crosses) for (let i = 0; i < p.n; i++) { if (at[i]) y[i] = Math.min(was[i], at[i].y - 0.6); }
+            else {
+                const held = at.map((o, i) => (o ? { s: p.s[i], lift: o.y - WorldAccess.RAIL_UNDER_M - WorldAccess.LIFT_M - was[i] } : null)).filter(Boolean);
+                for (let i = 0; i < p.n; i++) {
+                    let near = null, far = Infinity;
+                    for (const h of held) { const d = Math.abs(h.s - p.s[i]); if (d < far) { far = d; near = h; } }
+                    const k = Math.max(0, 1 - far / WorldAccess.RAIL_EASE_M);
+                    y[i] = was[i] + near.lift * k * k * (3 - 2 * k);
+                }
+            }
+            met.push({ id: p.id, crosses });
+        }
+        return (this.met = met);
+    }
+
     constructor(json) {
         this.json = json;
         // The nodes the ways cut, by their place in the 8 m grid: the land's height there before
@@ -256,6 +299,7 @@ class AccessWorld {
 
     // The land laid to the paths, after the other shapers of every tile held or decoded from here on
     shapeLand() {
+        if (this.env.rail && this.env.rail.rail) this.access.meetRail(this.env.rail.rail);
         this.env.data.reshape(tile => this.access.shapeTile(tile));
     }
 
