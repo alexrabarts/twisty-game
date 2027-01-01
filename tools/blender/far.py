@@ -57,7 +57,7 @@ LIT = ("headlight", "brake", "brake_light")
 OWN = LIT + ("paint", "glass")
 # What each node of a far bike is made of
 FOLD = {
-    "body": ("body", "fork_left", "fork_right", "handlebar", "headlight"),
+    "body": ("body", "fork_left", "fork_right", "handlebar", "headlight", "crank", "pedal_left", "pedal_right"),
     "wheel_front": ("wheel_front", "disc_front"),
     "wheel_rear": ("wheel_rear", "disc_rear"),
     "brake_light": ("brake_light",),

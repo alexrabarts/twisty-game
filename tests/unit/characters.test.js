@@ -13,7 +13,7 @@ const root = new URL('../../', import.meta.url);
 
 // Who owns which bike, as the owner assigned them (the first is the default)
 const OWNERS = {
-    steve: ['bike08_xsr900', 'bike17_minimoto', 'bike13_panigale'],
+    steve: ['bike08_xsr900', 'bike21_trail', 'bike17_minimoto', 'bike13_panigale'],
     alex: ['bike18_ybr125', 'bike19_hornet600', 'bike02_speed_triple', 'bike10_tiger900'],
     tim: ['bike14_forza', 'bike06_z750'],
     shane: ['bike03_duke390', 'bike09_duke890', 'bike11_duke990', 'bike16_superadv'],
@@ -606,6 +606,7 @@ const DIFFERS = { steve: ['speed', 'accel', 'handling', 'comfort'], alex: ['jump
 const HEAD_PHYSICS = {
     steve: {
         bike08_xsr900: { comfortShake: 1.25, maxSpeed: 1.1, acceleration: 1.1, brakeForce: 1.05, steeringForce: 1, jumpPower: 0.85, wheeliePop: 1.3, wheelieThrottle: 1.15 },
+        bike21_trail: { comfortShake: 0.916667, maxSpeed: 0.352941, acceleration: 0.792, brakeForce: 0.8, steeringForce: 1.132075, jumpPower: 0.85, wheeliePop: 1.3, wheelieThrottle: 1.15 },
         bike17_minimoto: { comfortShake: 1.191667, maxSpeed: 0.7, acceleration: 0.75, brakeForce: 0.966, steeringForce: 1.2, jumpPower: 0.85, wheeliePop: 1.3, wheelieThrottle: 1.15 },
         bike13_panigale: { comfortShake: 1.4, maxSpeed: 1.2, acceleration: 1.21, brakeForce: 1.15, steeringForce: 0.943396, jumpPower: 0.85, wheeliePop: 1.3, wheelieThrottle: 1.15 }
     },
@@ -741,7 +742,7 @@ describe('the stars of the rider card', () => {
         for (const other of game.CHARACTERS) expect(game.Vehicle.physicsOf(other, 'bike18_ybr125').maxSpeed * 68).toBeCloseTo(31.3, 9);
         // The only others with a top speed of their own are its red twin and Alex's red naked four, at 230 km/h: under
         // his triple, which has their class's as the rest do
-        expect(Object.values(game.BIKE_MODELS).filter(bike => bike.topMs).map(bike => bike.id)).toEqual(['bike18_ybr125', 'bike18_ybr125_red', 'bike19_hornet600']);
+        expect(Object.values(game.BIKE_MODELS).filter(bike => bike.topMs).map(bike => bike.id)).toEqual(['bike18_ybr125', 'bike18_ybr125_red', 'bike19_hornet600', 'bike21_trail']);
         expect(ride('alex', 'bike19_hornet600').maxSpeed * 3.6).toBeCloseTo(230, 0);
         expect(ride('alex', 'bike19_hornet600').maxSpeed).toBeLessThan(ride('alex', 'bike02_speed_triple').maxSpeed);
     });
@@ -758,7 +759,8 @@ describe('the stars of the rider card', () => {
         for (const [character, bike, other] of pairs) {
             const more = game.Vehicle.physicsOf(character, bike).maxSpeed - game.Vehicle.physicsOf(character, other).maxSpeed;
             if (more > 0) expect([character.id, bike, other, stars(character, bike).speed >= stars(character, other).speed]).toEqual([character.id, bike, other, true]);
-            if (more >= 0.1 - 1e-9) {
+            // (the bar starts at 0.7: two slower ones both stand at its least)
+            if (more >= 0.1 - 1e-9 && game.Vehicle.physicsOf(character, bike).maxSpeed > 0.7) {
                 strict++;
                 expect([character.id, bike, other, stars(character, bike).speed > stars(character, other).speed]).toEqual([character.id, bike, other, true]);
             }

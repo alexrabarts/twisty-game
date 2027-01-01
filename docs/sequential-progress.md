@@ -5481,3 +5481,14 @@ The owner: "make sure the auto graphics mode is suitably debounced so we don't f
   Only one thing stands there at a time.
 - Measured on 390 x 844, 360 x 640 and 844 x 390, with buttons and with the stick: the offer touches no control. Not tried on
   a real phone.
+
+## A trail bicycle for Steve (2027-01-01)
+
+- The owner asked for a mountain bike that does not crash easily off the road, with a picture. Steve has one from the start
+  (`bike21_trail`, `js/pedals.js`; rules in `.agent/system/handling.md`).
+- Measured: 24 rides off the road on each of two legs, 14 s each at full throttle, weaving. Lookout to Andermatt: 19 of 24 still
+  riding, 5 with the motorbike he had. Grimsel to Furka: 19 and 3. What ends a ride now: walls, houses, rails, and the edge of a drop.
+- A bicycle is not a motorbike, so some tests say so: no engine voice, a wheelbase from 0.6 m, wheels up to 0.38 m, the off-road
+  trait outside the motorbikes' order, and a speed bar that two slow bikes may both have at its least.
+- `far-match` has a new row for it: an outline of 0.880 against 0.9 at 30 m, its tubes and spokes being thin.
+- Left: the gloves do not close round the grips. Frame time and a phone not measured.

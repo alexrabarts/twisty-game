@@ -42,7 +42,9 @@ const KNOWN = {
     'bike:bike17_minimoto@30': { view: 0.23 },
     'bike:bike12_tracer9gt@30': { lum: 0.07, view: 0.2 },
     'bike:bike05_g310gs@30': { view: 0.17 },
-    'bike:bike01_z650@30': { lum: 0.06, view: 0.16 }
+    'bike:bike01_z650@30': { lum: 0.06, view: 0.16 },
+    // (thin tubes and thin spokes: 0.880 measured, 2027-01-01)
+    'bike:bike21_trail@30': { iou: 0.87 }
 };
 
 const rows = [];

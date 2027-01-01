@@ -395,6 +395,7 @@ Sound.MIX = Object.freeze({
     tube: { send: 0.55, seconds: 2.6, decay: 1.9, lowpass: 0.12, taps: [[0.026, 0.7], [0.031, 0.5], [0.052, 0.4], [0.078, 0.25]], boost: 1.41 },
     compressor: { threshold: -16, knee: 10, ratio: 3, attack: 0.008, release: 0.25 },
     scrape: { freq: 1900, q: 1.6, level: 0.16, slideRad: 0.4, fallMs: 12 },
+    freewheel: { level: 0.05 },
     burble: { rate: 9, least: 0.45, level: 0.5 },
     // The tyres of the car that is driven (frame.tyres): a rubber block sticks and lets go some 700 times a second, which is
     // the squeal; `rough` how far that rate wanders (Hz), `rise` how much higher it is when the tyre slides whole than where
@@ -416,7 +417,7 @@ class SoundManager {
         this.graph = null;
         this.waves = {};
         this.live = false;
-        this.state = { pitch: Math.log2(Sound.IDLE_RPM / 120), load: 0, gain: 0, tone: Math.log2(600), wind: 0, windTop: Math.log2(Sound.WIND.from), road: 0, roadFreq: Math.log2(Sound.SURFACES.asphalt.freq), knock: 0, knockRate: 1, wet: 0, scrape: 0, squeal: 0, squealAt: Math.log2(Sound.MIX.tyres.freq), rub: 0, intake: 0, burbleAt: 0, enclosed: 0 };
+        this.state = { pitch: Math.log2(Sound.IDLE_RPM / 120), load: 0, gain: 0, tone: Math.log2(600), wind: 0, windTop: Math.log2(Sound.WIND.from), road: 0, roadFreq: Math.log2(Sound.SURFACES.asphalt.freq), knock: 0, knockRate: 1, wet: 0, scrape: 0, squeal: 0, squealAt: Math.log2(Sound.MIX.tyres.freq), rub: 0, free: 0, intake: 0, burbleAt: 0, enclosed: 0 };
         this.voiceKind = null;
         const doc = 'doc' in options ? options.doc : (typeof document !== 'undefined' ? document : null);
         if (doc && doc.addEventListener) {
@@ -889,8 +890,35 @@ class SoundManager {
         this.ramp(g.scrapeGain.gain, s.scrape, at);
 
         this.tyres(frame.crashed ? null : frame.tyres, dt, at);
+        this.freewheel(frame.freewheel || 0, dt, at);
 
         this.updatePassing(frame, dt, at);
+    }
+
+    // A bicycle's freewheel at `speed` m/s: one click for each tooth that passes, faster as it rolls faster. Its nodes are
+    // made the first time that a bicycle rolls
+    freewheel(speed, dt, at) {
+        const g = this.graph, s = this.state, rule = Sound.MIX.freewheel, ctx = this.audioContext;
+        if (!speed && !g.freeGain) return;
+        if (!g.freeGain) {
+            const rate = ctx.sampleRate, long = Math.round(rate / 20), buffer = ctx.createBuffer(1, long, rate), data = buffer.getChannelData(0);
+            for (let i = 0; i < long; i++) {
+                const t = i / rate;
+                data[i] = Math.exp(-t * 900) * (Math.sin(t * 2 * Math.PI * 3100) + 0.6 * Math.sin(t * 2 * Math.PI * 5300)) * Math.min(1, i / 4);
+            }
+            g.freeGain = ctx.createGain();
+            g.freeGain.gain.value = 0;
+            g.freeGain.connect(g.fxBus);
+            g.freeClick = ctx.createBufferSource();
+            g.freeClick.buffer = buffer;
+            g.freeClick.loop = true;
+            g.freeClick.connect(g.freeGain);
+            g.freeClick.start();
+        }
+        s.free = Sound.slew(s.free, speed ? rule.level * Math.min(1, speed / 6) : 0, Sound.RAMPS.gain, dt);
+        this.ramp(g.freeGain.gain, s.free, at);
+        // (the loop is 20 clicks a second at its own rate; only the rate of the clicks should rise, so it rises by half of it)
+        if (speed) this.ramp(g.freeClick.playbackRate, Math.min(2.2, 0.5 + speed / 14), at);
     }
 
     // The squeal of tyres near and past their grip, `told` {squeal, rub, pitch}, each 0 to 1. Its nodes are made the first

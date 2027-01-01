@@ -129,8 +129,14 @@ class TourSystem {
         const character = typeof CHARACTERS !== 'undefined' ? CHARACTERS.find(c => c.id === characterId) : null;
         if (!character || !Array.isArray(character.bikes)) return [];
         if (this.unlockAll) return character.bikes.slice();
-        const open = Math.floor(Number(this.bikeUnlocks[characterId])) || 1;
-        return character.bikes.slice(0, Math.max(1, Math.min(character.bikes.length, open)));
+        // (a bike open from the start, BIKE_MODELS `free`, is not one of those the count opens)
+        let left = Math.max(1, Math.floor(Number(this.bikeUnlocks[characterId])) || 1);
+        const shut = character.bikes.findIndex(id => !TourSystem.freeBike(id) && left-- <= 0);
+        return shut < 0 ? character.bikes.slice() : character.bikes.slice(0, shut);
+    }
+
+    static freeBike(id) {
+        return !!(typeof BIKE_MODELS !== 'undefined' && BIKE_MODELS[id] && BIKE_MODELS[id].free);
     }
 
     isBikeUnlocked(characterId, bikeId) {
@@ -142,9 +148,9 @@ class TourSystem {
     markRideFinished(characterId, bikeId) {
         const character = typeof CHARACTERS !== 'undefined' ? CHARACTERS.find(c => c.id === characterId) : null;
         if (!character || this.unlockAll) return null;
-        const open = this.openBikes(characterId);
-        if (open.length >= character.bikes.length || open[open.length - 1] !== bikeId) return null;
-        this.bikeUnlocks[characterId] = open.length + 1;
+        const open = this.openBikes(characterId), earned = open.filter(id => !TourSystem.freeBike(id));
+        if (open.length >= character.bikes.length || (earned[earned.length - 1] !== bikeId && !(TourSystem.freeBike(bikeId) && open.includes(bikeId)))) return null;
+        this.bikeUnlocks[characterId] = earned.length + 1;
         try {
             localStorage.setItem('twistyBikeUnlocks', JSON.stringify(this.bikeUnlocks));
         } catch (e) {

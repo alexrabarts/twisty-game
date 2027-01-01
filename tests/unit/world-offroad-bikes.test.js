@@ -93,7 +93,7 @@ function turn(who, land, { speed = 8, throttle = 1, brake = 0, leanDeg = 0, seco
 const close = (got, want) => expect(got).toBeCloseTo(want, 2);
 
 describe('the off-road trait is data', () => {
-    test('the five off-road bikes carry it in the catalogue, in order, and no other bike does', () => {
+    test('the five off-road bikes carry it in the catalogue, in order, and no other motorbike does', () => {
         const trait = id => game.Vehicle.offroadOf(id);
         const [trail, single, triple, scrambler] = OFFROAD.map(([, id]) => trait(id));
         expect(trail).toBe(1);
@@ -107,7 +107,8 @@ describe('the off-road trait is data', () => {
         expect(tourer).toBeGreaterThan(scrambler);
         const others = Object.keys(game.BIKE_MODELS).filter(id => ![...OFFROAD, TOURER].some(([, own]) => own === id));
         expect(others.length).toBe(Object.keys(game.BIKE_MODELS).length - 5);
-        for (const id of others) expect(trait(id)).toBe(0);
+        // (a trail bicycle has the whole of it and rules of its own: tests/unit/pedals.test.js)
+        for (const id of others) expect(trait(id)).toBe(game.BIKE_MODELS[id].pedal ? 1 : 0);
     });
 
     test('a procedural kind ridden as itself has its kind\'s trait, and a detailed bike keeps its own whatever stands in for it', () => {
@@ -430,7 +431,7 @@ describe('degrees of off-road capability', () => {
     const riders = [];
     for (const c of game.CHARACTERS) for (const id of c.bikes || []) if (!riders.some(r => r[1] === id)) riders.push([c.id, id]);
     const trait = who => game.Vehicle.offroadOf(who[1]);
-    const offroad = riders.filter(who => trait(who) > 0).sort((a, b) => trait(b) - trait(a));
+    const offroad = riders.filter(who => trait(who) > 0 && !(game.BIKE_MODELS[who[1]] || {}).pedal).sort((a, b) => trait(b) - trait(a));
     // (a bike added since that commit has nothing to be held against)
     const plain = riders.filter(who => trait(who) === 0 && before.BIKE_MODELS[who[1]]);
     const tables = new Map();

@@ -275,7 +275,8 @@ const CHARACTERS = [
         name: 'Steve',
         bikeLabel: 'Retro sports triple',
         bikeColor: '0x021b74', // Deep blue tank, gold wheels
-        bikes: ['bike08_xsr900', 'bike17_minimoto', 'bike13_panigale'],
+        // (the bicycle is open from the start: BIKE_MODELS `free`)
+        bikes: ['bike08_xsr900', 'bike21_trail', 'bike17_minimoto', 'bike13_panigale'],
         outfits: OUTFITS.steve,
         kit: OUTFITS.steve[0].kit,
         // The tallest of them
@@ -499,7 +500,9 @@ const BIKE_CLASSES = {
     // A learner's 125: the slowest full-size bike, light and easy to turn on narrow tyres, with a drum at the back
     commuter: { maxSpeed: 0.7, acceleration: 0.76, steeringForce: 1.16, brakeForce: 0.92, comfortShake: 0.6 },
     // A 125 cc mini bike on 12 inch wheels: slow and quick to turn; its fat little tyres keep it softer than a superbike
-    mini: { maxSpeed: 0.62, acceleration: 0.72, steeringForce: 1.2, brakeForce: 0.92, comfortShake: 0.65 }
+    mini: { maxSpeed: 0.62, acceleration: 0.72, steeringForce: 1.2, brakeForce: 0.92, comfortShake: 0.65 },
+    // A trail bicycle: light and quick to turn, on big soft tyres and long travel (its drive is js/pedals.js)
+    trail: { maxSpeed: 0.6, acceleration: 0.72, steeringForce: 1.2, brakeForce: 0.9, comfortShake: 0.55 }
 };
 const LIGHT_BIKE = { maxSpeed: 0.85, acceleration: 0.9, steeringForce: 1.06, brakeForce: 0.95, comfortShake: 1.1 };
 // The top speed in m/s that a `maxSpeed` of 1 stands for (about 245 km/h): the constructor's
@@ -546,6 +549,10 @@ const LEG_OFFROAD = { drag: 0.15, grip: 0.7, floorSpeed: 10 };
 // without it is held by the grip and the rider's daring alone.
 // `topMs` is the bike's own top speed in m/s, for one slower than its class (BIKE_LIMITS holds a class at 0.7 of
 // BASE_TOP_MS, 106 mph, or more): it is that whoever rides it. A bike without it has its class's.
+// `brakeForce` is the same for a bike whose brakes are weaker than BIKE_LIMITS lets a class have.
+// `pedal` marks a bicycle (true, or the one of Pedals.KINDS it is): no engine, gearbox, brake discs or chain of a motorbike's, cranks that turn and a cyclist's
+// body on it (js/pedals.js). `free` marks a bike that is open to its rider from the start and opens no other
+// (TourSystem.openBikes).
 // `engine` is the engine's kind (single, parallel-twin, v-twin, triple, four, v4): the voice the sound gives it
 // (js/sound.js Sound.ENGINES, .agent/system/sound.md).
 // The faster lean out of trouble (Vehicle.SAVE_LEAN)
@@ -583,7 +590,11 @@ const BIKE_MODELS = {
     bike18_ybr125_red: { kind: 'naked', cls: 'commuter', engine: 'single', kg: 124, topMs: 31.3, spare: 0.06, name: 'Commuter 125, red', year: 2017, paint: 0x5d0101, rearBrake: 'right', rearDrum: true, drive: 'chain', pose: { torsoLean: 0.12 } },
     // Alex's red naked four (the owner, 2026-12-24, with five pictures). 75 kW, 198 kg ready to ride and 230 km/h flat
     // out, the published figures
-    bike19_hornet600: { kind: 'naked', cls: 'naked', engine: 'four', kg: 198, topMs: 63.9, spare: 0.47, name: 'Naked four, red', year: 2008, paint: 0x4a0001, rearBrake: 'right', drive: 'chain', pose: { torsoLean: 0.22 } }
+    bike19_hornet600: { kind: 'naked', cls: 'naked', engine: 'four', kg: 198, topMs: 63.9, spare: 0.47, name: 'Naked four, red', year: 2008, paint: 0x4a0001, rearBrake: 'right', drive: 'chain', pose: { torsoLean: 0.22 } },
+    // Steve's trail bicycle (the owner, 2027-01-01, with a picture): the one to leave the road with. The real one weighs
+    // about 16 kg; its `kg` stands at the floor of the handling's weight rules, as the pocket racer's. It rides the land as no
+    // other bike does and hardly ever falls there (Pedals.KINDS.trail `world`, `air`)
+    bike21_trail: { kind: 'naked', cls: 'trail', engine: null, pedal: 'trail', free: true, offroad: 1, kg: 81, topMs: 24, brakeForce: 0.8, spare: 0, name: 'Trail bicycle', year: 2021, paint: 0x026574, rearBrake: 'left', drive: null, pose: { torsoLean: 0.66 } }
 };
 // `far` is the bike as the touring crew ride it, a light file of its own made from the detail file (tools/blender/far.py)
 Object.entries(BIKE_MODELS).forEach(([id, bike]) => Object.assign(bike, { id, file: `assets/bikes/detail/${id}.glb`, far: `assets/bikes/far/${id}.glb`, keepFileColours: true }));
@@ -759,6 +770,8 @@ class Vehicle {
         this.maxLeanAngle = Math.PI / 2.7; // ~67 degrees before crash - slightly more forgiving
         // How far this rider dares to lean, over the bike's own limit: in the leg's limit here, in a world's by riderWorld
         this.leanDare = Vehicle.leanOf(this.character);
+        // A bicycle's cranks and its rider's push (js/pedals.js); null for everything with an engine
+        this.pedals = typeof Pedals !== 'undefined' ? Pedals.of(this.model) : null;
         this.maxLeanAngle *= this.leanDare;
         // The most the bike itself leans (BIKE_MODELS leanMaxDeg, Vehicle.leanMostOf), over every rider, mode and
         // tuning: in a world's radians, and as a leg's lean (BIKE_LEAN legPerWorld). Infinity for a bike with none
@@ -3282,10 +3295,10 @@ class Vehicle {
     // cap, the lean limit and the lowside all read leanCapDeg, so they move together. A frozen copy, kept for the
     // world it was made from; the rider mode and the debug tuning multiply on top of it
     riderWorld(world) {
-        if (this.leanDare === 1) return world;
+        if (this.leanDare === 1 && !this.pedals) return world;
         const kept = this.riderWorldKept;
         if (kept && kept.base === world) return kept.out;
-        const out = Object.freeze({ ...world, leanCapDeg: world.leanCapDeg * this.leanDare });
+        const out = Object.freeze({ ...(this.pedals ? this.pedals.world(world) : world), leanCapDeg: world.leanCapDeg * this.leanDare });
         this.riderWorldKept = { base: world, out };
         return out;
     }
@@ -3524,6 +3537,7 @@ class Vehicle {
     // launchShare of itself and reaches all of it at launchSpeed (a smoothstep), so the bike does not lurch away.
     // The drag is covered, so the top speed (maxSpeed) is the same as before.
     worldDrive(v) {
+        if (this.pedals) return this.pedals.drive(v);
         const world = this.worldPhysics;
         const speed = Math.max(0, v);
         const x = Math.min(1, speed / world.launchSpeed);
@@ -3712,7 +3726,9 @@ class Vehicle {
             if (want === 0 && Math.abs(this.slideAngle) < 1e-3) this.slideAngle = 0;
         }
 
-        if (this.lastDemand > (world.lowsideMargin + world.slideRoom * hold) * tanCap) {
+        // (`landHold`: a trail bicycle's tyres slide and bite again on the land, where another bike's let go)
+        const keep = this.runoff && world.landHold ? world.landHold : 0;
+        if (this.lastDemand > (world.lowsideMargin + world.slideRoom * hold + keep) * tanCap) {
             this.lowsideTimerMs += deltaTime * 1000;
             if (this.lowsideTimerMs >= world.lowsideMs) {
                 this.worldCrash(hold > 0 ? 'Slid too far: the rear came round on the grass'
@@ -3726,7 +3742,7 @@ class Vehicle {
         // that side; nearer upright the rider has a foot down (updateWorldSpeed) and the lean eases out. In the easy mode
         // (RiderGuard) it never falls over at walking pace: most of the rides of a child who hits keys ended there
         const tip = world.tipLeanDeg * Math.PI / 180;
-        if (v < world.fallSpeed && Math.abs(this.leanAngle) > tip && !(typeof RiderGuard !== 'undefined' && RiderGuard.on)) {
+        if (v < world.fallSpeed && Math.abs(this.leanAngle) > tip && !(this.runoff && world.landHold) && !(typeof RiderGuard !== 'undefined' && RiderGuard.on)) {
             this.tipTimerS += deltaTime;
             if (this.tipTimerS >= world.tipS) this.worldCrash('Fell over at walking pace: too much lean to put a foot down', 'tip', 'stall');
         } else {
@@ -3744,7 +3760,7 @@ class Vehicle {
     // hintSpeed on such ground the game tells the rider (footWarnNew), once until the bike is over hintSpeed + hintBand
     // again, so pulling away says nothing
     footReach(deltaTime) {
-        if (!(this.footSlope < Infinity)) return;
+        if (!(this.footSlope < Infinity) || this.worldPhysics.landHold) return;
         const rule = FOOT_REACH;
         if (this.speed > rule.armSpeed) this.footArmed = true;
         if (this.speed > rule.hintSpeed + rule.hintBand) this.footHint = true;
@@ -4263,6 +4279,7 @@ class Vehicle {
         Vehicle.lightTail(this.brakeLight.material, this.currentBrakeInput > 0);
         this.previousSpeed = this.speed;
         this.drawPosture();
+        if (this.pedals) this.pedals.step(this, this.currentDeltaTime || 1 / 60);
         this.updateFooting();
         this.holdRider();
 
@@ -5050,7 +5067,9 @@ class Vehicle {
         }
         const leaned = rider.rotation.z !== 0 || rider.position.x !== (this.riderBasePos ? this.riderBasePos.x : 0) || !!this.riderPlain;
         const turned = rig.turn.w !== 1;
-        if (!leaned && !turned && !rig.held) return;
+        // (a bicycle's feet go round with its pedals)
+        const pedals = this.figure ? this.pedals : null;
+        if (!leaned && !turned && !rig.held && !pedals) return;
         rig.held = leaned || turned;
         const hold = rig.hold || (rig.hold = {
             plain: new THREE.Matrix4(), inverse: new THREE.Matrix4(), q: new THREE.Quaternion(), into: new THREE.Quaternion(),
@@ -5078,7 +5097,9 @@ class Vehicle {
             const leg = legs && legs[side];
             if (leg && !(this.footPlaced && side === Vehicle.LEFT)) {
                 hold.to.copy(leg.end).applyMatrix4(hold.plain).applyMatrix4(hold.inverse);
-                leg.place(hold.to.clone(), hold.end.copy(hold.into).multiply(hold.q), 0, plain ? hold.knee : null);
+                hold.end.copy(hold.into).multiply(hold.q);
+                if (pedals) hold.end.multiply(pedals.spins[side]);
+                leg.place(hold.to.clone(), hold.end, 0, plain ? hold.knee : null);
             }
         }
     }
@@ -5565,7 +5586,7 @@ class Vehicle {
     // The hardest landing this bike takes, as speed into the ground (m/s, Vehicle.AIR)
     airHardMs() {
         const air = Vehicle.AIR;
-        return air.hardMs + air.hardPerPower * ((this.jumpPowerMult || 1) - 0.5);
+        return (air.hardMs + air.hardPerPower * ((this.jumpPowerMult || 1) - 0.5)) * (this.pedals ? this.pedals.kind.landing : 1);
     }
 
     // The physics' ground under a world bike now (into `out`): its middle `y`, the slope along the heading between the
@@ -5727,13 +5748,18 @@ class Vehicle {
         const change = (wheel - was) * Math.max(0.3, Math.min(1.5, this.speed / air.wheelMs));
         this.jumpAngularVel = (this.jumpAngularVel || 0) - (change > 0 ? change * air.pitchUp : change * air.pitchDown);
         this.jumpRotation += this.jumpAngularVel * dt;
+        const level = this.pedals ? this.pedals.kind.level : 0;
+        if (level) {
+            this.jumpAngularVel *= Math.exp(-level * 2 * dt);
+            this.jumpRotation += (-Math.atan(under.slope) - this.jumpRotation) * (1 - Math.exp(-level * dt));
+        }
         if (pos.y <= under.y) this.worldTouchDown(under.y, under.slope);
     }
 
     // A world bike's wheels reach the ground at `y`, sloping `slope` along its heading (Vehicle.AIR's landing rules).
     // Clean or rough it rides on along the ground with the speed it had along it; else it crashes, by what went wrong
     worldTouchDown(y, slope) {
-        const air = Vehicle.AIR, deg = Math.PI / 180;
+        const air = this.pedals ? this.pedals.air() : Vehicle.AIR, deg = Math.PI / 180;
         const vy = this.jumpVelocityY, v = this.speed;
         let rotation = this.jumpRotation - (-Math.atan(slope));
         rotation = Math.atan2(Math.sin(rotation), Math.cos(rotation));
@@ -5759,7 +5785,7 @@ class Vehicle {
         // own rule there says whether they let go (a rider wide on a verge fell over a skip of 2 cm)
         const grip = Math.max(0.01, this.worldMultipliers().lateralFriction);
         const skip = (this.airTime || 0) < air.shortS && into <= air.roughShare * hard;
-        const side = skip ? Infinity : Math.min(Math.atan(Math.tan(this.worldPhysics.leanCapDeg * deg) * grip), into > air.roughShare * hard ? air.sideDeg * deg : Infinity);
+        const side = skip ? Infinity : this.runoff && this.worldPhysics.landHold ? air.sideDeg * deg : Math.min(Math.atan(Math.tan(this.worldPhysics.leanCapDeg * deg) * grip), into > air.roughShare * hard ? air.sideDeg * deg : Infinity);
         if (rotation > air.roughNoseDeg * deg) {
             down();
             this.worldCrash(`Bad landing angle: front wheel first, ${Math.round(rotation / deg)}° nose down`, null, 'nose');
@@ -7083,6 +7109,7 @@ Vehicle.MOUNT_WAYS = Object.freeze({
     bike18_ybr125: [[12,0.024,0,1.2,0,-0.49,1.026,-1.249,0,1.126,-1.093,0.32,1.106,-0.933,0.44,0.678,-0.522,0.485,0.211,-0.092],[12,0.024,0,1.2,0,0.388,1.166,-1.243,0,1.126,-1.169,-0.32,1.106,-1.009,-0.44,0.821,-0.6,-0.36,0.497,-0.172]],
     bike18_ybr125_red: [[12,0.024,0,1.2,0,-0.49,1.026,-1.249,0,1.126,-1.093,0.32,1.106,-0.933,0.44,0.678,-0.522,0.485,0.211,-0.092],[12,0.024,0,1.2,0,0.388,1.166,-1.243,0,1.126,-1.169,-0.32,1.106,-1.009,-0.44,0.821,-0.6,-0.36,0.497,-0.172]],
     bike19_hornet600: [[12,0.048,0,0.5,0,-0.492,1.034,-1.084,0,1.134,-0.932,0.32,1.114,-0.772,0.52,0.683,-0.472,0.485,0.211,-0.152],[12,0.024,0,0.5,0,0.388,1.134,-1.081,0,1.094,-1.006,-0.32,1.074,-0.846,-0.44,0.826,-0.549,-0.36,0.537,-0.232]],
+    bike21_trail: [[12,0.048,0,1.2,0,-0.492,0.842,-1.165,0,0.942,-1.032,0.32,0.922,-0.872,0.52,0.787,-0.227,0.425,0.251,-0.147],[20,0.024,0.04,1.2,0,0.39,0.781,-1.131,0,0.881,-1.065,-0.32,0.861,-0.905,-0.44,0.706,-0.576,-0.245,0.552,-0.227]],
     sport: [[12,0.024,0,0.5,0,-0.49,1.161,-0.961,0,1.261,-0.798,0.32,1.241,-0.638,0.52,0.746,-0.375,0.525,0.271,-0.212],[12,0,0,1.2,0,0.391,1.261,-0.954,0,1.221,-0.894,-0.32,1.201,-0.734,-0.44,0.921,-0.463,-0.41,0.662,-0.292]],
     adventure: [[12,0.024,0,0.5,0.5,-0.649,1.52,-0.272,0,1.48,-0.322,0.32,1.46,-0.162,0.52,0.856,-0.102,0.525,0.351,-0.242],[12,0.024,0.001,1.2,0.966,0.476,1.51,-0.272,-0.007,1.49,-0.327,-0.32,1.469,-0.156,-0.52,1.091,-0.142,-0.349,0.642,-0.102]],
     scooter: [[12,0.024,0,0.5,0,-0.49,1.31,-0.999,0,1.34,-0.849,0.32,1.32,-0.689,0.44,0.786,-0.215,0.425,0.251,0.278],[12,0.024,0,0.635,0.143,0.426,1.333,-1.074,-0.006,1.322,-0.949,-0.317,1.307,-0.874,-0.488,1.022,-0.315,-0.36,0.578,0.192]],
@@ -8207,6 +8234,7 @@ Vehicle.physicsOf = (character, id) => {
         }
     }
     if (BIKE_MODELS[id] && BIKE_MODELS[id].topMs) physics.maxSpeed = BIKE_MODELS[id].topMs / BASE_TOP_MS;
+    if (BIKE_MODELS[id] && BIKE_MODELS[id].brakeForce) physics.brakeForce = BIKE_MODELS[id].brakeForce;
     return physics;
 };
 

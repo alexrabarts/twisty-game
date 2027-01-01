@@ -374,7 +374,8 @@ const BikeModels = (() => {
     const head = new THREE.Group();
     head.name = "head";
     head.position.copy(up).multiplyScalar(0.375 * tall + rise).addScaledVector(ahead, 0.03);
-    head.rotation.x = lean * 0.45;
+    // (a cyclist's looks level as it rides: whoever walks or stands it up then turns a level head, as a helmet's is)
+    head.rotation.x = spec.figure ? 0 : lean * 0.45;
     rider.add(head);
     const helmet = worn("helmet", spec.helmetStyle, head);
     if (spec.style === "mx" || spec.style === "adv") part(model, "peak", finish, head);
@@ -386,11 +387,14 @@ const BikeModels = (() => {
     const limbs = {};
     const arms = {};
     const legs = {};
+    // (a cyclist's own joints on a bicycle, which the body drawn over this shape follows: Pedals.clothe)
+    const own = spec.figure, joined = (pair, side) => pair[side].clone().sub(base);
+    if (own) head.position.copy(own.neck).sub(base);
     for (const side of [-1, 1]) {
-      const shoulder = up.clone().multiplyScalar(0.165 * tall + rise).setX(side * 0.172 * wide);
+      const shoulder = own ? joined(own.shoulder, side) : up.clone().multiplyScalar(0.165 * tall + rise).setX(side * 0.172 * wide);
       // A mirrored file has its marks on the other side: either side will do
-      const hand = new THREE.Vector3(side * Math.abs(grip.x), grip.y, grip.z).sub(base);
-      const elbow = joint(shoulder, hand, LENGTHS.upper_arm * tall, LENGTHS.forearm * tall, new THREE.Vector3(side * (0.5 + spec.elbowOut * 4), -0.7, -0.3));
+      const hand = own ? joined(own.wrist, side) : new THREE.Vector3(side * Math.abs(grip.x), grip.y, grip.z).sub(base);
+      const elbow = own ? joined(own.elbow, side) : joint(shoulder, hand, LENGTHS.upper_arm * tall, LENGTHS.forearm * tall, new THREE.Vector3(side * (0.5 + spec.elbowOut * 4), -0.7, -0.3));
       const bend = elbow.clone().sub(shoulder.clone().add(hand).multiplyScalar(0.5)).normalize();
       const upper = limb("upper_arm", spec.upperArmStyle, shoulder, elbow, bend);
       const lower = limb("forearm", spec.forearmStyle, elbow, hand, bend);
@@ -399,11 +403,11 @@ const BikeModels = (() => {
       arms[side] = Vehicle.rigLimb({ root: shoulder, mid: elbow, end: hand, pieces: [[upper, "root", "mid"], [lower, "mid", "end"]], carried: { end: [glove] } });
 
       // The boot stands on the peg; the shin comes down into its ankle
-      const sole = new THREE.Vector3(side * Math.abs(peg.x), peg.y + 0.05, peg.z).sub(base);
+      const sole = own ? joined(own.ankle, side).sub(new THREE.Vector3(0, 0.062, -0.022)) : new THREE.Vector3(side * Math.abs(peg.x), peg.y + 0.05, peg.z).sub(base);
       const ankle = sole.clone().add(new THREE.Vector3(0, 0.062, -0.022));
-      const hip = up.clone().multiplyScalar(-0.17).setX(side * 0.09 * wide);
+      const hip = own ? joined(own.hip, side) : up.clone().multiplyScalar(-0.17).setX(side * 0.09 * wide);
       // (a pose's kneeUp lifts the knee over the hip: the crouch on a bike that comes up to the rider's knees)
-      const knee = joint(hip, ankle, LENGTHS.thigh * tall, LENGTHS.shin * tall, new THREE.Vector3(side * (0.06 + spec.kneeOut * 2), 0.3 + (spec.kneeUp || 0), 1));
+      const knee = own ? joined(own.knee, side) : joint(hip, ankle, LENGTHS.thigh * tall, LENGTHS.shin * tall, new THREE.Vector3(side * (0.06 + spec.kneeOut * 2), 0.3 + (spec.kneeUp || 0), 1));
       const fold = knee.clone().sub(hip.clone().add(ankle).multiplyScalar(0.5)).normalize();
       const thigh = limb("thigh", spec.thighStyle, hip, knee, fold);
       const shin = limb("shin", spec.shinStyle, knee, ankle, fold);
@@ -432,7 +436,7 @@ const BikeModels = (() => {
   // A detailed bike's rider: the character's spec in the bike's own pose,
   // the hip set on the seat (the file's seat mark, or the entry's), the
   // hands and feet on its grips and pegs as for every bike
-  function pose(riderSpec, id, level) {
+  function pose(riderSpec, id, level, figure = null) {
     const known = BIKE_MODELS[id] || ROAD[id];
     if (!known) return riderSpec;
     const spec = { ...riderSpec, ...known.pose };
@@ -442,6 +446,7 @@ const BikeModels = (() => {
     const lean = spec.torsoLean;
     spec.y = top + HIP + Math.cos(lean) * 0.17;
     spec.z = back + Math.sin(lean) * 0.17;
+    if (figure) Object.assign(spec, { figure, torsoLean: figure.lean, y: figure.base.y, z: figure.base.z });
     const base = new THREE.Vector3(0, spec.y, spec.z);
     spec.hand = level.places.get("grip").clone().sub(base).toArray();
     spec.foot = level.places.get("peg").clone().sub(base).toArray();
@@ -483,6 +488,8 @@ const BikeModels = (() => {
       built.luggage = part(bike, "luggage", finish, fresh);
       built.luggage.visible = !!known.luggage;
     }
+    // A bicycle's cranks and its two pedals
+    const turning = known.pedal && level.meshes.has("crank") ? { crankset: part(bike, "crank", finish, fresh), pedalParts: { 1: part(bike, "pedal_left", finish, fresh), "-1": part(bike, "pedal_right", finish, fresh) } } : {};
     // The lens Vehicle.updateMesh lights under braking, on a material of its own
     const lens = new THREE.MeshStandardMaterial({ color: 0xc40b0b, emissive: 0x000000, emissiveIntensity: 0, roughness: 0.15, metalness: 0.2, vertexColors: true });
     built.brakeLight = part(bike, "brake_light", () => lens, fresh, true);
@@ -490,9 +497,15 @@ const BikeModels = (() => {
     const paint = keep ? painted && finish(painted.material) : palette.paint;
     const frame = paint && meshOf(body, paint);
     if (!frame) throw new Error("bike body has no painted part");
-    const spec = pose(vehicle.riderSpec, vehicle.model, level);
+    const figure = known.pedal && vehicle.pedals ? vehicle.pedals.figure() : null;
+    const spec = pose(vehicle.riderSpec, vehicle.model, level, figure);
     const seated = seat(spec, level, riderModel);
-    if (!far && typeof RiderDetail !== "undefined") RiderDetail.clothe(seated.rider);
+    if (figure) {
+      // (the body's own pose, which its skin was made in: where the bicycle seats it otherwise, a second shape sits in it)
+      const rest = Pedals.rest(), own = figure === rest ? seated : seat({ ...spec, figure: rest, torsoLean: rest.lean, y: rest.base.y, z: rest.base.z }, level, riderModel);
+      vehicle.pedals.clothe(seated.rider, own.rider, known.pedal && level.meshes.has("rider_helmet") ? part(bike, "rider_helmet", finish, fresh) : null);
+    }
+    else if (!far && typeof RiderDetail !== "undefined") RiderDetail.clothe(seated.rider);
     // A detailed bike turns on its own axles; a procedural kind's file was
     // made to the procedural bike's
     const axles = BIKE_MODELS[vehicle.model] ? { rear: axle(level, "wheel_rear"), front: axle(level, "wheel_front") } : vehicle.axles;
@@ -533,7 +546,8 @@ const BikeModels = (() => {
       vehicle.baseColorRGB = { r: paint.color.r, g: paint.color.g, b: paint.color.b };
     }
     if (vehicle.riderBasePos) vehicle.riderBasePos.copy(base);
-    Object.assign(vehicle, built, {
+    Object.assign(vehicle, built, turning, {
+      figure,
       frame,
       fuelTank: frame,
       axles,
@@ -555,6 +569,7 @@ const BikeModels = (() => {
       far,
     });
     vehicle.rigSteering();
+    if (vehicle.pedals) vehicle.pedals.stand(vehicle);
     if (vehicle.options && vehicle.options.joined && !far) join(vehicle);
     if (vehicle.onModel) vehicle.onModel(vehicle);
   }
@@ -574,8 +589,9 @@ const BikeModels = (() => {
         return false;
       }
     };
-    if (arrived.has(url) && arrived.has(RIDER)) return attempt();
-    return Promise.all([load(url), load(RIDER)]).then(() => {
+    const body = vehicle.pedals && !Pedals.model ? Pedals.load() : null;
+    if (arrived.has(url) && arrived.has(RIDER) && !body) return attempt();
+    return Promise.all([load(url), load(RIDER), body]).then(() => {
       if (!vehicle.group.parent) return false;
       // update() has run: the bike is on the road in front of the player
       if (vehicle.prevRenderPos) {
