@@ -147,7 +147,8 @@ if (wall.x < -50.0) gl_Position.z -= 6.0e-7 * gl_Position.w;`);
     }
 
     // Each frame: at most one block made, the nearest that is not here or stands on land that has changed
-    update(eye) {
+    // (`also`: a second place the camera goes to, StopFilm.land)
+    update(eye, also = null) {
         const env = this.env;
         if (!this.tiles) {
             if (!this.extra || !env.data.buildings || !env.farUnder) return;
@@ -162,7 +163,7 @@ if (wall.x < -50.0) gl_Position.z -= 6.0e-7 * gl_Position.w;`);
         }
         const at = env.scenery && env.scenery.capsBike, u = FarTowns.uniforms;
         if (at) { u.uFarHouseAt.value.set(at.x, at.z); u.uFarHouseFrom.value = Scenery.HOUSE_OUT_M; }
-        this.choose(eye);
+        this.choose(eye, also);
         // (on the land that is drawn there: the far grid's is up to 60 m under the tile's)
         for (const block of this.wanted) {
             const drawn = env.tileMeshes.has(block.key), land = drawn ? 'tile' : 'far';
@@ -172,12 +173,13 @@ if (wall.x < -50.0) gl_Position.z -= 6.0e-7 * gl_Position.w;`);
 
     // The blocks drawn from `eye`, nearest first: within REACH_M, as many as TRIANGLES holds (the window's budget is one
     // for the trees, the houses and these: Game.budgetWindow). Chosen again every STEP_M; the others leave the scene
-    choose(eye) {
-        if (this.wanted && Math.hypot(eye.x - this.choseAt.x, eye.z - this.choseAt.z) < FarTowns.STEP_M) return;
+    choose(eye, also = null) {
+        if (this.wanted && this.choseAlso === also && Math.hypot(eye.x - this.choseAt.x, eye.z - this.choseAt.z) < FarTowns.STEP_M) return;
         this.choseAt = { x: eye.x, z: eye.z };
+        this.choseAlso = also;
         const m = WorldData.TILE_M;
         if (!this.blocks.size) for (const [key, list] of this.tiles) { const [tx, tz] = key.split(',').map(Number); this.blocks.set(key, { key, tx, tz, list, land: null, mesh: null, d: 0 }); }
-        for (const block of this.blocks.values()) block.d = Math.hypot((block.tx + 0.5) * m - eye.x, (block.tz + 0.5) * m - eye.z);
+        for (const block of this.blocks.values()) block.d = Math.min(...[eye, also].map(p => p ? Math.hypot((block.tx + 0.5) * m - p.x, (block.tz + 0.5) * m - p.z) : Infinity));
         const wanted = [];
         let room = FarTowns.TRIANGLES;
         for (const block of [...this.blocks.values()].filter(q => q.d <= FarTowns.REACH_M).sort((p, q) => p.d - q.d)) {

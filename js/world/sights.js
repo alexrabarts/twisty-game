@@ -150,9 +150,24 @@ class WorldSights {
             // The fort's open gun position, in the hollow that the land's own data still has there, and someone who looks out
             // over the valley from its bank
             gunpit: Object.freeze({
-                stages: ['andermatt-goeschenen'], asset: 'assets/places/finds.glb', x: -410, z: -1540, yaw: 0.785, reachM: 12,
+                stages: ['andermatt-goeschenen'], asset: 'assets/places/fort.glb', x: -410, z: -1540, yaw: 0.785, reachM: 12, turfM: 30,
                 solids: [{ x: -3.4, z: 0.4, along: 9.6, across: 1.5, label: 'wall' }, { x: 3.4, z: 0.4, along: 9.6, across: 1.5, label: 'wall' }, { x: 0, z: 5.1, along: 1.5, across: 8.4, label: 'wall' }],
-                plots: [{ x: 0, z: 0, along: 17, across: 14 }], pieces: [['gunpit', 0, 0, 0], ['hiker', 10.5, 12.5, 2.6]]
+                plots: [{ x: 0, z: 0, along: 17, across: 14 }], pieces: [['gunpit', 0, 0, 0]]
+            }),
+            // ...who stands on the rock at the edge of the same hill, Andermatt below
+            outlook: Object.freeze({
+                stages: ['andermatt-goeschenen'], asset: 'assets/places/fort.glb', x: -370.3, z: -1513.9, yaw: 3.904, reachM: 4, turfM: 16,
+                solids: [{ x: 1.55, z: 0.25, along: 1, across: 1.5, label: 'stone' }], pieces: [
+                    ['outlook', 0, 0, 0],
+                    ['heather', 1.5, 3.0, 4.9], ['heather', 4.9, 3.0, 5.7], ['heather', -4.7, 1.3, 5.8], ['heather', 1.8, 4.0, 0.7], ['heather', 0.7, 2.0, 0.1], ['heather', -2.7, 0.1, 5.7],
+                    ['heather', 3.0, -0.6, 4.9], ['heather', -3.5, 2.2, 0.8], ['heather', -5.0, 3.8, 1.3], ['heather', -2.7, 4.5, 5.4], ['heather', -2.0, 4.4, 3.3], ['heather', 5.1, 3.9, 1.9],
+                    ['heather', -1.2, -0.6, 0.9], ['heather', -4.3, 0.3, 3.7], ['heather', -5.0, 2.6, 2.1], ['heather', -1.7, 3.5, 3.0], ['heather', -1.7, 1.4, 4.4], ['heather', -4.4, 4.4, 0.1],
+                    ['heather', 2.9, 3.6, 0.1], ['heather', 3.3, 0.7, 3.6], ['heather', -4.9, -1.3, 1.1], ['heather', 5.0, -0.4, 4.7], ['heather', -1.4, 0.6, 3.3], ['heather', 4.0, -1.4, 5.9],
+                    ['heather', -1.4, 4.1, 3.4], ['heather', -3.1, -1.1, 0.9], ['heather', 5.4, 1.7, 2.5], ['heather', -2.5, 2.1, 5.1], ['heather', 3.8, -0.8, 4.5], ['heather', 5.0, 2.3, 4.9]
+                ]
+            }),
+            outlooker: Object.freeze({
+                stages: ['andermatt-goeschenen'], asset: 'assets/places/finds.glb', x: -370.3, z: -1513.9, yaw: 3.904, reachM: 4, pieces: [['hiker', 0, 0, 0]]
             }),
             // A back of granite the ice rubbed smooth, on the verge over the Grimsel's lake, a marker stone in front of it
             whaleback: Object.freeze({
@@ -255,7 +270,7 @@ class WorldSights {
             table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], pingpong: [1.6, 2.8, 'table'],
             frame: [0.24, 1.42, 'sign'], faun: null, statue: null, faun_wall: [0.4, 1.9, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'], casemate: [8, 26.4, 'wall'], casemate_low: [5, 9.4, 'wall'], slabs: null,
             kneeler: [1, 0.7, 'rider'], sleeper: [1, 2.6, 'bench'], hiker: [1.2, 1.2, 'stone'], sitter: [0.8, 0.8, 'stone'], whaleback: [2.3, 5.8, 'stone'], marker: [0.3, 0.3, 'stone'], cyclist: [1.7, 0.5, 'cyclist'], crane_mast: [5.2, 5.2, 'crane'], crane_top: null, site_fence: [0.7, 10.8, 'fence'], stock_fence: [0.4, 10.9, 'fence'], mast_cross: [0.2, 0.2, 'flag mast'], mast_stars: [0.2, 0.2, 'flag mast'], mast_bull: [0.2, 0.2, 'flag mast'],
-            gunpit: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], cairn: [1.1, 1.1, 'cairn'], post: [0.3, 0.3, 'signpost'], picnic: [1.6, 1.8, 'table'], beer: null, beer_set: null, firewood: [0.5, 2.4, 'firewood'],
+            gunpit: null, outlook: null, heather: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], cairn: [1.1, 1.1, 'cairn'], post: [0.3, 0.3, 'signpost'], picnic: [1.6, 1.8, 'table'], beer: null, beer_set: null, firewood: [0.5, 2.4, 'firewood'],
             garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
             parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null, timber_house: null,
             swan: null, boat_bench: [1.1, 2.6, 'bench'], shore: null, walnut: [0.6, 0.6, 'tree'], napper: [0.6, 2, 'rider'], street_flags: null, grid_pad: null,
@@ -295,6 +310,11 @@ class WorldSights {
     // The boxes no tree, rock or tuft of the scenery may stand in, for a stage
     static plotsOf(stage) {
         return WorldSights.sitesOf(stage).flatMap(site => (site.plots || []).map(p => WorldSights.box(site, p)));
+    }
+
+    // The ground round a site that is grass, whatever the map calls it: {x, z, r}
+    static turfOf(stage) {
+        return WorldSights.sitesOf(stage).filter(site => site.turfM).map(site => ({ x: site.x, z: site.z, r: site.turfM }));
     }
 
     // Its kept lawns: no tall grass, flower or stone stands there
@@ -378,10 +398,11 @@ class WorldSights {
     }
 
     // Each frame: a site is built once the land under it is in, and drawn within REACH_M (its small things NEAR_M)
-    update(position) {
+    // `also`: a second place the camera goes to (StopFilm.land)
+    update(position, also = null) {
         if (!position) return;
         this.sites.forEach((site, k) => {
-            const far = Math.hypot(site.x - position.x, site.z - position.z);
+            const far = Math.min(Math.hypot(site.x - position.x, site.z - position.z), also ? Math.hypot(site.x - also.x, site.z - also.z) : Infinity);
             const shown = mesh => (mesh.userData.small ? far < WorldSights.NEAR_M : !mesh.userData.level || (mesh.userData.level === 'far') === (far >= WorldSights.FAR_M));
             if (far < WorldSights.REACH_M && !this.groups[k]) {
                 this.groups[k] = this.build(site);
@@ -423,7 +444,13 @@ class WorldSights {
             const parts = typeof Scenery !== 'undefined' ? Scenery.dress(raw, Scenery.surfaceMaps) : raw;
             const own = spots.filter(p => p.node === node);
             for (const part of parts) {
-                const mesh = new THREE.InstancedMesh(part.geometry, part.material, own.length);
+                if (part.material && part.material.name === 'turf') {
+                    for (const p of own) group.add(this.turf(part.geometry, p, site, base));
+                    continue;
+                }
+                // (a weathered rock is of the stone of the boulders round it)
+                const material = part.material && part.material.name === 'rock' ? Scenery.boulderMaterial() : part.material;
+                const mesh = new THREE.InstancedMesh(part.geometry, material, own.length);
                 own.forEach((p, n) => mesh.setMatrixAt(n, matrix.compose(new THREE.Vector3(p.x - site.x, p.y - base, p.z - site.z), flat ? this.layFlat(p, turn) : turn.setFromAxisAngle(up, p.yaw), one)));
                 mesh.name = `sight:${name}`;
                 mesh.userData.level = level;
@@ -446,6 +473,28 @@ class WorldSights {
         if (this.env.onMeshBuilt) this.env.onMeshBuilt(group);
         this.addSolids();
         return group;
+    }
+
+    // The turf of a model, drawn as the land beside it is and in the land's colour where it stands
+    turf(shape, p, site, base) {
+        const geometry = shape.clone(), at = geometry.attributes.position, c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+        const foot = typeof this.env.edgeFoot === 'function' ? this.env.edgeFoot(new Set()) : null, shades = [], uvs = [];
+        for (let i = 0; i < at.count; i++) {
+            const x = p.x + at.getX(i) * c + at.getZ(i) * s, z = p.z - at.getX(i) * s + at.getZ(i) * c;
+            shades.push(...RoadMesh.landTint(foot, [x, p.y + at.getY(i), z]).slice(0, 3));
+            uvs.push(x / 4, z / 4);
+        }
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geometry.userData.linearColors = true;
+        const mesh = new THREE.Mesh(geometry, RoadMesh.turfMaterial());
+        mesh.position.set(p.x - site.x, p.y - base, p.z - site.z);
+        mesh.rotation.y = p.yaw;
+        mesh.name = 'sight:turf';
+        mesh.castShadow = mesh.receiveShadow = true;
+        Object.assign(mesh.userData, { world: 'sight', skipCulling: true, small: false, level: null });
+        mesh.frustumCulled = false;
+        return mesh;
     }
 
     // The earth over a hall built into a slope: from the front's top edge up and back, and down into the land at both

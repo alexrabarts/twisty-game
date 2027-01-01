@@ -11,8 +11,8 @@
 #   garage    a valley garage's hut of weathered planks under a wide slate roof on slanting struts: a picture banner, a
 #             plank door, a blue air pump with its coiled hose, a glazed noticeboard, a bin, a tarpaulin on a frame beside
 #   gloves    a pair of gloves on the ground;  kneeler  the rider bent over a bike that lies on its side
-#   gunpit    an open gun position: walls of concrete capped with rough granite, turf at their backs
-#   sleeper   a rider asleep on a long bench;  hiker  someone in black on a slab, looking at the valley
+#   sleeper   a rider asleep on a long bench;  hiker  someone in black who looks at the valley, on the slab
+#             `outlook` of fort.py
 #   mast_*    a white flag mast, its flag the game's: the white cross, the half white half red one with stars, the bull's head
 #   airshaft  the vent of a road tunnel: a long tilted beam of raw concrete out of the hill, a pale tower over its root
 #
@@ -647,85 +647,6 @@ def airshaft():
     return sh
 
 
-def gunpit():
-    """An open gun position, 5.2 by 8.6 m inside, its way in at the front (-z): walls of old concrete capped with rough
-    granite, turf banked against their backs, a store in one wall and the mouth of a pipe in the other."""
-    sh = Shape("gunpit", SEED + 9)
-    OLD = hexc(0x7D7A70)
-    HALF, FRONT, BACK, LOW = 2.6, -4.3, 4.3, -1.6
-    height = lambda z: 0.42 + 0.72 * min(1, max(0, (z - FRONT) / 3.6))
-    # The runs of wall, each from one inner corner to the next: (from, to, the way out of the pit)
-    ends = []
-    runs = [((-HALF, FRONT), (-HALF, BACK), (-1, 0)), ((-HALF, BACK), (HALF, BACK), (0, 1)), ((HALF, BACK), (HALF, FRONT), (1, 0))]
-    for r, (a, b, out) in enumerate(runs):
-        a, b, out = Vector((a[0], 0, a[1])), Vector((b[0], 0, b[1])), Vector((out[0], 0, out[1]))
-        way, long = (b - a).normalized(), (b - a).length
-        # The store: a dark recess under a lintel, in the right wall; the pipe in the back one
-        hole = (long * 0.18, long * 0.18 + 0.95) if r == 2 else (0.5, 1.3) if r == 1 else None
-        steps = 10
-        cuts = sorted({long * k / steps for k in range(steps + 1)} | set(hole or ()))
-        for u0, u1 in zip(cuts, cuts[1:]):
-            p, q = a + way * u0, a + way * u1
-            h0, h1 = height(p.z), height(q.z)
-            low = [0.62 if hole and hole[0] - 0.01 < (u0 + u1) / 2 < hole[1] + 0.01 else LOW] * 2
-            sh.face([p + Vector((0, low[0], 0)), q + Vector((0, low[1], 0)), q + Vector((0, h1, 0)), p + Vector((0, h0, 0))], sh.jitter(OLD, 0.09), -out, "wall")
-            # The turf at its back, from the top of the wall down to the ground, in three steps
-            line = lambda c, h, u: [c + out * 0.42 + Vector((0, h + 0.1, 0)), c + out * 1.3 + Vector((0, h + 0.16 + 0.07 * math.sin(u * 2.1 + r), 0)), c + out * 2.5 + Vector((0, h * 0.45 + 0.06 * math.sin(u * 3.3), 0)), c + out * 4.2 + Vector((0, LOW, 0))]
-            for (p0, q0), (p1, q1) in zip(zip(line(p, h0, u0), line(q, h1, u1)), list(zip(line(p, h0, u0), line(q, h1, u1)))[1:]):
-                sh.face([p0, q0, q1, p1], sh.jitter(TURF[1], 0.035), out * 0.5 + Vector((0, 1, 0)))
-            ends += [line(p, h0, u0)] if u0 == 0 else [line(q, h1, u1)] if u1 == cuts[-1] else []
-        if hole:
-            p, q = a + way * hole[0], a + way * hole[1]
-            for c, side in ((p, way), (q, -way)):
-                sh.face([c + Vector((0, LOW, 0)), c + out * 0.7 + Vector((0, LOW, 0)), c + out * 0.7 + Vector((0, 0.62, 0)), c + Vector((0, 0.62, 0))], scale(OLD, 0.55), side)
-            sh.face([p + Vector((0, 0.62, 0)), q + Vector((0, 0.62, 0)), q + out * 0.7 + Vector((0, 0.62, 0)), p + out * 0.7 + Vector((0, 0.62, 0))], scale(OLD, 0.4), (0, -1, 0))
-            sh.face([p + out * 0.7 + Vector((0, LOW, 0)), q + out * 0.7 + Vector((0, LOW, 0)), q + out * 0.7 + Vector((0, 0.62, 0)), p + out * 0.7 + Vector((0, 0.62, 0))], hexc(0x141514) if r == 2 else scale(OLD, 0.5), -out)
-            if r == 1:
-                c = (p + q) / 2 + out * 0.66 + Vector((0, 0.18, 0))
-                ring = lambda k, rad, off: c - out * off + way * math.cos(k * math.pi / 6) * rad + Vector((0, math.sin(k * math.pi / 6) * rad, 0))
-                for k in range(12):
-                    sh.face([ring(k, 0.3, 0.1), ring(k + 1, 0.3, 0.1), ring(k + 1, 0.36, 0.1), ring(k, 0.36, 0.1)], hexc(0x9A978C), -out)
-                    sh.face([ring(k, 0.36, 0.1), ring(k + 1, 0.36, 0.1), ring(k + 1, 0.36, 0), ring(k, 0.36, 0)], hexc(0x86837A), (ring(k, 0.36, 0) + ring(k + 1, 0.36, 0)) / 2 - c)
-                sh.face([ring(k, 0.31, 0.06) for k in range(12)], hexc(0x0B0C0C), -out)
-        # The cap of rough blocks, each its own length, height and way
-        u = -0.25 if r == 1 else 0.0
-        while u < long - (0.2 if r != 1 else 0):
-            e = min(long + (0.25 if r == 1 else 0), u + sh.rng.uniform(0.55, 1.15))
-            mid = a + way * (u + e) / 2
-            h = height(mid.z) - 0.06
-            tall, back = sh.rng.uniform(0.2, 0.38), sh.rng.uniform(0.46, 0.62)
-            turn = sh.rng.uniform(-0.06, 0.06)
-            w, o = (way + out * turn).normalized(), (out - way * turn).normalized()
-            c = mid + Vector((0, h, 0)) + out * 0.2
-            k = [c + w * ((e - u) / 2 - 0.02) * sx * sh.rng.uniform(0.9, 1) + o * back / 2 * sy * sh.rng.uniform(0.85, 1.1) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-            tops = [p.lerp(c, 0.14) + Vector((0, tall * sh.rng.uniform(0.75, 1.1), 0)) for p in k]
-            middle = c + Vector((0, tall / 2, 0))
-            sh.face(tops, sh.jitter(scale(GRANITE, 0.82), 0.08), (0, 1, 0))
-            for n in range(4):
-                m = (n + 1) % 4
-                for tri in ([k[n], k[m], tops[m]], [k[n], tops[m], tops[n]]):
-                    sh.face(tri, sh.jitter(scale(GRANITE, 0.75), 0.1, 0.02), sum(tri, Vector()) / 3 - middle)
-            u = e
-    # Round the two corners at the back, from one run's bank to the next
-    for a, b in ((ends[1], ends[2]), (ends[3], ends[4])):
-        mid = [Vector((math.copysign(max(abs(p.x), abs(q.x)) * 0.93, p.x), (p.y + q.y) / 2, max(p.z, q.z) * 0.95)) for p, q in zip(a, b)]
-        for u, v in ((a, mid), (mid, b)):
-            for (p0, q0), (p1, q1) in zip(zip(u, v), list(zip(u, v))[1:]):
-                sh.face([p0, q0, q1, p1], sh.jitter(TURF[1], 0.035), (p0.x * 0.1, 1, 0.3))
-    # The banks' own ends, down to the ground before them
-    for s in (-1, 1):
-        h, x = height(FRONT), s * HALF
-        edge = [Vector((x + s * d, y, FRONT)) for d, y in ((0.0, LOW), (0.0, h), (0.42, h + 0.1), (1.3, h + 0.16), (2.5, h * 0.45), (4.2, LOW))]
-        sh.face(edge, sh.jitter(TURF[0], 0.08), (0, 0, -1))
-    # The two ends of the walls at the way in, each a great block set on end
-    for s in (-1, 1):
-        sh.box((min(s * 2.55, s * 3.15), LOW, FRONT - 0.5), (max(s * 2.55, s * 3.15), 0.5, FRONT + 0.2), scale(GRANITE, 0.8), vary=0.08)
-        rock(sh, (s * 3.7, 0.0, FRONT - 0.1), 0.6)
-    for x, z, size in ((-1.4, 2.9, 0.16), (0.5, 3.4, 0.2), (1.7, 1.2, 0.14), (-0.6, -1.8, 0.12)):
-        rock(sh, (x, 0.02, z), size)
-    return sh
-
-
 def person(sh, head, chest, hip, arms, legs, jacket, trouser, boots, skin=hexc(0xA07A62), hair=hexc(0x2E241E), face=(0, 0, -1)):
     """A figure of plain shapes through its joints, nobody's likeness; `arms` and `legs` are (root, middle, end) triples."""
     head, chest, hip, face = (Vector(v) for v in (head, chest, hip, face))
@@ -774,10 +695,8 @@ def sleeper():
 
 
 def hiker():
-    """Someone in black who stands on a slab and looks down at the valley, arms at their sides."""
+    """Someone in black who looks down at the valley, arms at their sides. They stand on the slab `outlook` (fort.py)."""
     sh = Shape("hiker", SEED + 11)
-    rock(sh, (0.1, -0.35, 0.1), 0.62)
-    rock(sh, (0.95, -0.1, 0.35), 0.62)
     foot = 0.12
     BLACK = hexc(0x232428)
     person(sh, (0, foot + 1.62, -0.07), (0, foot + 1.32, 0.0), (0, foot + 0.92, 0.0),
@@ -882,11 +801,11 @@ if __name__ == "__main__":
     out = os.path.join(common.ASSETS, "places")
     os.makedirs(out, exist_ok=True)
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    finish(os.path.join(out, "finds.glb"), [frame(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), whaleback(), marker(), casemate(), casemate_low(), slabs(), mast("mast_cross", 12), mast("mast_stars", 13), mast("mast_bull", 14)], SEED, BUDGET, reach=0.7)
+    finish(os.path.join(out, "finds.glb"), [frame(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), sleeper(), hiker(), sitter(), whaleback(), marker(), casemate(), casemate_low(), slabs(), mast("mast_cross", 12), mast("mast_stars", 13), mast("mast_bull", 14)], SEED, BUDGET, reach=0.7)
     if preview:
         views = {"frame": ((1.2, 1.6, -4.2), (0, 1.35, 0)), "monument": ((3.0, 2.0, -7.0), (0, 2.0, 0)),
                  "bunker": ((-3.0, 2.2, -11.5), (0, 1.5, -2)), "magazine": ((2.0, 1.9, -8.0), (0, 1.2, -2)),
                  "garage": ((2.5, 1.7, -11.5), (0, 1.8, 0)), "gloves": ((0.5, 0.7, -1.0), (0, 0, 0)), "kneeler": ((-1.8, 1.1, -1.9), (0, 0.55, -0.1)), "airshaft": ((-30, 4, -46), (0, 14, 0)),
-                 "gunpit": ((-3.5, 4.2, -11.0), (0, 0.2, 0)), "sleeper": ((0.8, 1.7, -3.4), (0, 0.6, 0)), "hiker": ((1.6, 1.7, -4.4), (0, 0.9, 0)), "sitter": ((-1.8, 1.3, -2.6), (0, 0.5, 0)), "whaleback": ((-3.5, 2.6, -7.5), (0, 0.3, 0)), "casemate": ((9, 3.2, -24), (0, 1.5, 0)), "casemate_low": ((4, 2.4, -12), (0, 1, 0)), "slabs": ((2.5, 2.6, -11), (0, 0, 0)), "marker": ((-0.8, 0.9, -1.8), (0, 0.35, 0)),
+                 "sleeper": ((0.8, 1.7, -3.4), (0, 0.6, 0)), "hiker": ((1.6, 1.7, -4.4), (0, 0.9, 0)), "sitter": ((-1.8, 1.3, -2.6), (0, 0.5, 0)), "whaleback": ((-3.5, 2.6, -7.5), (0, 0.3, 0)), "casemate": ((9, 3.2, -24), (0, 1.5, 0)), "casemate_low": ((4, 2.4, -12), (0, 1, 0)), "slabs": ((2.5, 2.6, -11), (0, 0, 0)), "marker": ((-0.8, 0.9, -1.8), (0, 0.35, 0)),
                  "mast_cross": ((0.8, 7, -7), (0.6, 7.4, 0)), "mast_stars": ((0.8, 7, -7), (0.6, 7.4, 0)), "mast_bull": ((0.8, 7, -7), (0.6, 7.4, 0))}
         previews(preview, views)

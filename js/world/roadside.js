@@ -1533,6 +1533,12 @@ reflectedLight.indirectDiffuse *= uIndirect;
         return out.sort((a, b) => a.rank - b.rank);
     },
 
+    // The places the camera cuts to next, whose ground is made before it is there (StopFilm.looks), or null
+    looks(game) {
+        const film = game.stopScene && game.stopScene.film;
+        return (film && film.looks) || null;
+    },
+
     // Once a frame while the effect is on: the chunks round the camera made in the level's share of the frame, nearest
     // first (the first set at once), each drawn with the list its distance needs, those out of view not at all
     frame(game) {
@@ -1557,11 +1563,25 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // The list of chunks wanted is made again as the eye moves LIST_M
         let list = s.list;
         const moved = list ? Math.hypot(eye.x - list.x, eye.z - list.z) : Infinity;
-        if (moved > R.LIST_M || list.old) {
+        const looks = R.looks(game);
+        // (a scene's cut is no jump: its frames go on, and what lies next to the lens is made first)
+        const ready = !!game.stopScene || !!(list && list.looks);
+        if (moved > R.LIST_M || list.old || list.looks !== looks) {
             list = s.list = { x: eye.x, z: eye.z, wanted: R.wanted(L, eye, s.card ? GpuGrass.reach(s.level, game.quality) : 0, moved > 0 && moved < R.JUMP_M ? { x: (eye.x - list.x) / moved, z: (eye.z - list.z) / moved } : null), keys: new Map() };
             for (const w of list.wanted) list.keys.set(w.key, w);
-            for (const [key, chunk] of s.chunks) if (!list.keys.has(key)) { if (chunk.cells) GpuGrass.lift(chunk, s.chunks); R.free(chunk); s.chunks.delete(key); }
+            // (out of sight until the camera is there: a cut to bare ground had its grass over the next two seconds, and
+            // the first half second of it in one frame)
+            list.looks = looks;
+            for (const at of looks || []) for (const w of R.wanted(L, at, s.card ? GpuGrass.reach(s.level, game.quality) : 0)) {
+                if (list.keys.has(w.key)) continue;
+                const late = { ...w, d: 1e5, share: 1, rank: 3 + w.rank, parked: true };
+                list.wanted.push(late);
+                list.keys.set(w.key, late);
+            }
+            for (const [key, chunk] of s.chunks) if (!list.keys.has(key)) { if (chunk.cells && !chunk.parked) GpuGrass.lift(chunk, s.chunks); R.free(chunk); s.chunks.delete(key); }
             if (s.job && !list.keys.has(s.job.key)) s.job = null;
+            else if (s.job) s.job.parked = !!list.keys.get(s.job.key).parked;
+            if (s.card) GpuGrass.park(s.chunks, chunk => !!list.keys.get(chunk.key).parked);
             s.whole = false;
         }
         // (a chunk read from a tile that has since been built again is made again; the old stays until then)
@@ -1572,7 +1592,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const wanted = list.wanted;
         if (!s.whole) {
             // A ride's start or a jump gets its nearest ground at once and the rest over the next second or two
-            const first = R.bare === env ? moved > R.JUMP_M && !!s.chunks.size : !s.chunks.size || moved > R.JUMP_M;
+            const first = !ready && (R.bare === env ? moved > R.JUMP_M && !!s.chunks.size : !s.chunks.size || moved > R.JUMP_M);
             let left = false, met = false;
             if (s.card) {
                 const end = performance.now() + (first ? R.FIRST_MS : R.FAR_MS);
@@ -1587,7 +1607,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                     if (held) R.free(held);
                     R.dress(s, job, false);
                     s.chunks.set(w.key, job);
-                    GpuGrass.lay(job, s.chunks);
+                    if (!job.parked) GpuGrass.lay(job, s.chunks);
                 }
             }
             // (a frame whose world step ran over makes few: the two together were the longest frames of a ride)
@@ -1609,7 +1629,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 R.dress(s, s.job, late);
                 if (late && !s.card) s.job.from = now;
                 s.chunks.set(w.key, s.job);
-                if (s.job.cells) GpuGrass.lay(s.job, s.chunks);
+                if (s.job.cells && !s.job.parked) GpuGrass.lay(s.job, s.chunks);
                 s.job = null;
                 if (performance.now() > until) break;
             }

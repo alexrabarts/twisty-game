@@ -5595,3 +5595,15 @@ The owner: "on the mtb track, only assist on corners and only where the track is
 - The rut is dark packed earth with the marks of the knobs and a pale lip at either side; it is shaded as a groove, the ground itself is not cut. On a berm it runs up on the bank. Timber and jumps have none.
 - Ridden by the pilot over four parts at up to 9 m/s: no fall. Not ridden by hand, on a phone or with a controller; frame time not measured.
 - The flat olive strip at either side of the trail is now crumbled earth that goes over into short turf, and narrower.
+
+## The film of Wassen, and ground that grows in every cut scene (2027-01-01)
+
+The third leg told in shots, signed off by the owner: the ride into Wassen, where no photo was taken, and then two shots back at the old fort over Andermatt, where the day's photos are.
+
+- The shots: down the valley, beside the player, into the car park, the visor, the old fort, the view from the rock, and the held view with the result. The gun position, its walls and grass, the boulder and the hand over the eyes are in the photos. The stop at Wassen is made up. The person at the fort is the player's own rider, bare-headed.
+- The fort is 7 km from the stop. The loader holds a second place (`WorldStreamer.also`) from the film's first frame; on the laptop its land stood after 0.1 to 1.4 s, with the cut at 14 s. With three browsers at once it did not, and the film left both shots out, as it should.
+- In every cut scene the step that grows the grass and moves the water, the trees and the air never ran (`Effects.frame`): the water stood still, and a camera more than a few metres from the last of the ride looked at bare ground. It runs now on every leg.
+- A cut then held one frame for up to half a second while the ground there was made. What the film cuts to next is made before the cut (`StopFilm.looks`, `Roadside.looks`). The longest frame just after the cut to the fort went from 574 to 99 ms in WebGL and 260 to 182 ms in WebGPU, after the cut back from 833 to 245 ms in WebGPU; one run each on a busy laptop.
+- The gun position and the rock have a file of their own (`tools/blender/fort.py`): rough stones of the boulders' own stone, turf drawn as the land, long dry grass and heather. The ground there is grass now, where the map has scree.
+- Looked at with the group behind, ahead and late, with every shot skipped, in both renderers, and on a ride. In a skip test without pauses the fort was not loaded, so those two skips are proven by the unit tests alone.
+- Not measured: a phone. Nobody has listened to it.

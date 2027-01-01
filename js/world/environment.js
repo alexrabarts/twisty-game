@@ -4650,6 +4650,9 @@ class WorldEnvironment {
         if (this.rail) this.rail.update(position, dtSec, budgetMs === Infinity ? Infinity : undefined);
         if (this.access) this.access.update(position, budgetMs === Infinity ? Infinity : undefined);
         if (Number.isFinite(dtSec) && dtSec > 0) this.streamClockMs += dtSec * 1000;
+        // (the second place of a leg's film: its land is held, and its boulders and houses count as near)
+        const also = this.also || null;
+        if (this.scenery.also !== also) { this.scenery.also = this.streamer.also = also; this.scenery.capsDirty = true; }
         this.streamer.update(position, s);
         if (this.placed) {
             this.placed = false;

@@ -29,6 +29,9 @@ class WorldStreamer {
     static get BUDGET_MS() { return 4; }
     static get BIKE_TILE_M() { return 900; }
     static get RIDE_TILE_M() { return 600; }
+    // The land held round the second place, and how long after all of the bike's own it is built (metres of its order)
+    static get ALSO_TILE_M() { return 420; }
+    static get ALSO_LATE_M() { return 900; }
     static get RIDE_BEHIND_M() { return 1000; }
     static get RIDE_AHEAD_M() { return 3000; }
     static get PLACE_M() { return 1200; }
@@ -85,6 +88,8 @@ class WorldStreamer {
         // The held shot's view (setView): its land tiles and its ride sections are held besides the bike's and the ride's
         this.view = null;
         this.viewKey = null;
+        // A second place whose land is held beside the bike's: where a leg's film goes next ({x, z}, StopFilm.land)
+        this.also = null;
         this.route = route;
         this.hooks = hooks;
         this.now = now || (typeof performance !== 'undefined' ? () => performance.now() : () => Date.now());
@@ -196,6 +201,7 @@ class WorldStreamer {
             this.setOwner('ride', this.rideTiles(s));
         }
         this.setOwner('bike', this.tilesNear(bike.x, bike.z, WorldStreamer.BIKE_TILE_M));
+        if (this.also || this.owners.has('also')) this.setOwner('also', this.also ? this.tilesNear(this.also.x, this.also.z, WorldStreamer.ALSO_TILE_M) : new Set());
         const viewKey = this.view ? `${Math.round(this.view.x)},${Math.round(this.view.z)},${this.view.yaw.toFixed(3)},${this.view.hfov},${Math.round(this.view.reachM)}` : null;
         if (viewKey !== this.viewKey) {
             this.viewKey = viewKey;
@@ -315,13 +321,28 @@ class WorldStreamer {
         const [tx, tz] = key.split(',').map(Number);
         const d = WorldStreamer.distanceToBox(bike.x, bike.z, [tx * m, tz * m, (tx + 1) * m, (tz + 1) * m]);
         const limits = this.tileLodM || WorldStreamer.TILE_LOD_M;
+        if (this.nearAlso(tx, tz)) return 0;
         return d < limits[0] ? 0 : d < limits[1] ? 1 : 2;
     }
 
     tileDistance(key, bike) {
         const m = WorldData.TILE_M;
         const [tx, tz] = key.split(',').map(Number);
-        return WorldStreamer.distanceToBox(bike.x, bike.z, [tx * m, tz * m, (tx + 1) * m, (tz + 1) * m]);
+        const d = WorldStreamer.distanceToBox(bike.x, bike.z, [tx * m, tz * m, (tx + 1) * m, (tz + 1) * m]);
+        return this.nearAlso(tx, tz) ? Math.min(d, WorldStreamer.ALSO_LATE_M + this.toAlso(tx, tz)) : d;
+    }
+
+    // A tile's distance from the second place, and whether it is held for it
+    toAlso(tx, tz) {
+        const m = WorldData.TILE_M;
+        return this.also ? WorldStreamer.distanceToBox(this.also.x, this.also.z, [tx * m, tz * m, (tx + 1) * m, (tz + 1) * m]) : Infinity;
+    }
+    nearAlso(tx, tz) { return this.toAlso(tx, tz) <= WorldStreamer.ALSO_TILE_M; }
+
+    // Whether the second place stands: the land within `radius` at its full detail, and nothing of it still to build
+    alsoReady(radius) {
+        if (!this.also) return false;
+        return [...this.tilesNear(this.also.x, this.also.z, radius)].every(key => (this.tiles.get(key) || {}).lod === 0 && !this.queued.has(`tile:${key}`) && !this.queued.has(`scenery:${key}`) && !(this.active && this.active.id.endsWith(`:${key}`)));
     }
 
     updateTiles(bike, time) {

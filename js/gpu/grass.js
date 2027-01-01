@@ -335,6 +335,15 @@ void main() {
         GpuGrass.write(chunk.cx, chunk.cz, kind => (kind === chunk.kind ? chunk : chunks.get(`${kind}:${chunk.cx},${chunk.cz}`)));
     },
 
+    // The chunks the camera left for another place, out of the map, and those of the place it came to, into it: the map goes
+    // round on itself, so the two would lie over one another (Roadside.looks; `later`: whether a chunk is of a place to come)
+    park(chunks, later) {
+        const turned = [...chunks.values()].filter(c => c.cells && !!c.parked !== later(c));
+        for (const c of turned) if (!c.parked) { c.parked = true; GpuGrass.lift(c, chunks); }
+        for (const c of turned) c.parked = later(c);
+        for (const c of turned) if (!c.parked) GpuGrass.lay(c, chunks);
+    },
+
     // A chunk that is given up: its ground is bare, or the coarser places' again
     lift(chunk, chunks) {
         GpuGrass.write(chunk.cx, chunk.cz, kind => (kind === chunk.kind ? null : chunks.get(`${kind}:${chunk.cx},${chunk.cz}`)));
@@ -347,7 +356,7 @@ void main() {
         const x0 = cx * per, z0 = cz * per, wrap = v => ((v % n) + n) % n;
         const at = (a, b) => (wrap(z0 + b) * n + wrap(x0 + a)) * 8;
         for (let b = 0; b < per; b++) for (let a = 0; a < per; a++) array[at(a, b) + 3] = 0;
-        const [far, wide, fine] = ['far', 'wide', 'fine'].map(kind => { const c = held(kind); return c && c.cells ? c.cells : null; });
+        const [far, wide, fine] = ['far', 'wide', 'fine'].map(kind => { const c = held(kind); return c && c.cells && !c.parked ? c.cells : null; });
         const lay = (cells, wideOf) => {
             for (let k = 0; k < cells.length; k += 9) {
                 const x = cells[k], y = cells[k + 1], z = cells[k + 2], gx = cells[k + 3], gz = cells[k + 4];

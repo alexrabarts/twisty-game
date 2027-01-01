@@ -36,6 +36,17 @@ class StopFilm {
                 { kind: 'chat', s: 3.5, hfov: 44, site: 'faun', eye: [-0.15, -2.4, 1.7], to: [-0.6, -2.3, 1.66], aim: [-0.4, 0.1, 1.48], seat: [-0.72, 0.2, 1] },
                 { kind: 'beers', s: 4, hfov: 58, site: 'andermatt', eye: [-5.6, 14.6, 1.45], to: [-7.3, 15.6, 1.32], glance: [-6.3, 17.3, 0.95], aim: [-6.35, 18.1, 1.3], stand: [[-6.82, 18.2], [-5.88, 18.17]] },
                 { kind: 'hold', s: Infinity }
+            ].map(Object.freeze)),
+            // Wassen, where no photo was taken, so the stop is told plainly; then back up to what the day's photos hold: the
+            // old fort over Andermatt, an empty gun position, and someone on the rock at its edge with the village below
+            'andermatt-goeschenen': Object.freeze([
+                { kind: 'road', s: 3.5, hfov: 28 },
+                { kind: 'beside', s: 3, hfov: 56 },
+                { kind: 'bay', s: 4, hfov: 52 },
+                { kind: 'visor', s: 3.5, hfov: 46, back: true },
+                { kind: 'ruin', s: 3, hfov: 54, site: 'gunpit', land: [-400, -1530], eye: [0.6, -12.6, 1.75], to: [0.9, -10.9, 1.7], aim: [0, 8, 1.35], from: [-0.9, -1.2], walk: [-0.5, 2.4] },
+                { kind: 'lookout', s: 4, hfov: 58, site: 'outlook', land: [-400, -1530], eye: [2.4, 7.5, 1.45], to: [2.1, 6.2, 1.42], aim: [-4, -40, -4.4], stand: [0, 0] },
+                { kind: 'hold', s: Infinity }
             ].map(Object.freeze))
         });
     }
@@ -56,7 +67,9 @@ class StopFilm {
             // The drawn road's height over the ground that bikes ride (m)
             roadM: 0.021, towerM: [24, 33, 120], towerShare: 0.55,
             // No rider but the one in the shot nearer than this to the line from the lens to it
-            clearM: 0.7
+            clearM: 0.7,
+            // A place the film goes back to is ready once its land stands this far round it (m)
+            landM: 130
         }));
     }
 
@@ -119,7 +132,7 @@ class StopFilm {
         if (kind === 'engine') return parked - R.stopS;
         if (kind === 'window' || kind === 'yard') return this.whenLeft(leftM);
         if (kind === 'visor' || kind === 'church') return parked + R.offS;
-        if (['rail', 'valley', 'chat', 'beers', 'hold'].includes(kind)) return scene.allParkedS + StopScene.GET_OFF_S + 0.05;
+        if (['rail', 'valley', 'chat', 'beers', 'ruin', 'lookout', 'hold'].includes(kind)) return scene.allParkedS + StopScene.GET_OFF_S + 0.05;
         return 0;
     }
 
@@ -128,6 +141,42 @@ class StopFilm {
         const { ride, playerIndex } = this.scene, end = this.me.way.length, at = {};
         for (let t = this.scene.playerParkedS; t > 0; t -= 0.1) if (end - EndShot.trackAt(ride, playerIndex, t, at).m >= m) return t;
         return 0;
+    }
+
+    // ---- a place away from the stop ----
+
+    // Where a row still to come, or this one, plays away from the stop ({x, z}): its land is held beside the stop's from
+    // the film's first frame (Game's stop scene, WorldStreamer.also). Null once the last of them is over
+    get land() {
+        if (this.over) return null;
+        const row = this.list.find((q, k) => k >= Math.max(0, this.k) && q.land);
+        if (!row) return null;
+        const at = this.lands || (this.lands = new Map());
+        if (!at.has(row.land)) at.set(row.land, { x: row.land[0], z: row.land[1] });
+        return at.get(row.land);
+    }
+
+    // Where the camera cuts to and from there, once the land stands: the small growth is made round each of them before
+    // the cut (Roadside.frame). Null before, and when the last of them is over
+    get looks() {
+        if (!this.land || !(this.stands = this.stands || this.landed())) return null;
+        const { eye } = this.scene.hold;
+        // (the held view finds its place once all have parked)
+        if (this.eyes && Math.hypot(this.eyes.at(-1).x - eye.x, this.eyes.at(-1).z - eye.z) < 1) return this.eyes;
+        return (this.eyes = [...this.list.filter(row => row.land).map(row => this.spot(WorldSights.SITES[row.site], row.eye)), { x: eye.x, z: eye.z }]);
+    }
+
+    // The place the camera is at now, where that is not the stop: what the sun's shadows and the far trees are read from
+    get there() {
+        if (this.over || !this.shot || !this.row.land) return null;
+        const { eye } = this.last || {};
+        return eye ? (this.at3 = this.at3 || new THREE.Vector3()).set(eye.x, eye.y, eye.z) : null;
+    }
+
+    // Whether the land of a row's place is built: a slow line or a small device has the film without it
+    landed() {
+        const { streamer } = this.env;
+        return !!streamer && !!streamer.alsoReady && streamer.alsoReady(StopFilm.RULE.landM);
     }
 
     // ---- the camera ----
@@ -166,7 +215,7 @@ class StopFilm {
         if (shot && shot.end) shot.end();
         this.acts.clear();
         if (shot && shot.stay && !all) return;
-        if (!all && this.k + 1 < this.list.length && this.row && this.walkers.length && this.list.findIndex(row => row.kind === 'rail') < this.k) return;
+        if (!all && this.k + 1 < this.list.length && this.row && this.walkers.length && this.list.slice(0, this.k).some(row => row.kind === 'rail')) return;
         for (const w of this.walkers) this.stopWalk(w);
         this.walkers = [];
     }
@@ -301,7 +350,7 @@ class StopFilm {
     // The player off the bike: the leg comes over the seat, a hand turns the visor up, and it looks out past the lens,
     // the way the view lies. The others park behind
     visor(row) {
-        const { scene, me } = this, { bike } = me, R = StopFilm.RULE, bay = this.bayPlace(), view = this.viewHeading;
+        const { scene, me } = this, { bike } = me, R = StopFilm.RULE, bay = this.bayPlace(), view = row.back ? this.backHeading : this.viewHeading;
         const side = [1, -1].find(a => !this.crowded(a, scene.rideT + row.s));
         if (!side) return this.seated(row);
         // (mountPlace gives the step aside without its sign)
@@ -426,6 +475,12 @@ class StopFilm {
 
     // The heading the held view looks along
     get viewHeading() { const { yaw } = this.scene.hold; return Math.atan2(-Math.sin(yaw), -Math.cos(yaw)); }
+
+    // The heading back along the ride, from the stop to what lies 250 m behind it: a row that looks `back`
+    get backHeading() {
+        const { route } = this.env, { slot } = this.me, p = route.sample(Math.max(0, this.scene.stop.s - 250), {});
+        return Math.atan2(p.x - slot.x, p.z - slot.z);
+    }
 
     // The places along the stop's edge on the view's side, `across` metres to the left of the line the bikes' middle
     // looks out along: {x, y, z, h}, or null where the edge is further than mostM
@@ -660,6 +715,31 @@ class StopFilm {
         };
     }
 
+    // Between the walls of the old gun position: the player walks through it, bare-headed as on the day. Nobody else came
+    ruin(row) {
+        const site = WorldSights.SITES[row.site], { me } = this;
+        if (!me.stood || !this.landed() || !this.sight(site)) return null;
+        const [from, to, at] = [row.eye, row.to, row.aim].map(p => this.spot(site, p)), [start, end] = [row.from, row.walk].map(([x, z]) => this.spot(site, [x, z, 0]));
+        if (![from, to, at, start, end].every(p => Number.isFinite(p.y))) return null;
+        this.startWalk(me, end, Math.atan2(end.x - start.x, end.z - start.z), Math.hypot(end.x - start.x, end.z - start.z));
+        const hat = Moments.bare(me.bike, 0);
+        return { at: (t, share) => this.aim(StopFilm.between(from, to, share), at, row.hfov), end: () => { if (hat) hat(); } };
+    }
+
+    // From behind the player on the rock at the fort's edge, a hand over the eyes: Andermatt lies below
+    lookout(row) {
+        const site = WorldSights.SITES[row.site], { me, acts } = this;
+        if (!me.stood || !this.landed() || !this.sight(site)) return null;
+        const other = WorldSights.SITES.outlooker, show = this.sight(other) ? this.without(other, 'hiker') : () => {}, [from, to, at, stand] = [row.eye, row.to, row.aim, [...row.stand, 0]].map(p => this.spot(site, p));
+        // (the far end of the aim is over the valley: its height is the rock's)
+        at.y = stand.y + row.aim[2];
+        const m = acts.move(me, stand.x, stand.z, site.yaw + Math.PI, 'shade', true, stand.y + (row.up || 0)), hat = Moments.bare(me.bike, 0);
+        return {
+            at: (t, share) => { acts.pose(m, t); return this.aim(StopFilm.between(from, to, Moments.ease(share)), at, row.hfov); },
+            end: () => { if (hat) hat(); show(); }
+        };
+    }
+
     // The composed view, still (StopScene.hold)
     hold() {
         const { scene } = this;
@@ -745,9 +825,9 @@ class StopFilm {
         if (this.ticks && this.ticks.length && (this.held || this.row.kind !== 'engine' && this.row.kind !== 'visor' && this.row.kind !== 'church')) this.ticks.length = 0;
         while (this.ticks && this.ticks.length && scene.rideT >= this.ticks[0]) { this.ticks.shift(); this.sound('tick'); }
         // The air once the last engine is off, and the cows far down the valley
-        const open = this.row && { rail: 0.5, chat: 0.5, beers: 0.5, valley: 1, hold: 1 }[this.row.kind];
+        const open = this.row && { rail: 0.5, chat: 0.5, beers: 0.5, ruin: 1, lookout: 1, valley: 1, hold: 1 }[this.row.kind];
         this.breeze(open || (this.engineOff ? 0.3 : 0));
-        if (open === 1 && this.list.some(row => row.kind === 'valley')) {
+        if (open === 1 && (this.row.kind === 'lookout' || this.list.some(row => row.kind === 'valley'))) {
             this.bell = (this.bell === undefined ? 0.5 : this.bell) - dt;
             if (this.bell <= 0) { this.beat = ((this.beat || 0) * 7 + 3) % 11; this.bell = 0.35 + 0.17 * this.beat; this.sound('bell', this.beat / 11); }
         }
