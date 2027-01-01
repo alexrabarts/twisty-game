@@ -134,6 +134,12 @@ class TownGround {
         TownGround.active = this;
     }
 
+    // A building of the map that the game leaves out (on a road's own ground, on too steep a slope: the access file says
+    // so) has no wall to be damp at the foot of and no yard: its plot lay as a dark patch in the paving
+    leaveOut(access) {
+        for (const b of this.buildings) { const r = access.byBuilding.get(b.index); b.gone = !!(r && /^not drawn/.test(r.why || '')); }
+    }
+
     // The buildings' index the levels read (houses, chapels and sheds; walls left out): by 16 m cell, and the
     // footprints' area by 4 m cell, each footprint read every metre; the density lattice filled as it is read
     static indexInto(target, list) {
@@ -167,11 +173,16 @@ class TownGround {
     // importer's boxes), as the runtime reads it: 'core', 'street', 'edge', 'farm' (within farmYardM of a house of
     // farmMinAreaM2 or more where the density is under the edge's) or null. The one rule for the runtime and the
     // importer (tools/world/access.mjs): the list's index is made once and kept with it
-    static levelAt(buildings, x, z) {
+    static levelAt(buildings, x, z) { return TownGround.LEVEL_NAMES[TownGround.indexOf(buildings).levelAt(x, z)]; }
+
+    // The density at (x, z) from a list of buildings alone
+    static densityAt(buildings, x, z) { return TownGround.indexOf(buildings).density(x, z); }
+
+    static indexOf(buildings) {
         const cache = TownGround.levelCache || (TownGround.levelCache = new WeakMap());
         let index = cache.get(buildings);
         if (!index) cache.set(buildings, (index = TownGround.indexInto(Object.create(TownGround.prototype), buildings)));
-        return TownGround.LEVEL_NAMES[index.levelAt(x, z)];
+        return index;
     }
 
     // The yard a level lays round each house, in metres from its walls: a village street's streetYardM, the edge of a
@@ -277,7 +288,7 @@ class TownGround {
         let best = 32;
         const look = l => {
             for (const b of l) {
-                if (farm && (b.kind !== 1 || b.area < R.farmMinAreaM2)) continue;
+                if (b.gone || farm && (b.kind !== 1 || b.area < R.farmMinAreaM2)) continue;
                 const d = TownGround.boxDistance(b, x, z);
                 if (d < best) best = d;
             }
@@ -1054,7 +1065,9 @@ vec3 townPaving(vec2 p, vec4 t, vec4 r, vec4 gx, vec4 gz, vec4 x, vec4 dp) {
     // The pattern (TownGround.pattern: setts, flags, gravel, asphalt) at its own scale, its mipmaps averaging it far
     // off; over it tone fields at three scales (1 to 2 m, 6 to 8 m, 20 to 30 m) and a warm or cool cast at 40 m, so a
     // street never reads as one flat tone at any distance or in low light
-    float a = 0.5 * atan(t.w * 2.0 - 1.0, t.z * 2.0 - 1.0);
+    // (in steps of a sixteenth of a half turn, each piece laid straight: the pattern turns about an origin kilometres off,
+    // so a heading that moved by a thousandth from texel to texel threw the rows tens of metres, and they lay in waves)
+    float a = floor(0.5 * atan(t.w * 2.0 - 1.0, t.z * 2.0 - 1.0) * 5.09296 + 0.5) / 5.09296;
     vec2 d = vec2(sin(a), cos(a));
     vec2 q = vec2(dot(p, d), dot(p, vec2(d.y, -d.x)));
     vec4 dq = vec4(dot(dp.xy, d), dot(dp.xy, vec2(d.y, -d.x)), dot(dp.zw, d), dot(dp.zw, vec2(d.y, -d.x))) / ${f(TownGround.PATTERN_M)};
@@ -1284,26 +1297,46 @@ diffuseColor.rgb *= roadAlbedo;`);
         }
         // (an empty texel takes the kind and heading of a paved one beside it: the shader reads them blended, and a
         // blank kind beside the paving drew a strip of another kind along every edge of it)
-        for (let j = 0; j < n; j++) {
-            if (!(j % 64)) yield;
-            for (let i = 0; i < n; i++) {
-                const at = (j * n + i) * 4;
-                if (bytes[at]) continue;
-                for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-                    const u = i + a, v = j + b;
-                    if (u < 0 || v < 0 || u >= n || v >= n) continue;
-                    const from = (v * n + u) * 4;
-                    if (!bytes[from]) continue;
-                    bytes[at + 1] = bytes[from + 1];
-                    bytes[at + 2] = bytes[from + 2];
-                    bytes[at + 3] = bytes[from + 3];
-                    more[at + 1] = more[from + 1];
-                    more[at + 2] = more[from + 2];
-                    more[at + 3] = more[from + 3];
-                    break;
+        const fill = function* () {
+            for (let j = 0; j < n; j++) {
+                if (!(j % 64)) yield;
+                for (let i = 0; i < n; i++) {
+                    const at = (j * n + i) * 4;
+                    if (bytes[at]) continue;
+                    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                        const u = i + a, v = j + b;
+                        if (u < 0 || v < 0 || u >= n || v >= n) continue;
+                        const from = (v * n + u) * 4;
+                        if (!bytes[from]) continue;
+                        bytes[at + 1] = bytes[from + 1];
+                        bytes[at + 2] = bytes[from + 2];
+                        bytes[at + 3] = bytes[from + 3];
+                        more[at + 1] = more[from + 1];
+                        more[at + 2] = more[from + 2];
+                        more[at + 3] = more[from + 3];
+                        break;
+                    }
+                }
+            }
+        };
+        yield* fill();
+        // The share and the kind are near steps from texel to texel, and the line where one is a half ran round the texels as
+        // stairs of 2 m along every yard: the mean over a texel's neighbours (1 2 1 each way) brings it back to a line
+        for (const [grid, c] of [[bytes, 0], [bytes, 1], [more, 3]]) {
+            let above = new Uint8Array(n), here = new Uint8Array(n);
+            for (let i = 0; i < n; i++) here[i] = grid[i * 4 + c];
+            for (let j = 1; j < n - 1; j++) {
+                if (!(j % 32)) yield;
+                [above, here] = [here, above];
+                for (let i = 0; i < n; i++) here[i] = grid[(j * n + i) * 4 + c];
+                const below = (j + 1) * n * 4 + c;
+                for (let i = 1; i < n - 1; i++) {
+                    const sum = above[i - 1] + above[i + 1] + 2 * above[i] + 2 * (here[i - 1] + here[i + 1]) + 4 * here[i] + grid[below + i * 4 - 4] + grid[below + i * 4 + 4] + 2 * grid[below + i * 4];
+                    if (sum) grid[(j * n + i) * 4 + c] = Math.round(sum / 16);
                 }
             }
         }
+        yield* fill();
         // The near roads (R): 1 within NEAR.fullM of a town's paving, none past NEAR.noneM, by a chamfer distance
         // over the texels (two passes)
         const N = TownGround.NEAR, far = 1e9, dist = new Float32Array(n * n);
