@@ -5595,7 +5595,7 @@ class Vehicle {
         const pos = this.position;
         const air = Vehicle.AIR, g = air.gravity;
         const under = this.worldGroundUnder(this.groundUnder || (this.groundUnder = { y: 0, slope: 0 }));
-        const c = this.groundContact || (this.groundContact = { on: false, x: 0, z: 0, y: 0, vy: 0, pitch: 0, rate: 0, groundPitch: 0, load: 1 });
+        const c = this.groundContact || (this.groundContact = { on: false, x: 0, z: 0, y: 0, vy: 0, pitch: 0, rate: 0, groundPitch: 0, climbed: 0, load: 1 });
         const vg = this.speed * under.slope;
         const pitch = -Math.atan(under.slope);
         // (a rough landing's wobble fades: worldTouchDown)
@@ -5605,7 +5605,7 @@ class Vehicle {
         if (!c.on || moved) {
             if (this.isJumping && !moved) return this.worldFlight(dt, under);
             this.isJumping = false;
-            Object.assign(c, { on: true, x: pos.x, z: pos.z, y: under.y, vy: vg, pitch, rate: 0, groundPitch: pitch, load: 1, under: under.y });
+            Object.assign(c, { on: true, x: pos.x, z: pos.z, y: under.y, vy: vg, pitch, rate: 0, groundPitch: pitch, climbed: pitch, load: 1, under: under.y });
             pos.y = under.y;
             this.groundLoad = 1;
             this.airGap = 0;
@@ -5621,7 +5621,7 @@ class Vehicle {
         c.x = pos.x;
         c.z = pos.z;
         if (stepped && !this.isJumping) {
-            Object.assign(c, { y: under.y, vy: vg, pitch, rate: 0, groundPitch: pitch });
+            Object.assign(c, { y: under.y, vy: vg, pitch, rate: 0, groundPitch: pitch, climbed: pitch });
             this.airGap = 0;
             pos.y = under.y;
             return;
@@ -5629,7 +5629,7 @@ class Vehicle {
         if (this.isJumping) return this.worldFlight(dt, under);
         // On a roadworks ramp or heap the bike stands on it and leaves it by Roadworks' rule (Roadworks.surfaces)
         if (this.roadworksSurface) {
-            Object.assign(c, { y: under.y, vy: vg, pitch, rate: 0, groundPitch: pitch, load: 1 });
+            Object.assign(c, { y: under.y, vy: vg, pitch, rate: 0, groundPitch: pitch, climbed: pitch, load: 1 });
             this.groundLoad = 1;
             this.airGap = 0;
             pos.y = under.y;
@@ -5648,7 +5648,7 @@ class Vehicle {
             c.load += (1 - asked / g - c.load) * ease;
             this.airGap = 0;
             c.y = under.y;
-            c.vy = vg;
+            c.vy = this.climbOnto(c, pitch, dt) * under.slope;
         } else if (y - under.y <= this.airTravel()) {
             // Light: the body goes on as thrown and the wheels follow the ground on the suspension, carrying nothing
             c.load -= c.load * ease;
@@ -5692,6 +5692,23 @@ class Vehicle {
         pos.y = under.y;
     }
 
+    // The speed the ground leaves a bike whose slope changes from `c.climbed`, where the ground last carried it, to `pitch` (nose down
+    // positive), as the speed over the map that `speed` is. A bank turns the speed upward and adds none: on steep land the
+    // same speed along the ground covers less of the map. A kink or a tight hollow also throws the bike into its
+    // suspension, and what that takes in is gone from the speed (Vehicle.AIR kinkS, kinkFree)
+    climbOnto(c, pitch, dt) {
+        const air = Vehicle.AIR, was = -Math.tan(c.climbed), slope = -Math.tan(pitch);
+        const before = Vehicle.steepLength(was), after = Vehicle.steepLength(slope);
+        const push = this.speed * before * Math.sin(c.climbed - pitch);
+        c.climbed = pitch;
+        const held = (c.push || 0) * Math.exp(-dt / air.kinkS);
+        c.push = Math.max(0, held + push);
+        const taken = Math.max(0, c.push - air.kinkFree) ** 2 - Math.max(0, held - air.kinkFree) ** 2;
+        const along = Math.sqrt(Math.max(0, (this.speed * before) ** 2 - Math.max(0, taken)));
+        if (this.speed > 0) this.speed = along / after;
+        return this.speed;
+    }
+
     // One step of a world bike in the air (Vehicle.AIR): gravity and drag on the vertical speed, the pitch carried by its
     // own rate and nudged by the free rear wheel, and the landing when the wheels reach the ground
     worldFlight(dt, under) {
@@ -5733,7 +5750,7 @@ class Vehicle {
         // The speed along the ground is kept; the speed into it is the suspension's (or the crash's)
         this.speed = Math.max(0, (v + vy * slope) / (1 + slope * slope));
         const c = this.groundContact;
-        if (c) Object.assign(c, { on: true, x: this.position.x, z: this.position.z, y, vy: this.speed * slope, pitch: -Math.atan(slope), rate: 0, groundPitch: -Math.atan(slope), load: 1 });
+        if (c) Object.assign(c, { on: true, x: this.position.x, z: this.position.z, y, vy: this.speed * slope, pitch: -Math.atan(slope), rate: 0, groundPitch: -Math.atan(slope), climbed: -Math.atan(slope), load: 1 });
         // (a crash keeps the speed it landed with: the fall takes it from there)
         const down = () => { this.speed = v; };
         // Leaned over, the tyres must hold the lean against the landing: past the grip's own lean limit always, past
@@ -7865,12 +7882,20 @@ Vehicle.GROUND = Object.freeze({ acrossM: 0.4, segments: 10, footM: 0.15, steepM
 //   there (WorldPhysics leanCapDeg by the surface's grip) is a crash, and past sideDeg in a landing over roughShare.
 // - A flight under shortS s is a skip: it lands by the same rules, but the game does not score it as a jump, and its
 //   lean is no crash in a landing under roughShare: the tyres slide on by the ground's own rule.
+// - The way up (climbOnto): the speed along the ground is kept as the slope changes, so a bank turns speed into height and
+//   makes none. The speed into the ground over the last kinkS s, past kinkFree m/s, is lost in the suspension: a
+//   road's sags stay under it.
 Vehicle.AIR = Object.freeze({
+    kinkS: 0.1, kinkFree: 0.6,
     gravity: 9.81, travelM: 0.1, travelLeast: 0.07, travelMost: 0.15, pitchFall: 7, rateMost: 1.5, loadS: 0.1,
     spinUpS: 0.3, stopS: 0.25, pitchUp: 0.4, pitchDown: 1, wheelMs: 25,
     noseDeg: 15, tailDeg: 30, roughNoseDeg: 25, roughTailDeg: 45, sideDeg: 35,
     hardMs: 4, hardPerPower: 5, roughShare: 0.75, roughLoss: 0.15, wobble: 0.08, shortS: 0.25
 });
+
+// The length of ground for each metre of map on a slope, as `speed` counts it. A road's grade (to 0.15) counts as
+// flat, as the road physics was tuned; the steep land past it by the slope over that
+Vehicle.steepLength = slope => Math.sqrt(1 + Math.max(0, Math.abs(slope) - 0.15) ** 2);
 
 // The steering axis of a bike in its own axes: the line of its fork legs, in the bike's centre plane, pointing up. A
 // leg turned by its own rotation (the procedural forks, stood at their rake) gives it directly. A modelled leg is

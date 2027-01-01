@@ -25,7 +25,7 @@ const Wreck = (() => {
         // much of gravity, and is on its side after downS
         fallMs: 3.5, slide: 0.8, downS: 0.42,
         // Parts and shards: the most of each, by how bad it was; how they bounce; and what a slide keeps
-        parts: 9, shards: 46, bounce: 0.34, rub: 5.5,
+        parts: 9, shards: 46, lensShards: 14, bounce: 0.34, rub: 5.5,
         // A crash with nothing hit: the bike is marked by its slide over this speed (m/s)
         slideMs: 5,
         // A bike that tumbles is broken by the ground as by a car: a knock over fromMs (m/s, that place of it into the ground)
@@ -506,7 +506,9 @@ const Wreck = (() => {
                     axis: V(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), spin: 4 + r() * 14, still: false });
             }
             const count = Math.round(RULE.shards * Math.max(0.2, this.severity));
-            for (const at of broken.slice(0, 2)) this.shatter(at, speed, n, Math.round(count / Math.min(2, broken.length)));
+            const panes = broken.filter(one => one.tint === null), lenses = broken.filter(one => one.tint !== null);
+            for (const { at } of panes.slice(0, 2)) this.shatter(at, speed, n, Math.round(count / Math.min(2, panes.length)));
+            for (const { at, tint } of lenses.slice(0, 5)) this.shatter(at, speed, n, RULE.lensShards, tint);
         }
 
         // Bright streaks from (at), off along `n`, with `speed` of what they came off
@@ -528,17 +530,18 @@ const Wreck = (() => {
             }
         }
 
-        shatter(at, speed, n, count) {
+        // (`tint`: a lamp's lens in that colour, off a place as small as it is; none: a pane)
+        shatter(at, speed, n, count, tint = null) {
             const r = this.random, list = [], kick = Math.min(8, 2 + this.closing * 0.18);
             for (let i = 0; i < count; i++) {
-                const size = 0.012 + r() * r() * 0.05;
-                list.push({ p: V(at.x + (r() - 0.5) * 0.35, at.y + (r() - 0.5) * 0.25, at.z + (r() - 0.5) * 0.35), axis: V(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), a: r() * 6, spin: 6 + r() * 20, size,
+                const size = 0.012 + r() * r() * (tint === null ? 0.05 : 0.03), wide = tint === null ? 1 : 0.4;
+                list.push({ p: V(at.x + (r() - 0.5) * 0.35 * wide, at.y + (r() - 0.5) * 0.25 * wide, at.z + (r() - 0.5) * 0.35 * wide), axis: V(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), a: r() * 6, spin: 6 + r() * 20, size,
                     v: V(speed.x * 0.7 + (n.x + (r() - 0.5) * 1.8) * kick * r(), 0.6 + r() * kick * 0.5, speed.z * 0.7 + (n.z + (r() - 0.5) * 1.8) * kick * r()), still: false });
             }
             const geometry = new THREE.BufferGeometry();
             geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 9), 3).setUsage(THREE.DynamicDrawUsage));
             geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 9), 3).setUsage(THREE.DynamicDrawUsage));
-            const mesh = new THREE.Mesh(geometry, Damage.materials().shard);
+            const mesh = new THREE.Mesh(geometry, Damage.shards(tint));
             mesh.frustumCulled = false;
             this.scene.add(mesh);
             (this.shards || (this.shards = [])).push({ mesh, list });

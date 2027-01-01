@@ -1,6 +1,6 @@
 // What a hit does to a drawn vehicle (Wreck): the panels round the point of the hit are cut finer and pushed in, the
-// small parts there (a mirror, a lamp, a number plate) come off as pieces of their own, the panes there crack and the
-// paint is scraped. It works on any model: nothing is made for it in Blender, and it is all taken back by undo()
+// small parts there (a mirror, a number plate) come off as pieces of their own, the panes and the lamps' lenses crack or
+// shatter and the paint is scraped. It works on any model: nothing is made for it in Blender, and it is all taken back by undo()
 const Damage = (() => {
     const RULE = {
         // The dent's reach round the point for each metre it is deep, and its least and most (m); panels are cut until no
@@ -12,6 +12,9 @@ const Damage = (() => {
         glassPast: 0.6, scrape: 0.95, liftM: 0.004,
         // Glass is laminated and sits in rubber: it cracks from a dent of crackM and sheds pieces from one of shedM (m)
         crackM: 0.24, shedM: 0.36,
+        // A lamp's lens is brittle and stands in the first place that is hit: it cracks from a dent of lensCrackM and is in
+        // pieces from one of lensM, within lensPast of the dent (m)
+        lensCrackM: 0.015, lensM: 0.045, lensPast: 0.12,
         // A mirror breaks off from a dent of mirrorM, within this far of the dent (m)
         mirrorM: 0.04, mirrorPast: 0.35,
         // A bike's mirror reaches this far out at least (m, from its middle)
@@ -23,6 +26,9 @@ const Damage = (() => {
     function noise(x, y, z) {
         return (Math.sin(x * 11.3 + Math.sin(y * 7.1) * 2) + Math.sin(y * 13.7 + Math.sin(z * 8.3) * 2) + Math.sin(z * 12.1 + Math.sin(x * 9.7) * 2)) / 3;
     }
+
+    // The colours of the lamps' lenses
+    const TINTS = { red: 0xc01810, amber: 0xe08018, clear: 0xd4e6ea };
 
     // The cracks and the scratches, drawn once
     let looks = null;
@@ -80,12 +86,34 @@ const Damage = (() => {
             round.addColorStop(0, '#fff'); round.addColorStop(1, 'rgba(255,255,255,0)');
             g.fillStyle = round; g.fillRect(0, 0, 512, 512);
         });
+        // A broken lamp: the dark of its socket, and what is left of the lens standing in it, coloured as the lens was
+        const socket = canvas(g => {
+            g.fillStyle = '#17181a'; g.fillRect(0, 0, 512, 512);
+            const bowl = g.createRadialGradient(256, 256, 10, 256, 256, 190);
+            bowl.addColorStop(0, 'rgba(0,0,0,.8)'); bowl.addColorStop(0.55, 'rgba(70,72,76,.5)'); bowl.addColorStop(1, 'rgba(0,0,0,.5)');
+            g.fillStyle = bowl; g.fillRect(0, 0, 512, 512);
+            for (let i = 0; i < 34; i++) {
+                const a = i / 34 * Math.PI * 2 + random() * 0.2, far = 120 + random() * 130, x = 256 + Math.cos(a) * far, y = 256 + Math.sin(a) * far, long = 18 + random() * 46;
+                g.fillStyle = `rgba(255,255,255,${0.55 + random() * 0.45})`;
+                g.beginPath(); g.moveTo(x, y);
+                for (const turn of [0.3, 1.9 + random(), 3.8 + random()]) g.lineTo(x + Math.cos(a + turn) * long * (0.4 + random() * 0.6), y + Math.sin(a + turn) * long * (0.4 + random() * 0.6));
+                g.closePath(); g.fill();
+            }
+        });
         const on = (map, name) => Object.assign(new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { name });
         looks = { glass: on(cracks, 'cracks'), paint: on(scratches, 'scratches'),
             spark: Object.assign(new THREE.LineBasicMaterial({ color: new THREE.Color(5, 2.3, 0.6), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), { name: 'sparks' }),
             shard: Object.assign(new THREE.MeshLambertMaterial({ color: 0xd4e6ea, transparent: true, opacity: 0.75, side: THREE.DoubleSide }), { name: 'shards' }) };
+        for (const tint of Object.values(TINTS)) {
+            looks[`socket${tint}`] = Object.assign(new THREE.MeshLambertMaterial({ map: socket, color: tint, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { name: 'broken_lamp' });
+            looks[`shard${tint}`] = Object.assign(looks.shard.clone(), { name: 'shards' });
+            looks[`shard${tint}`].color.setHex(tint);
+        }
         return looks;
     }
+
+    // The shards of a lens of a colour, or of a pane (null)
+    const shards = (tint = null) => materials()[tint === null ? 'shard' : `shard${tint}`];
 
     // One of each look, for the frame that builds the shaders before a ride (Game.warmKept)
     function warm() {
@@ -268,8 +296,27 @@ const Damage = (() => {
     }
 
     const isGlass = (m) => /glass/.test(m.name || '') || (m.transparent && m.opacity < 0.9 && !/indicator|brake|lens/.test(m.name || ''));
+    const isLens = (m) => /^(headlight|taillight|indicator|signal|brake|reflector|lens|lens_red|lamp_lens|lamp_reflector)$/.test(m.name || '');
     const isPaint = (m) => /^(paint|joined|accent|carbon|alu|chrome|luggage|trim)/.test(m.name || '') || m.metalness > 0.5;
     const PEOPLE = /people|driver_|passenger/;
+
+    // The colour of a lens: red, amber or clear, by what it is made of
+    const tintOf = (m) => (/taillight|brake|red/.test(m.name) ? TINTS.red : /indicator|signal/.test(m.name) ? TINTS.amber : TINTS.clear);
+
+    // A finish as it is off the vehicle: the same one, with no glow (its wires are cut)
+    const dark = new WeakMap();
+    function unlit(material) {
+        if (!material.emissive || !(material.emissiveIntensity > 0) || material.emissive.getHex() === 0) return material;
+        if (!dark.has(material)) {
+            const off = material.clone();
+            // (a clone leaves these two behind)
+            off.onBeforeCompile = material.onBeforeCompile;
+            off.customProgramCacheKey = material.customProgramCacheKey;
+            off.emissive.setHex(0);
+            dark.set(material, off);
+        }
+        return dark.get(material);
+    }
 
     // One vehicle's damage. `skip(object)`: what is under `root` and is not the vehicle (its rider)
     class Body {
@@ -306,20 +353,20 @@ const Damage = (() => {
                 into.copy(mesh.matrixWorld).invert();
                 p.copy(point).applyMatrix4(into);
                 const scale = 1 / Math.max(1e-6, into.getMaxScaleOnAxis()), glass = isGlass(mesh.material);
+                const lens = isLens(mesh.material) && !this.turns(mesh);
                 if (glass && depth < RULE.crackM) continue;
-                const far = (glass ? reach + RULE.glassPast : reach) / scale;
+                const far = (glass ? reach + RULE.glassPast : lens ? reach + RULE.lensPast : reach) / scale;
                 if (p.distanceTo(g.boundingSphere.center) > g.boundingSphere.radius + far) continue;
                 if (!wheels && this.turns(mesh)) continue;
-                near.push({ mesh, p: p.clone(), scale, glass, reach: reach / scale, data: open(g) });
+                near.push({ mesh, p: p.clone(), scale, glass, lens, reach: reach / scale, data: open(g) });
             }
             // The small parts nearest the hit come off first, before anything is bent
             if (parts > 0) {
                 const all = [];
                 for (const one of near) for (const island of islands(one.data)) {
                     const size = island.size * one.scale, gap = island.middle.distanceTo(one.p) * one.scale;
-                    if (one.glass || this.turns(one.mesh) || size < RULE.partM[0] || size > RULE.partM[1] || island.tris.length > RULE.partTris || gap > reach * RULE.partNear + size / 2) continue;
-                    // (a lamp before anything else)
-                    all.push({ one, island, gap: gap - size - (/light|indicator|signal/.test(one.mesh.material.name + one.mesh.name) ? 0.4 : 0) });
+                    if (one.glass || one.lens || this.turns(one.mesh) || size < RULE.partM[0] || size > RULE.partM[1] || island.tris.length > RULE.partTris || gap > reach * RULE.partNear + size / 2) continue;
+                    all.push({ one, island, gap: gap - size });
                 }
                 all.sort((a, b) => a.gap - b.gap);
                 for (const { one, island } of all.slice(0, parts)) {
@@ -336,7 +383,8 @@ const Damage = (() => {
                 along.copy(slide || dir).applyQuaternion(turn).normalize();
                 refine(data, one.p, one.reach, RULE.cutM / one.scale);
                 const bent = push(data, one.p, d, depth / one.scale, one.reach);
-                if (!bent && !one.gone && !one.glass) continue;
+                const hurt = one.lens && this.lenses(one, along, depth, broken);
+                if (!bent && !one.gone && !one.glass && !hurt) continue;
                 this.put(mesh, close(data, mesh.geometry));
                 const wide = (one.glass ? 2 * (reach * 0.6 + RULE.glassPast * 0.6) : 2 * reach * RULE.scrape) / one.scale, past = wide * 0.5;
                 if (this.turns(mesh)) continue;
@@ -345,13 +393,32 @@ const Damage = (() => {
                     const centre = this.nearest(data, one.p);
                     if (!centre) continue;
                     const crack = overlay(data, centre, along, wide, (a, b, c) => Math.min(a.distanceTo(centre), b.distanceTo(centre), c.distanceTo(centre)) < past);
-                    if (crack) { this.add(mesh, crack, looks.glass); if (depth >= RULE.shedM) broken.push(centre.clone().applyMatrix4(mesh.matrixWorld)); }
+                    if (crack) { this.add(mesh, crack, looks.glass); if (depth >= RULE.shedM) broken.push({ at: centre.clone().applyMatrix4(mesh.matrixWorld), tint: null }); }
                 } else if (isPaint(mesh.material) || (mesh.userData.single && mesh.material.vertexColors)) {
                     const scrape = overlay(data, one.p, along, wide, (a, b, c, n) => n.dot(d) < 0.2 && Math.min(a.distanceTo(one.p), b.distanceTo(one.p), c.distanceTo(one.p)) < past);
                     if (scrape) this.add(mesh, scrape, looks.paint);
                 }
             }
             return { loose, broken };
+        }
+
+        // The lenses of one lamp mesh near a hit: cracked, or gone from it with a dark socket and the rests of the lens in their
+        // place, which nothing lights. Adds where one broke to `broken`, with the lens's colour. Returns whether any did
+        lenses({ mesh, data, p, scale, reach }, along, depth, broken) {
+            if (depth < RULE.lensCrackM) return false;
+            const looks = materials(), gone = new Set();
+            for (const island of islands(data)) {
+                if ((island.middle.distanceTo(p) - island.size / 2) * scale > reach * scale + RULE.lensPast) continue;
+                const own = { at: data.at, index: island.tris.flatMap(t => [data.index[t], data.index[t + 1], data.index[t + 2]]) };
+                const breaks = depth >= RULE.lensM, tint = tintOf(mesh.material);
+                const over = overlay(own, island.middle, along, island.size * (breaks ? 1.05 : 0.8), () => true);
+                if (over) this.add(mesh, over, breaks ? looks[`socket${tint}`] : looks.glass);
+                if (!breaks) continue;
+                for (const t of island.tris) gone.add(t);
+                broken.push({ at: island.middle.clone().applyMatrix4(mesh.matrixWorld), tint });
+            }
+            if (gone.size) data.index = data.index.filter((_, i) => !gone.has(i - i % 3));
+            return gone.size > 0;
         }
 
         // The shells the mirror on a side (1 its left) is made of, by mesh: what stands out past a car's body, or over the
@@ -475,7 +542,7 @@ const Damage = (() => {
             }
             const geometry = close({ at, index }, mesh.geometry), single = mesh.userData.single, piece = new THREE.Group();
             // (off an instance of one, the same: its shader is built)
-            const inner = single ? new THREE.InstancedMesh(geometry, mesh.material, 1) : new THREE.Mesh(geometry, mesh.material);
+            const finish = unlit(mesh.material), inner = single ? new THREE.InstancedMesh(geometry, finish, 1) : new THREE.Mesh(geometry, finish);
             if (single) { inner.setMatrixAt(0, new THREE.Matrix4()); inner.instanceColor = mesh.instanceColor; inner.frustumCulled = false; }
             inner.castShadow = true;
             piece.add(inner);
@@ -512,7 +579,7 @@ const Damage = (() => {
         }
     }
 
-    return { Body, RULE, materials, warm, open, close, refine, islands, push };
+    return { Body, RULE, TINTS, materials, shards, warm, open, close, refine, islands, push };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { Damage };

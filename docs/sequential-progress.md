@@ -5174,3 +5174,12 @@ The owner: "it should oversteer in first (and possibly second) gear when at full
 - The `flatsix` was measured off drawings of two generations: only its side view was the right one. Front, rear and plan come from a true sheet now: waist 0.85 m, a step to 0.90 m between door and rear wheel, a shoulder over the wheel and a narrow cabin (`hips` in `car_traced.py`), round lamps. The lamps end on the engine lid's edge, the lid closes in one line between them, a joint runs from the lamp's tip to the arch, and the bonnet has a flat front edge.
 - Heads came through the roofs of 14 of the car kinds: the seats are 2 to 8 cm lower, and `people-roof.test.js` holds every head under its roof.
 - Not measured: frame time. Not driven by hand, and the sound was judged by its figures, not by ear.
+
+## A bank gives height and no speed; lamps shatter where they are (2026-12-31)
+
+The owner: "check gravity. we seem to be able to get too much air up slopes too easily" and "make light lenses crack and shatter rather than fall off whole. don't illuminate any pieces that fall off".
+
+- Gravity was right (9.81). The climb was not: the speed over the map was kept whole as the land steepened, so a steep bank added speed. Now the speed along the ground is kept, and a sharp foot costs some of it. Air over a 4 m bank, before and after: slope 0.5 at 20 m/s 4.1 to 3.5 m; 0.67 at 20 m/s 7.1 to 4.3 m; 1.0 at 15 m/s 7.6 to 3.0 m, at 28 m/s 33.8 to 11.5 m; 1.4 at 28 m/s 63.8 to 9.7 m. Gentle slopes (0.3) are as they were.
+- One limit changed in `world-jumps.test.js`: the big kicker at 45 m/s gave 30 m of height and gives 27, so the test asks for 25. New tests: off a bank the bike is never faster than at its foot, nor higher than that speed reaches.
+- Lamps: a light knock cracks a lens and a harder one shatters it into shards of its own colour, with a dark socket left. Parts that come off do not glow. The old test of a lamp that came off whole is replaced.
+- Not measured: frame time. Not ridden by hand. The debug car has its own physics and was not checked for the climb.
