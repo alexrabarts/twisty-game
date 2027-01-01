@@ -38,10 +38,10 @@ describe('on a straight road', () => {
         expect(c.gear).toBe(6);
     });
 
-    test('from 100 km/h it stands within 31 to 36 m, straight', () => {
+    test('from 100 km/h it stands within 23 to 27 m, straight', () => {
         const c = drive(car({ speed: 100 / KMH }), 3.2, () => ({ brake: 1 }), (t, at) => { if (at.vf < 0.3) at.halt = at.halt || at.z; });
-        expect(c.halt).toBeGreaterThan(31);
-        expect(c.halt).toBeLessThan(36);
+        expect(c.halt).toBeGreaterThan(23);
+        expect(c.halt).toBeLessThan(27);
         expect(Math.abs(c.yaw)).toBeLessThan(0.01);
     });
 
@@ -125,7 +125,7 @@ describe('in a bend', () => {
             return { side: side / n, along: along / n, whole: Math.hypot(side, along) / n };
         };
         const turn = pulls(1, 0), half = pulls(1, 0.5), full = pulls(1, 1), straight = pulls(0, 1);
-        for (const each of [turn, half, full, straight]) { expect(each.whole).toBeGreaterThan(1.05); expect(each.whole).toBeLessThan(1.35); }
+        for (const each of [turn, half, full, straight]) { expect(each.whole).toBeGreaterThan(1.05); expect(each.whole).toBeLessThan(1.65); }
         expect(half.side).toBeGreaterThan(turn.side * 0.85);
         expect(full.side).toBeGreaterThan(turn.side * 0.55);
         expect(full.along).toBeGreaterThan(straight.along * 0.65);

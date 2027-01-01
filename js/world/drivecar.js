@@ -26,8 +26,9 @@ class CarPhysics {
             torque: [[600, 170], [1000, 235], [2000, 305], [3000, 345], [4000, 385], [4600, 400], [5500, 392], [6600, 378], [7300, 338], [7450, 300]],
             idle: 780, top: 7400, hold: [22, 62], keep: 0.9,
             gears: [3.91, 2.32, 1.61, 1.28, 1.08, 0.88], reverse: 3.59, final: 3.44, shiftS: 0.24,
-            // The brakes (Nm at the wheels of an axle), and the handbrake on the rear
-            brakes: [4600, 2400], hand: 3200,
+            // The brakes (Nm at the wheels of an axle), the handbrake on the rear, and how much more a braked tyre holds along
+            // than it does to the side: a stop on the tyres' own grip (33 m from 100 km/h) felt weak to the player
+            brakes: [6200, 3100], hand: 3200, bite: 1.4,
             // The locking of the rear axle: Nm for each rad/s between its wheels, and the most of the drive's own torque
             lock: 110, lockShare: 0.45,
             // The front wheels: the most they turn, how fast (rad/s), and how long the hands take to ask for all the grip
@@ -198,7 +199,7 @@ class CarPhysics {
         const front = v > 1 ? Math.atan2(this.vs + this.turn * this.front, v) : 0, follow = Math.max(0, Math.min(1, (v - 2) / 3));
         // The pedal and the wheel share the grip (envelope); the rear tyres turn with what they have to, and brake with the rest
         const has = (w) => C.grip[w.axle] * w.grip * (1 - C.loadFade * (w.load / w.rest - 1)) * w.load;
-        const wants = brake * C.brakes[0] / R / Math.max(1, has(W[0]) + has(W[1])), ends = CarPhysics.envelope(Math.abs(this.ask), Math.min(1.2, wants));
+        const wants = brake * C.brakes[0] / C.bite / R / Math.max(1, has(W[0]) + has(W[1])), ends = CarPhysics.envelope(Math.abs(this.ask), Math.min(1.2, wants));
         const slip = this.ask * (Math.abs(this.ask) > 0.01 ? ends.turn / Math.abs(this.ask) : 1) * C.slipSide[0] * 0.98 * Math.max(0, 1 - over * 5 * into) + out * Math.min(0.12, over * 0.55);
         // (left to themselves the front wheels would not stop the car swinging about its own tail at speed: the hands hold them
         // against any turning that is more or less than the bend asked for needs)
@@ -248,19 +249,19 @@ class CarPhysics {
             // (one curve for the whole slip: it rises to the most the tyre has at 1 and falls away past it)
             const most = has(w);
             const pull = slip > 1e-6 ? Math.sin(C.shape * Math.atan(Math.tan(Math.PI / 2 / C.shape) * slip)) / slip * most : 0;
-            const fx = pull * sx, fy = pull * sy;
+            const bite = sx * along < 0 ? 1 + (C.bite - 1) * brake : 1, fx = pull * sx * bite, fy = pull * sy;
             w.slip = Math.sign(sx) * Math.abs(sx);
             w.slides = slip;
 
             // Its own turning, solved with the tyre's pull as it will be, which is stiffer than the step is short
             let push = 0;
             if (w.axle) push = drive + (i === 2 ? lock : -lock);
-            const stiff = pull / over / C.slipAlong * R * R, own = C.wheelTurn + (w.axle ? tied : 0) + h * stiff;
+            const stiff = pull * bite / over / C.slipAlong * R * R, own = C.wheelTurn + (w.axle ? tied : 0) + h * stiff;
             w.spin += h * (push - fx * R) / own;
             // (the brakes let go of a wheel that is about to lock)
             const keeps = sx * Math.sign(along || 1) < -1.15 ? 0.25 : 1;
             const spare = w.axle ? Math.sqrt(Math.max(0.05, 1 - Math.min(1, sy * sy))) : ends.pull;
-            const holds = Math.min(brake * C.brakes[w.axle] / 2, spare * 0.97 * most * R) * keeps + (w.axle ? this.hand * C.hand / 2 : 0) + 3;
+            const holds = Math.min(brake * C.brakes[w.axle] / 2, spare * 0.97 * most * bite * R) * keeps + (w.axle ? this.hand * C.hand / 2 : 0) + 3;
             const slow = h * holds / own;
             w.spin = Math.abs(w.spin) <= slow ? 0 : w.spin - Math.sign(w.spin) * slow;
             w.turned = (w.turned + w.spin * h) % (2 * Math.PI);

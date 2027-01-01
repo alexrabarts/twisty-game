@@ -698,6 +698,7 @@ paved place) and draws the marks.
 
 ## The car to drive (`js/world/drivecar.js`)
 
+- **The brakes.** A braked tyre holds `SPEC.bite` (1.4) times along what it holds to the side, so the circle is an ellipse while the brakes are on: 100 km/h to rest in 24 m (33 on the tyres' own grip felt weak to the player), 28 m with full lock on.
 - `CarPhysics.envelope(turn, pull)`: one grip circle for each tyre. The angle of what is asked (`atan2` of pulling or braking against turning) shares the grip between the two, so a car can brake hard in a bend and gives up only a part of its turning for it.
 - The hands ask for a share of the front tyres' grip, not for an angle. The front wheels follow the way the front axle goes plus that slip, so they never go far past the peak (understeer) and counter-steer by themselves in a slide.
 - `slideFor(v, lock)`: how far the tail may go before the stability control acts. Wide at walking pace with full lock and full throttle, 3 to 4 degrees over 90 km/h. Under it, the engine breaks the rear loose in first gear, less in second.
