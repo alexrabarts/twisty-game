@@ -51,10 +51,11 @@ function sideOrder(a, b) {
 //   edges  [{ id, a, b, cls, structure, surface, name, srcPts, hasZ, onRide, length, fid }] with srcPts oriented a to b
 //   ride   [{ edgeId, dir, stage }]; dir 1 runs a to b
 export function buildCorridorGraph({ edges, stages, corridorM = CORRIDOR_M }) {
-  const kept = edges.filter(isMotorRoad);
+  // (and the paths of a trail: trail.mjs marks them, and the ride keeps to them)
+  const kept = edges.filter(e => e.trail || isMotorRoad(e)), trail = kept.filter(e => e.trail);
   const sourceOf = new Map(kept.map(e => [e.id, e]));
   const allWaypoints = stages.flatMap(s => s.waypoints);
-  const { snaps, cuts } = snapWaypoints(kept, allWaypoints);
+  const { snaps, cuts } = snapWaypoints(trail.length ? trail : kept, allWaypoints);
   const graph = buildGraph(kept, cuts);
   const snapNode = snaps.map(s => graph.nodeAt(s.e.pts[s.i]));
 
@@ -143,7 +144,7 @@ export function buildCorridorGraph({ edges, stages, corridorM = CORRIDOR_M }) {
   // the node in the source, the road goes on past the corridor (a cut end is no graph node at all)
   const meets = new Uint16Array(nodes.length);
   for (const e of [...out, ...side]) { meets[e.a]++; meets[e.b]++; }
-  const lost = new Set(), ways = wayIndex(edges.filter(e => !isMotorRoad(e)));
+  const lost = new Set(), ways = wayIndex(edges.filter(e => !e.trail && !isMotorRoad(e)));
   for (const [key, id] of nodeIds) {
     if (key[0] !== 'g' || meets[id] !== 1) continue;
     const g = graph.nodes[Number(key.slice(1))];

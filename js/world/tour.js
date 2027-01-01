@@ -55,6 +55,13 @@ const WorldTour = {
         { id: 'tremola', folder: 'world/', pass: 'Earlier legs', name: 'Tremola, Airolo to the Gotthard summit', km: 13.2, note: 'The old cobbled road and its hairpins.', from: 'Airolo', to: 'The Gotthard summit', open: true }
     ].map(Object.freeze)),
 
+    // The mountain bike trails (the owner, 2027-01-01): special legs, each on its own piece of the map's paths, ridden on a
+    // trail bicycle alone (js/pedals.js). They open with that bicycle and stand outside the tour's order and its count.
+    // `trail` is what the way is built of (js/world/trail.js)
+    TRAILS: Object.freeze([
+        { id: 'oberalp-trail', folder: 'worlds/trail/', pass: 'Mountain bike trails', name: 'The Oberalp trail down to Selva', km: 6.4, note: 'From the crest over the pass, down past Tschamut on berms, planks and drops.', from: 'The crest over the Oberalp pass', to: 'Selva', trail: true }
+    ].map(Object.freeze)),
+
     // The tour's legs that are built (a folder holds them), in tour order
     built() { return WorldTour.LEGS.filter(leg => leg.folder); },
 
@@ -83,7 +90,7 @@ const WorldTour = {
     // Every data folder and the stages it holds
     folders() {
         const out = {};
-        for (const leg of [...WorldTour.LEGS, ...WorldTour.EARLIER]) {
+        for (const leg of [...WorldTour.LEGS, ...WorldTour.EARLIER, ...WorldTour.TRAILS]) {
             if (!leg.folder) continue;
             (out[leg.folder] = out[leg.folder] || []).push(leg.id);
         }

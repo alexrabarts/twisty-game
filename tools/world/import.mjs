@@ -24,6 +24,7 @@ import { syntheticSource } from './synthetic.mjs';
 import { buildFarLand, horizonSinks, laidLows, storedTiles, COPERNICUS_NOTICE } from './farland.mjs';
 import { TILE_N } from './bench.mjs';
 import { RIDE_WIDTH_M, classWidth, narrowRide } from './widths.mjs';
+import { TRAIL, easeLine, markTrail } from './trail.mjs';
 import { mapPlaces, foundPlaces, applyPads, mouthsOf, numberPlaces, handRows, handProblem } from './places.mjs';
 import { findStops, handArea } from './stops.mjs';
 
@@ -50,6 +51,7 @@ export async function loadTlmSource({ stages, cacheDir, gpkgFile, landmarksFile 
   const gpkg = new GeoPackage(gpkgFile ?? findGpkg(path.join(cacheDir, 'tlm')));
   const lvWaypoints = stages.flatMap(s => s.waypoints);
   const loaded = loadEdges(gpkg, { waypoints: lvWaypoints }, 2500);
+  for (const s of stages) if (s.trail) markTrail(loaded.edges, s.waypoints);
   const edges = loaded.edges.map(e => ({ ...e, pts: e.pts.map(p => (p.length > 2 ? local(p[0], p[1], p[2]) : local(p[0], p[1]))) }));
   let dem = new Dem(path.join(cacheDir, 'alti3d', '2m'));
   const lvBox = ([x0, z0, x1, z1]) => [x0 + e0, -z1 + n0, x1 + e0, -z0 + n0];
@@ -59,7 +61,7 @@ export async function loadTlmSource({ stages, cacheDir, gpkgFile, landmarksFile 
     credit: CREDIT,
     sources: { tlm: TLM_NAME.replace(/^swisstlm3d_|_2056_5728\.gpkg\.zip$/g, ''), alti3d: [] },
     keptRoadClasses: null,
-    stages: stages.map(s => ({ id: s.id, name: s.name, waypoints: s.waypoints.map(w => ({ id: w.id, name: w.name, e: w.e - e0, n: -(w.n - n0), snap: w.snap ?? null })), stops: s.stops ? Object.fromEntries(Object.entries(s.stops).map(([at, d]) => { const lv = w => ({ kind: w.kind, x: w.e - e0, z: -(w.n - n0), ...(w.keepLine ? { keepLine: true } : {}), ...(w.legStart ? { legStart: true } : {}), ...(w.hold ? { hold: holdOf(w.hold) } : {}), ...(w.raise ? { raise: w.raise } : {}), ...handArea(w, ([e, n]) => [e - e0, -(n - n0)]) }); return [at, Array.isArray(d) ? d.map(lv) : lv(d)]; })) : null })),
+    stages: stages.map(s => ({ ...(s.trail ? { trail: true } : {}), id: s.id, name: s.name, waypoints: s.waypoints.map(w => ({ id: w.id, name: w.name, e: w.e - e0, n: -(w.n - n0), snap: w.snap ?? null })), stops: s.stops ? Object.fromEntries(Object.entries(s.stops).map(([at, d]) => { const lv = w => ({ kind: w.kind, x: w.e - e0, z: -(w.n - n0), ...(w.keepLine ? { keepLine: true } : {}), ...(w.legStart ? { legStart: true } : {}), ...(w.hold ? { hold: holdOf(w.hold) } : {}), ...(w.raise ? { raise: w.raise } : {}), ...handArea(w, ([e, n]) => [e - e0, -(n - n0)]) }); return [at, Array.isArray(d) ? d.map(lv) : lv(d)]; })) : null })),
     edges,
     demAt: (x, z) => dem.sample(x + e0, n0 - z),
     // Makes sure every tile under the box is in the cache (downloading what is missing) and loaded.
@@ -143,7 +145,7 @@ export function structureRuns(samples) {
 // The ride is resampled as one line and cut at the graph nodes, so that a bend that runs across a node is not broken
 // by it. The nodes the ride uses move onto the new line (by about a metre or two), and the edges that meet there
 // follow. An edge that the ride uses twice keeps the samples of its first use.
-function resampleRide(edges, ride, nodes) {
+function resampleRide(edges, ride, nodes, options) {
   const line = [];
   const bounds = [];
   let arc = 0;
@@ -153,7 +155,7 @@ function resampleRide(edges, ride, nodes) {
     arc += edges[use.edgeId].srcCum.at(-1);
     bounds.push(arc);
   });
-  const r = resampleLine(line, bounds.slice(0, -1));
+  const r = resampleLine(line, bounds.slice(0, -1), options);
   const done = new Set();
   const legs = { heldHairpins: r.hairpins.length, squeezed: r.squeezed };
   const moved = new Set();
@@ -220,8 +222,10 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
   const ride = g.ride.map(u => ({ ...u, edgeId: remap.get(u.edgeId) }));
 
   const stats = { fillets: 0, minRadiusM: Infinity, demOverM: 0, demP99M: 0, demSamples: 0 };
+  const trail = source.stages.some(s => s.trail);
+  if (trail) for (const e of edges) if (e.onRide) e.srcPts = easeLine(e.srcPts);
   for (const e of edges) { e.srcCum = polylineLengths(e.srcPts); e.width = null; }
-  const legs = resampleRide(edges, ride, g.nodes);
+  const legs = resampleRide(edges, ride, g.nodes, trail ? { rMin: TRAIL.rMin, rHairpin: TRAIL.rHairpin, carrot: TRAIL.carrotM } : undefined);
   Object.assign(stats, legs);
   log(`legs: ${legs.heldHairpins} stacked hairpins held to R_HAIRPIN, ${legs.squeezed.length} legs nearer each other than mapped`);
   for (const e of edges) {
@@ -229,7 +233,7 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
       const r = resampleEdge(e.srcPts);
       Object.assign(e, { x: r.x, z: r.z, heading: r.heading, srcS: r.srcS, spacing: r.spacing, fillets: r.fillets, minRadius: r.minRadius });
     }
-    e.width = new Float32Array(e.x.length).fill(e.onRide ? RIDE_WIDTH_M : classWidth(e.cls));
+    e.width = new Float32Array(e.x.length).fill(e.onRide ? (trail ? TRAIL.widthM : RIDE_WIDTH_M) : classWidth(e.cls));
     e.length = 0;
     for (let i = 1; i < e.x.length; i++) e.length += Math.hypot(e.x[i] - e.x[i - 1], e.z[i] - e.z[i - 1]);
     stats.fillets += e.fillets.length;
@@ -246,7 +250,7 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
   const demAt = source.demAt;
 
   for (const e of edges) {
-    profileEdge(e, demAt);
+    profileEdge(e, demAt, undefined, trail && e.onRide ? TRAIL.smoothM : undefined);
     if (e.onRide) {
       for (const c of source.cobbles ?? []) {
         if (!c.classes.includes(e.cls)) continue;
@@ -255,9 +259,9 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
     }
   }
   reconcileNodes(edges, g.nodes);
-  stats.crestMoveM = limitRideCrests(edges, ride, g.nodes);
+  stats.crestMoveM = limitRideCrests(edges, ride, g.nodes, trail ? { minMps: TRAIL.crestMps } : undefined);
   // Where another piece of road comes within the drawn band, the ride narrows toward its mapped width (widths.mjs)
-  const narrow = narrowRide(edges, ride);
+  const narrow = trail ? { narrowed: 0, narrowest: { widthM: TRAIL.widthM, s: 0 } } : narrowRide(edges, ride);
   stats.narrowestRideM = narrow.narrowest.widthM;
   stats.narrowestRideS = narrow.narrowest.s;
   stats.narrowedSamples = narrow.narrowed;
@@ -286,7 +290,7 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
   // The stopping places the map has beside the ride widen its verge there, before the land is carved (places.mjs)
   const mouths = mouthsOf(junctions, samples);
   const areas = source.areas ? source.areas(samples, source.stages.flatMap(st => Object.values(st.stops ?? {}).flat())) : [];
-  const mapped = mapPlaces(areas, samples, mouths, edges);
+  const mapped = trail ? [] : mapPlaces(areas, samples, mouths, edges);
   // The places laid by hand for these stages (js/world/places.js WorldPlaces.HAND) are carved as a map place is
   const hand = handRows(source.stages.map(st => st.id));
   for (const place of hand) {
@@ -328,7 +332,7 @@ export async function buildWorld(source, { stationSpacingM = 2000, log = () => {
   // are not the stage's: so the places keep clear of every one that could)
   const junctionS = junctions.flatMap(j => j.passes.map(p => p.sIn));
   const works = stations.filter(st => st.kind === 'gate').map(st => ({ s0: st.s, s1: st.s + siteReach(samples, st.s, junctionS) }));
-  const found = foundPlaces(samples, tiles, mouths, edges, [...mapped, ...hand], works);
+  const found = trail ? [] : foundPlaces(samples, tiles, mouths, edges, [...mapped, ...hand], works);
   // A found place is carved as a map place is: its pad goes on the ride's edges and the land is benched again (a tile
   // no pad reaches comes out the same bytes)
   if (applyPads(edges, ride, found)) {

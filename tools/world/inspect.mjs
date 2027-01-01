@@ -31,6 +31,7 @@ const MOTORWAY = /autobahn|autostrasse|ausfahrt|einfahrt|raststaette/i;
 
 const TRAFFIC_FACTOR = { Durchgangsstrasse: 1, Verbindungsstrasse: 1.2 };
 export function roadPenalty(e) {
+  if (e.trail) return 0.01;
   if (MOTORWAY.test(e.cls)) return 25;
   const m = /^(\d+)m/.exec(e.cls);
   const base = m ? (Number(m[1]) >= 6 ? 1 : Number(m[1]) >= 4 ? 1.3 : 2) : 3;
