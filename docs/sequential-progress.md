@@ -5270,3 +5270,14 @@ Fourth batch, the rock beside the road (the most common fault of the ride: pale 
 - **Faces too steep for blocks are broken along their beds** in the ground's shader (`GroundTex`, `landPiece`), and take the sky's light as the blocks do.
 - On the lower graphics levels the rock's grain was read on a plane turned with the normal. The land lies up to 60 km from the origin, so a thousandth of a turn moved the reading tens of metres and every curved cliff was a smear (`LandDetail`). It is read on the world's three planes now.
 - Frame time not measured: the new shader work runs only on steep land near the camera.
+
+### Fifth batch: the camera at the stops
+
+Seen in the rides: the last view of a stop had parked vans in front of the group (Susten, Guttannen, Oberalp, Disentis), or the riders 2 per cent of the picture high (Grimsel, 95 m back for half a kilometre of road in sight). On its way there the camera flew over the group's heads and looked at roofs, the hillside or the ground for up to three seconds (Innertkirchen, Furka, Disentis), and at the bunker it came down through the camouflage net and ended among its poles.
+
+- The search for the held view knows the parked vehicles (`StopScene.carsOf`): none on a line to a rider, none near the lens (`EndShot.carOn`, `carsNear`). Where no view is clear of them it searches again without.
+- With no town down the valley the eye stands at most 40 m back (`emptyMostM`). At 30 m the view down onto the pass road was lost, which the owner asked for on 2026-12-02; 42 m was the first value tried that kept it in the test's valley, and 40 m keeps it too.
+- A camera that would turn more than 70 degrees goes round the group and looks at it all the way (`EndShot.ringPlace`, `StopScene.ringOf`), by the side that is clear of walls and houses, close in to them where the wider way is not. It leaves up to 6 s sooner where only that is clear. From more than 70 m away it goes straight as before.
+- The bunker has a view set by hand, from the road's corner.
+
+Measured over the twelve stops ridden in the three group states: worst turn 0.82 degrees a frame (limit 1.5). Red before and after: Grindelwald's view of the road (390 m against 450 m), two riders who touch for three frames at the Furka when the group is early, and leg 8's finish line in `world-stop-scene`.
