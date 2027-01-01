@@ -4196,7 +4196,8 @@ if ( vFadeCut != 0.0 ) {
         this.capsCell = cell;
         this.capsBike = at;
         this.capsDirty = false;
-        const d = (x, z) => Math.hypot(x - at.x, z - at.z);
+        // (nearest the bike, or the second place whose land is held: WorldStreamer.also)
+        const also = this.also, d = also ? (x, z) => Math.min(Math.hypot(x - at.x, z - at.z), Math.hypot(x - also.x, z - also.z)) : (x, z) => Math.hypot(x - at.x, z - at.z);
         const order = (p, q) => p.d - q.d || p.x - q.x || p.z - q.z;
         const houseCap = this.houseCap();
         const tiles = [...this.perTile].filter(([, h]) => h.candidates);

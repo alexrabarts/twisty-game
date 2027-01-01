@@ -4144,9 +4144,21 @@ class Game {
             // (the crew comes in from wherever it was: what the distance cull hid round it is shown again)
             this.updatePerformanceCulling();
             this.watchWindow(rawDeltaTime);
-            if (this.environment && this.environment.isWorld) this.environment.update(this.vehicle.position, this.stopScene.stop.s, null, Game.SECTION_BUDGET_MS, rawDeltaTime);
+            // (a film that goes to another place of the leg has its land held beside the stop's: StopFilm.land)
+            const land = this.stopScene.film ? this.stopScene.film.land : null;
+            if (this.environment && this.environment.isWorld) {
+                this.environment.also = land;
+                const late = land && !this.environment.streamer.alsoReady(StopFilm.RULE.landM);
+                this.environment.update(this.vehicle.position, this.stopScene.stop.s, null, Game.SECTION_BUDGET_MS * (late ? 1.5 : 1), rawDeltaTime);
+                // (the far villages of both places stand before the camera goes from one to the other)
+                const towns = land && this.environment.farTowns;
+                if (towns) towns.update(this.vehicle.position, land);
+            }
+            if (land) for (const things of [this.sights, this.forts]) if (things) things.update(this.vehicle.position, land);
             this.stepWeather(rawDeltaTime);
             this.stepSceneryView(rawDeltaTime);
+            // (the grass round the camera, the water, the trees and the air go on through the scene as on the ride)
+            if (this.effectLevels) Effects.frame(this);
             this.graphics.render(this.scene, this.camera);
             return;
         }
@@ -4648,7 +4660,7 @@ class Game {
             const held = this.clumpLimits || (this.clumpLimits = want.slice());
             const most = Game.CLUMP_LIMIT_MS * dt;
             for (let k = 0; k < 2; k++) held[k] += Math.max(-most, Math.min(most, want[k] - held[k]));
-            TerrainMesh.setClumpView(this.vehicle.position, held);
+            TerrainMesh.setClumpView((this.stopScene && this.stopScene.film && this.stopScene.film.there) || this.vehicle.position, held);
             TerrainMesh.stepClumps(dt, streamer ? key => { const tile = streamer.tiles.get(key); return !tile || tile.zeroSince !== null; } : null);
         }
         this.budgetWindow();
@@ -5016,7 +5028,7 @@ class Game {
             this.raiseShot();
         }
         // The sun's shadow box goes with the player into the stop, and the ladder holds its level through the scene
-        this.updateShadowCamera();
+        this.updateShadowCamera((scene.film && scene.film.there) || undefined);
         this.holdQuality(1000);
         // The air eases to the hold's with the crane (StopScene.hazeAt), and the drawing raise comes once it holds
         const haze = typeof LandShade !== 'undefined' ? StopScene.hazeAt(scene.hold, scene.t, LandShade.hazeNow(), scene.flyS, scene.craneAt) : null;
@@ -5084,6 +5096,7 @@ class Game {
         this.stopScene = null;
         if (scene.moments) scene.moments.end();
         if (scene.film) scene.film.dispose();
+        if (this.environment) this.environment.also = null;
         const parked = this.environment && this.environment.carPark && this.environment.carPark.parked;
         if (parked) parked.eye = parked.last = null;
         window.removeEventListener('keydown', scene.view.skip, true);

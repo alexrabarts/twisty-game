@@ -712,12 +712,24 @@ class WorldData {
 
     cover(key) { return this.covers.get(key) || null; }
 
+    // The cells of a place from the photos that the map calls scree and that are grass there (WorldSights.turfOf)
+    turf(grid, tx, tz) {
+        if (!this.turfs) this.turfs = typeof WorldSights === 'undefined' || !this.manifest ? [] : (this.manifest.stages || []).flatMap(stage => WorldSights.turfOf(stage.id));
+        const n = Math.round(Math.sqrt(grid.length)), cell = WorldData.TILE_M / n;
+        for (const { x, z, r } of this.turfs) {
+            const i0 = Math.max(0, Math.floor((x - r - tx * WorldData.TILE_M) / cell)), i1 = Math.min(n - 1, Math.floor((x + r - tx * WorldData.TILE_M) / cell));
+            const j0 = Math.max(0, Math.floor((z - r - tz * WorldData.TILE_M) / cell)), j1 = Math.min(n - 1, Math.floor((z + r - tz * WorldData.TILE_M) / cell));
+            for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (Math.hypot((i + 0.5) * cell + tx * WorldData.TILE_M - x, (j + 0.5) * cell + tz * WorldData.TILE_M - z) < r) grid[j * n + i] = 5;
+        }
+    }
+
     async ensureCover(key) {
         if (this.covers.has(key)) return this.covers.get(key);
         if (!this.coverSet) this.coverSet = new Set(this.manifest.tiles.cover.map(([tx, tz]) => this.tileKey(tx, tz)));
         if (!this.coverSet.has(key)) return null;
         const [tx, tz] = key.split(',').map(Number);
         const grid = new Uint8Array(await this.fetchBuffer(`cover/c-${WorldData.tileName(tx)}_${WorldData.tileName(tz)}.bin`));
+        this.turf(grid, tx, tz);
         this.covers.set(key, grid);
         this.heldCount = (this.heldCount || 0) + 1;
         this.trim(this.covers, WorldData.MAX_TILES, k => this.holds && this.holds(k));

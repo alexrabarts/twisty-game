@@ -32,7 +32,7 @@ from bike_kit import pack_colours
 # A face's tag is its material's name: `wall` plaster, `stone` masonry, `timber` boards (grain up the face), `log` logs
 # (grain along it) and `roof` the slabs and tiles take the world's surface maps by it (Scenery.SURFACE); the rest are
 # drawn in their colours
-TAGS = ("body", "wall", "shutter", "glass", "lamp", "stone", "timber", "log", "roof")
+TAGS = ("body", "wall", "shutter", "glass", "lamp", "stone", "timber", "log", "roof", "rock", "turf")
 UP = Vector((0, 1, 0))
 
 
@@ -357,8 +357,9 @@ def occlude(scene, shapes, objects, reach, floor):
         bpy.data.objects.remove(ground)
 
 
-def finish(path, shapes, seed, budget, reach=1.6, floor=True):
-    """Bakes and writes `shapes` as the nodes of one file, each under `budget` triangles."""
+def finish(path, shapes, seed, budget, reach=1.6, floor=True, normals=False):
+    """Bakes and writes `shapes` as the nodes of one file, each under `budget` triangles. `normals`: the file carries them,
+    for shapes that are `rounded`."""
     scene = bpy.context.scene
     materials = {}
 
@@ -390,9 +391,9 @@ def finish(path, shapes, seed, budget, reach=1.6, floor=True):
         for link in list(shader.inputs["Base Color"].links):
             mat.node_tree.links.remove(link)
         shader.inputs["Base Color"].default_value = (1, 1, 1, 1)
-    # Every face is flat, so the game works the normals out and the file carries none
-    common.export_glb(path, objects + marks, colours=True, texcoords=False, normals=False)
-    size = pack_colours(path, unit=0.001)
+    # Where every face is flat the game works the normals out and the file carries none
+    common.export_glb(path, objects + marks, colours=True, texcoords=False, normals=normals)
+    size = pack_colours(path, unit=0.001, srgb=normals)
     counts = {shape.name: sum(len(face) - 2 for face in shape.faces) for shape in shapes}
     print(f"{os.path.basename(path)}: {sum(counts.values())} triangles, {size} bytes", counts)
     for name, count in counts.items():

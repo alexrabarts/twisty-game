@@ -183,3 +183,56 @@ describe('the film of Andermatt', () => {
         expect(all.heard).not.toContain('clink');
     });
 });
+
+describe('the film of Wassen', () => {
+    const PLACE = 'andermatt-goeschenen', ROWS = StopFilm.LIST[PLACE], AWAY = ROWS.filter(row => row.land);
+    // `lands`: whether the land of the fort is there when it is asked for
+    function place(lands = true) {
+        const all = set({ config: { id: PLACE }, streamer: { alsoReady: () => lands }, route: { sample: () => ({ x: 0, z: -250 }) } }), sites = ['gunpit', 'outlook', 'outlooker'].map(name => WorldSights.SITES[name]);
+        all.game.sights = { sites, groups: sites.map((site) => { const group = new THREE.Group(); for (const [node] of site.pieces) { const mesh = new THREE.Mesh(); mesh.name = `sight:${node}`; group.add(mesh); } return group; }) };
+        all.film = StopFilm.begin(all.scene, { ...all.env }, all.game);
+        return all;
+    }
+    const pieces = ({ game }) => game.sights.groups.map(g => g.children.map(m => m.name).sort());
+
+    test('its shots come in order, and the two at the fort stand there and nowhere else', () => {
+        const all = place(), seen = [], missed = [];
+        play(all, 30, (cam) => {
+            const { film } = all, { row } = film;
+            if (seen.at(-1) !== row.kind) seen.push(row.kind);
+            if (film.missed) missed.push(row.kind);
+            const far = Math.hypot(cam.eye.x - ROWS.find(r => r.land).land[0], cam.eye.z - ROWS.find(r => r.land).land[1]);
+            expect(far < 60).toBe(!!row.land);
+            expect(!!film.there).toBe(!!row.land);
+        });
+        expect(missed).toEqual([]);
+        expect(seen).toEqual(ROWS.map(row => row.kind));
+        expect(AWAY.map(row => row.kind)).toEqual(['ruin', 'lookout']);
+    });
+
+    test('the land of the fort is asked for from the first frame until the camera has left it', () => {
+        const all = place(), asked = {};
+        expect(all.film.land).toEqual({ x: AWAY[0].land[0], z: AWAY[0].land[1] });
+        play(all, 30, () => { (asked[all.film.row.kind] ||= new Set()).add(!!all.film.land); });
+        for (const row of ROWS) expect([row.kind, ...asked[row.kind]]).toEqual([row.kind, row.kind !== 'hold']);
+    });
+
+    test('with no land there the film leaves the fort out, and nothing of it is moved', () => {
+        const all = place(false), before = pieces(all), shown = new Set();
+        play(all, 30, () => { if (!all.film.missed) shown.add(all.film.row.kind); });
+        expect([...shown]).toEqual(ROWS.filter(row => !row.land).map(row => row.kind));
+        expect(all.film.looks).toBe(null);
+        expect(pieces(all)).toEqual(before);
+    });
+
+    for (const [i, row] of ROWS.entries()) test(`a skip in the ${row.kind} shot puts the player and every piece back`, () => {
+        const all = place(), before = pieces(all), home = all.riders[0].bike.rider.parent;
+        play(all, ROWS.slice(0, i).reduce((n, r) => n + r.s, 0) + 1.2);
+        expect(all.film.row.kind).toBe(row.kind);
+        all.film.end();
+        expect([all.film.held, all.film.land, all.film.looks]).toEqual([true, null, null]);
+        expect(all.riders[0].bike.rider.parent).toBe(home);
+        expect(all.riders[0].bike.rider.position.length()).toBeLessThan(5);
+        expect(pieces(all)).toEqual(before);
+    });
+});

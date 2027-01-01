@@ -264,6 +264,24 @@ describe('the roadside', () => {
         expect(ride(2, 20, true)).toBeCloseTo(2);
     });
 
+    test('a scene that cuts to a far place has the ground there asked for before it, last and out of sight', () => {
+        const camera = new THREE.PerspectiveCamera(), looks = [{ x: 5000, z: 0 }], real = { make: Roadside.make, crag: Roadside.crag };
+        const world = { camera, environment: { isWorld: true, group: new THREE.Group(), tileMeshes: new Map() }, vehicle: null, weatherSystem: null, stopScene: { film: { looks } } };
+        Object.assign(Roadside, { level: 'high', on: true, make: () => false, crag: () => false });
+        try {
+            Roadside.frame(world);
+            const { wanted } = Roadside.scatter.list, there = wanted.filter(w => w.parked), first = wanted.findIndex(w => w.parked);
+            expect(there.length).toBeGreaterThan(100);
+            expect(wanted.slice(first).every(w => w.parked)).toBe(true);
+            expect(there.every(w => w.d > 1000)).toBe(true);
+            // The camera is there: the same ground, now near
+            camera.position.x = 5000;
+            Roadside.frame(world);
+            const keys = new Set(Roadside.scatter.list.wanted.filter(w => !w.parked).map(w => w.key));
+            expect(there.every(w => keys.has(w.key))).toBe(true);
+        } finally { Object.assign(Roadside, real, { scatter: null, on: false }); }
+    });
+
     describe('its queue', () => {
         const real = {};
         beforeEach(() => {
@@ -300,7 +318,7 @@ describe('the roadside', () => {
             const camera = new THREE.PerspectiveCamera(), was = { make: Roadside.make, crag: Roadside.crag, wanted: Roadside.wanted };
             const world = { camera, environment: { isWorld: true, group: new THREE.Group(), tileMeshes: new Map() }, vehicle: null, weatherSystem: null };
             const wait = ms => { const end = performance.now() + ms; while (performance.now() < end); };
-            globalThis.GpuGrass = { on: () => false, reach: () => 220, lay() {}, lift() {}, frame() {} };
+            globalThis.GpuGrass = { on: () => false, reach: () => 220, lay() {}, lift() {}, park() {}, frame() {} };
             globalThis.GpuStock = { on: () => false, frame() {} };
             try {
                 Roadside.level = 'high';

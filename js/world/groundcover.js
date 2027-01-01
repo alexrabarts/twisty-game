@@ -616,6 +616,16 @@ reflectedLight.indirectDiffuse *= uIndirect;
             }
         }
         wanted.sort((a, b) => a.d - b.d);
+        // (and, after them, round the places a film cuts to next: StopFilm.looks)
+        const looks = (game.stopScene && game.stopScene.film && game.stopScene.film.looks) || [], held = new Set(wanted.map(w => w.key));
+        for (const at of looks) {
+            for (let cz = Math.floor((at.z - reach) / size); cz <= Math.floor((at.z + reach) / size); cz++) {
+                for (let cx = Math.floor((at.x - reach) / size); cx <= Math.floor((at.x + reach) / size); cx++) {
+                    const key = `${cx},${cz}`, d = Math.hypot((cx + 0.5) * size - at.x, (cz + 0.5) * size - at.z);
+                    if (d <= reach && !held.has(key)) { held.add(key); wanted.push({ key, cx, cz, d: 1e5 + d }); }
+                }
+            }
+        }
         // The first set is made at once (a ride's start, a restart, a jump); after it the chunks are made in BUDGET_MS of
         // each frame, nearest first, a chunk carried over from frame to frame
         const until = s.chunks.size ? performance.now() + G.BUDGET_MS : Infinity;

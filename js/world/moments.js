@@ -23,7 +23,6 @@ class Moments {
         return Object.freeze({
             'gotthard-north': [selfie, flowers],
             tremola: [flowers],
-            'andermatt-goeschenen': [stretch, selfie],
             'goeschenen-susten': [visor, selfie],
             'susten-gadmen': [stretch],
             'gadmen-innertkirchen': [toast, cat],
@@ -59,6 +58,11 @@ class Moments {
         }
         if (act === 'point') return lead ? { '-1': down, 1: [0.68, 0.42 + 0.02 * swing, 0.56] } : { '-1': [0.34, -0.62, 0.06], 1: [0.34, -0.62, 0.06] };
         if (act === 'valley') return { '-1': down, 1: [0.4, 0.06 + 0.015 * swing, 0.9] };
+        // (a hand over the eyes, against the sun)
+        if (act === 'shade') {
+            const up = Moments.ease(Math.min(1, Math.max(0, (t - 0.9) / 0.7)));
+            return { '-1': down, 1: down.map((v, i) => v + ([-0.22, 0.44, 0.4][i] - v) * up) };
+        }
         if (act === 'sit') return { '-1': [0.1, -0.42, 0.72], 1: [0.1, -0.42, 0.72] };
         // (up to the visor's edge, with it as it turns up, and down)
         if (act === 'lift') {
