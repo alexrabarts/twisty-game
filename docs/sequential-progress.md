@@ -5424,3 +5424,14 @@ Looked at in WebGL and WebGPU. Frame time not measured. Nobody has ridden into o
 Left: hairlines of a few centimetres that `world-bridge-ends` still counts (3 to 5 a leg at the listed places), a pit in
 the village paving at Disentis (s 34538), and side roads in the open whose outer verge stands 0.6 to 3 m over the land, most
 of them 40 to 230 m off the ride (`world-verge-ground`, a few places over its table on ten legs, as before).
+
+## Sweep of 2027-01-01, nineteenth batch: the map of legs reads on a phone
+
+- With 18 legs the numbers on the map stood on each other, on place names and over the map's rim (`tools/home-check.mjs`
+  failed at all four sizes). A number now slides along its own leg to the nearest clear place (`placePins` in
+  `js/world/tourmap.js`, in pixels of the screen it is on). A place name with no clear side is left out.
+- An upright phone's map is as high as its room, 2.1 to 2.6 times as wide as the screen (1.7 before), and pans.
+- A strip at the map's side with no height data takes the land beside it. It was a dark square.
+- `home-check` took leg 15 for the last one in its stand-in boards; it is leg 18. All four sizes pass.
+- `tools/play-through.js` waits 15 s past the line for the stop scene, not 5: the game itself takes over up to 10 s after
+  it, and a bike behind slow traffic was written down as "no stop scene".

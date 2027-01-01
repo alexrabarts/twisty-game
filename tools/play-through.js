@@ -127,7 +127,8 @@ const begun = performance.now(), last = { x: rider.position.x, y: rider.position
 const MAX = 60 * 60 * 40, spread = [];
 let nextGap = start;
 let past = 0;
-while (clock < MAX && !game.stopScene && past < 300) {
+// (the game takes the riding over up to EndShot.TUNING.handS, 10 s, after the line: a bike behind slow traffic needs them)
+while (clock < MAX && !game.stopScene && past < 60 * 15) {
     if (rider.finished || at >= end) { past++; if (asked.has('to')) break; }
     game.paused = false;
     game.accumulatedTime = 0;
