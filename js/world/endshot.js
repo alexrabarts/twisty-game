@@ -1640,9 +1640,10 @@ class EndShot {
                         if (EndShot.faceShare(faces, eye, front, 0) < 1 || EndShot.landShare(ground, eye, front, 0.3, 0, 2) < 0.5) continue;
                         const pick = { eye, yaw, pitch, roll: 0, fov: lens, side, view: dir, hand: false, hfov: valley ? hfov : T.hfov, town: valley ? { ...valley.target, houses: valley.houses.length, list: valley.houses.map(o => o.house) } : null };
                         pick.tall = (hi - lo) / 2 >= T.bikeLeastY ? 1 : 0;
-                        // (and of two such views the one with the bikes larger: over Grindelwald they were specks before the town)
-                        pick.big = (hi - lo) / 2 >= T.bikeGoodY ? 1 : 0;
                         pick.townIn = valley && valley.houses.length ? 1 : 0;
+                        // (and of two views of a town the one with the bikes larger: over Grindelwald they were specks before it.
+                        // Of two views of a pass the road alone decides: the owner asked to see more of the roads)
+                        pick.big = pick.townIn && (hi - lo) / 2 >= T.bikeGoodY ? 1 : 0;
                         pick.sky = sky;
                         pick.road = 0;
                         if (plain && !floor && !first) first = pick;

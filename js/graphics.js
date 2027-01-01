@@ -11,6 +11,9 @@ if (typeof THREE !== 'undefined' && THREE.ColorManagement) {
 // The game's lights, materials and sky were tuned on a three.js that lit differently. These keep that look:
 //   - a light's intensity was scaled by pi before the surface's own 1 / pi, and now is not;
 //   - a spot light's reach fell off straight to its distance, not by the inverse square;
+//   - a spot light is the bike's lamp, whose beam has an upper edge: what stands up over the beam's axis gets a part of the
+//     light (up is the world's, read in the eye's frame). Without it a white car ahead took ten times the road's light, and
+//     shone like a lamp itself in the rain;
 //   - the ambient and hemisphere lights gave no reflection, and now light the reflection of a smooth surface too;
 //   - a rough surface's reflection was bent further to its normal, and its strength came from a fitted curve and not a
 //     table: at sunrise the road took the horizon's red. The sun's glint had no gain, and took no light from the colour under it
@@ -24,7 +27,7 @@ if (typeof THREE !== 'undefined' && THREE.ShaderChunk && THREE.ShaderChunk.light
     swap('lights_pars_begin', 'vec3 irradiance = ambientLightColor;', 'vec3 irradiance = ambientLightColor * PI;');
     swap('lights_pars_begin', 'light.color = directionalLight.color;', 'light.color = directionalLight.color * PI;');
     swap('lights_pars_begin', 'light.color = pointLight.color;', 'light.color = pointLight.color * PI;');
-    swap('lights_pars_begin', 'light.color = spotLight.color * spotAttenuation;', 'light.color = spotLight.color * spotAttenuation * PI;');
+    swap('lights_pars_begin', 'light.color = spotLight.color * spotAttenuation;', 'light.color = spotLight.color * spotAttenuation * PI * mix( 1.0, 0.16, smoothstep( 0.0, 0.07, dot( spotLight.direction - light.direction, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) );');
     swap('lights_pars_begin', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight );', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight ) * PI;');
     swap('lights_pars_begin', 'float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );', 'if ( cutoffDistance > 0.0 && decayExponent > 0.0 ) return pow( saturate( - lightDistance / cutoffDistance + 1.0 ), decayExponent );\n\tfloat distanceFalloff = 1.0;');
     swap('lights_fragment_begin', 'vec3 radiance = getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, material.roughness );', 'vec3 radiance = vec3( 0.0 );');
@@ -706,19 +709,29 @@ const GFX_AIR = `
 `;
 
 // The headlight glare: the bright pass at a quarter of the frame smeared along the screen's horizontal, as a lens
-// streaks a lamp. Run twice, at a step of 1 and of 7 texels, for a long thin streak from 15 taps a pass
+// streaks a lamp. Run twice, at a step of 1 and of 7 texels, for a long thin streak from 15 taps a pass. The weights run
+// out to nothing at the last tap: cut off at a quarter they gave each streak square ends, and a tunnel's lamps were
+// white blocks. The first pass takes only what is well over the bright pass's own line (uFrom): white paint in a
+// headlight is bright, and is no lamp
 const GFX_STREAK = `
     uniform sampler2D tSource;
     uniform vec2 uTexel;
     uniform float uStep;
+    uniform float uFrom;
     varying vec2 vUv;
+    vec3 lamp(vec2 at) {
+        vec3 c = texture2D(tSource, at).rgb;
+        float most = max(c.r, max(c.g, c.b));
+        return c * max(0.0, most - uFrom) / max(most, 0.001);
+    }
     void main() {
-        vec3 c = texture2D(tSource, vUv).rgb;
+        vec3 c = lamp(vUv);
         float total = 1.0;
         for (int i = 1; i <= 7; i++) {
-            float w = pow(0.82, float(i));
+            float w = 1.0 - float(i) / 8.0;
+            w *= w;
             vec2 o = vec2(float(i) * uStep * uTexel.x, 0.0);
-            c += (texture2D(tSource, vUv + o).rgb + texture2D(tSource, vUv - o).rgb) * w;
+            c += (lamp(vUv + o) + lamp(vUv - o)) * w;
             total += 2.0 * w;
         }
         gl_FragColor = vec4(c / total, 1.0);
@@ -1881,7 +1894,7 @@ class Graphics {
             this.airBlank = blank;
             this.nearMaterial = pass(GFX_NEAR, { tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uProj: proj() });
         }
-        this.streakMaterial = pass(GFX_STREAK, { tSource: { value: null }, uTexel: { value: new THREE.Vector2() }, uStep: { value: 1 } });
+        this.streakMaterial = pass(GFX_STREAK, { tSource: { value: null }, uTexel: { value: new THREE.Vector2() }, uStep: { value: 1 }, uFrom: { value: 0 } });
         this.smoothMaterial = pass(GFX_SMOOTH, { tSource: { value: null }, uTexel: { value: new THREE.Vector2() } });
         if (typeof VisorRain !== 'undefined') {
             const { clear, full } = VisorRain.LOOK;
@@ -2231,7 +2244,9 @@ class Graphics {
     }
 
     // The glare's strength over the bloom at full night or rain
-    static get STREAK() { return 2.5; }
+    static get STREAK() { return 1.6; }
+    // How far over the bloom's own line a thing has to shine to be streaked
+    static get STREAK_FROM() { return 1.5; }
 
     // The glare's two passes, from the bright pass at a quarter of the frame, before the bloom adds its levels into it
     renderStreak(source) {
@@ -2240,9 +2255,11 @@ class Graphics {
         m.uniforms.uTexel.value.set(1 / source.width, 1 / source.height);
         m.uniforms.tSource.value = source.texture;
         m.uniforms.uStep.value = 1;
+        m.uniforms.uFrom.value = Graphics.STREAK_FROM;
         this.renderPass(m, a);
         m.uniforms.tSource.value = a.texture;
         m.uniforms.uStep.value = 7;
+        m.uniforms.uFrom.value = 0;
         this.renderPass(m, b);
         this.compositeMaterial.uniforms.tStreak.value = b.texture;
     }

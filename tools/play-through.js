@@ -22,6 +22,8 @@ const every = number('every', 150), env = game.environment, traffic = game.traff
 const start = (env.startS || 0) + number('from', 0), end = Math.min(env.endS, (env.startS || 0) + number('to', Infinity));
 const DT = 1 / 60, NEAR_M = 200, pictures = {}, events = [], counts = {};
 const breathe = () => new Promise(resolve => setTimeout(resolve, 0));
+const sounder = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
+const onGround = at => { sounder.set(at, DOWN); sounder.far = 25; sounder.camera = game.camera; return sounder.intersectObjects([...env.tileMeshes.values()].map(t => t.mesh).concat(env.group || []), true).length > 0; };
 const note = (kind, more) => {
     counts[kind] = (counts[kind] || 0) + 1;
     if (counts[kind] <= 40) events.push({ kind, s: Math.round((rider.routeS || 0) - (env.startS || 0)), ...more });
@@ -159,9 +161,10 @@ while (clock < MAX && !game.stopScene && past < 300) {
     if ((rider.wheelieAngle > 0.06) !== wheelie) { wheelie = !wheelie; if (wheelie) note('wheelie with no key', { ms: +rider.speed.toFixed(1) }); }
     const v = rider.leanVelocity || 0;
     if (Math.abs(v) > 0.25 && Math.sign(v) !== lean) { lean = Math.sign(v); turns++; }
+    // (the height record counts the track on a railway bridge as land: a view with ground under it is under no land)
     if (clock % 6 === 0 && !env.hidden) {
         const c = game.camera.position, land = env.ground.tileHeight ? env.ground.tileHeight(c.x, c.z) : -Infinity;
-        if (Number.isFinite(land) && c.y < land - 0.1 && !((env.tubeShareAt ? env.tubeShareAt(Math.max(0, rider.routeS)) : 0) > 0 || [-20, 20].some(d => env.tubeShareAt && env.tubeShareAt(Math.max(0, rider.routeS + d)) > 0)) && counts.under !== Math.floor(at / 20)) { counts.under = Math.floor(at / 20); note('view under the land', { m: +(land - c.y).toFixed(1) }); }
+        if (Number.isFinite(land) && c.y < land - 0.1 && !onGround(c) && !((env.tubeShareAt ? env.tubeShareAt(Math.max(0, rider.routeS)) : 0) > 0 || [-20, 20].some(d => env.tubeShareAt && env.tubeShareAt(Math.max(0, rider.routeS + d)) > 0)) && counts.under !== Math.floor(at / 20)) { counts.under = Math.floor(at / 20); note('view under the land', { m: +(land - c.y).toFixed(1) }); }
     }
     stuckS = Math.abs(at - lastS) > 2 ? 0 : stuckS + DT;
     if (stuckS === 0) lastS = at;
