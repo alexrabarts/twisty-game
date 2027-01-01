@@ -1017,14 +1017,19 @@ float roadInto, roadEdge;
 float roadWorks = roadWorksAt(roadS, roadLat, vLandPos.xz, roadInto, roadEdge);
 if (roadWorks > 0.0) {
     float groove = 0.5 + 0.5 * sin(roadLat * 6.2832 / 0.06);
-    float grooveFade = 1.0 - smoothstep(0.015, 0.05, roadFwLat);
+    float grooveFade = 1.0 - smoothstep(0.006, 0.02, roadFwLat);
     vec3 milled = roadAsphaltMean * (1.35 + 0.25 * (groove - 0.5) * grooveFade) * (0.9 + 0.2 * landNoise(vec2(roadS * 0.8, roadLat * 0.8)));
-    float roadFresh = smoothstep(0.58, 0.64, landNoise(vec2(roadS * 0.12 + 11.0, roadLat * 0.45)) + (landNoise(vec2(roadS * 2.0, roadLat * 2.0)) - 0.5) * 0.08);
-    vec3 repair = mix(milled, vec3(0.035, 0.035, 0.038), roadFresh);
+    // (a length saw-cut out and filled, 4 to 9 m in every 12, its edges straight: a patch with a wandering edge read as a
+    // strip of blue water on the lane)
+    float cutCell = floor(roadS / 12.0), cutAt = roadS - cutCell * 12.0, cutFrom = 0.8 + landHash(vec2(cutCell, 31.0)) * 2.0, cutLong = 4.0 + landHash(vec2(cutCell, 37.0)) * 5.0;
+    float cutIn = 0.55 + landHash(vec2(cutCell, 41.0)) * 0.5, cutWide = 1.3 + landHash(vec2(cutCell, 43.0)) * 0.9;
+    float cutD = min(min(cutAt - cutFrom, cutFrom + cutLong - cutAt), min(roadInto - cutIn, cutIn + cutWide - roadInto));
+    float roadFresh = step(0.45, landHash(vec2(cutCell, 29.0))) * smoothstep(-0.02, 0.02 + roadFwLat, cutD);
+    vec3 repair = mix(milled, roadAsphaltMean * (0.5 + 0.12 * landNoise(vec2(roadS * 7.0, roadLat * 7.0))), roadFresh);
     float roadGrit = smoothstep(0.75, 0.6, roadEdge + (landNoise(vec2(roadS * 3.0, 17.0)) - 0.5) * 0.2);
     repair = mix(repair, roadGravel * (0.8 + 0.4 * landNoise(vec2(roadS * 9.0, roadLat * 9.0))), roadGrit);
     roadAlbedo = mix(roadAlbedo, repair, roadWorks);
-    roadRough = mix(roadRough, mix(mix(0.92, 0.55, roadFresh), 0.97, roadGrit), roadWorks);
+    roadRough = mix(roadRough, mix(mix(0.92, 0.86, roadFresh), 0.97, roadGrit), roadWorks);
 }
 
 // Markings: white, worn through where the surface is low, with a slightly uneven edge
@@ -1254,7 +1259,7 @@ if (vRoadTube.y > -59.0) {
     // (in a gallery the sky comes in sideways, grey, and the road mirrors the roof, not the sky: tubeGalleryFill; the
     // road's own sky light is a dark asphalt's, so it takes 2.6 times the fill to read as the walkway beside it does)
     bool tubeGallery = abs(vRoadDay.z) > 0.5;
-    reflectedLight.indirectDiffuse = (tubeGallery ? tubeGalleryFill(reflectedLight.indirectDiffuse, tubeShare, tubeHold, 1.0, roadLat / vRoadDay.z) * mix(1.0, 2.6, tubeHold) : tubeDayLeft(reflectedLight.indirectDiffuse, tubeShare)) + diffuseColor.rgb * tubeLight;
+    reflectedLight.indirectDiffuse = (tubeGallery ? tubeGalleryFill(reflectedLight.indirectDiffuse, tubeShare, tubeHold, 1.0, roadLat / vRoadDay.z) * mix(1.0, 2.6, tubeHold) : tubeDayLeft(mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), tubeHold), tubeShare) * mix(1.0, 2.6, tubeJoint(tubeHold, tubeShare))) + diffuseColor.rgb * tubeLight;
     // (the sky's sheen held out by the roof, as the sun is: a dark tunnel's paint does not shine blue)
     tubeShare = max(tubeShare, (tubeGallery ? 0.9 : 0.97) * tubeHold);
     // (the lamps' sheen on the surface, more on a wet road, in place of the sky's)

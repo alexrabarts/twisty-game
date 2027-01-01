@@ -5232,3 +5232,18 @@ The owner: "it feels a bit too much on rails now. what do you think is the best 
 - The help turned the car at a set rate from the moment it was steered against: every slide came in within 0 to 1 degree, in 0.5 to 1 s, however late. It was a script, not a catch.
 - Now the tyres and the player's lock do it, and the help only slows a swing back that is too quick, with a limit. Steered against at 15 degrees of slide with hands 0.15 to 0.4 s late, 50 to 70 km/h in Track: 0 to 5 degrees of swing, and 0.8 to 1.7 s to come in, more the later the catch. At 90 km/h with the handbrake 0.15 s late is caught and 0.25 s late is a spin.
 - With the help on, the throttle takes 5 % of the rear's side grip in a bend.
+
+## Model release sweep (2027-01-01)
+
+Opus 5.6, 2027-01-01. Every leg was ridden with `tools/play-through.js` from its start line into its stop, and every sheet of pictures was looked at. Faults are grouped by cause and fixed by rule.
+
+First batch:
+
+- **Lights at a roadworks see who comes.** They ran on a clock of up to 204 s; on six legs of the first ten a queue stood longer than 40 s, often before an empty lane. `Roadworks.sense`: a green nobody uses ends after 7 s when somebody waits at the other end, a green nobody waits against stays, and the all-red time ends 4 s in when the lane is empty. The phases' lengths stay the most they last.
+- **Short tunnels.** They keep no lamps (the owner, 2026-12-02), but round the beam they were black: no wall, no roof, no rider. The lit road throws a little of the headlight back (`TubeShade.BEAM.spill`).
+- **A gallery's day goes on into the tunnel it opens into** (`TubeLining.LIGHTING.joint`, 30 m). The light ended there at a hard line across road and walls.
+- **A railway gallery's back wall is masonry.** Seen through the road's own gallery its flat colour read as blue panels.
+- **The closed lane at a roadworks.** Its fresh patches have straight saw-cut edges and an asphalt's grey (they read as strips of blue water), and its milled grooves fade before they can shimmer.
+- **A crash of the traffic's is cleared only out of sight.** On a hairpin road 200 m past it along the road is in front of the player again.
+- **The way out at Lauterbrunnen.** The stop's record had none, so a car was parked in it: a player who set off straight hit it after 3 s.
+- Tests: `world-scene-traffic` compared a car across the time it was out of sight; `world-group-cars` rides with everyday drivers, as the sports cars of 2026-12-31 leave too few to go by. No limit changed.

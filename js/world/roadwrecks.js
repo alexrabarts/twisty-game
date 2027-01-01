@@ -243,8 +243,19 @@ class RoadWrecks {
             for (const one of scene.bodies) if (!one.other.roadWreck) this.claim(one.other);
             if (playerS === null) continue;
             const past = playerS - scene.s, far = Math.abs(past);
-            if (past > RoadWrecks.RULE.pastM || far > RoadWrecks.RULE.awayM || (scene.t > RoadWrecks.RULE.longS && far > RoadWrecks.RULE.longM)) this.clear(scene);
+            if ((past > RoadWrecks.RULE.pastM || far > RoadWrecks.RULE.awayM || (scene.t > RoadWrecks.RULE.longS && far > RoadWrecks.RULE.longM)) && !this.inSight(scene, player)) this.clear(scene);
         }
+    }
+
+    // Whether any of it lies in front of the player and near enough to be seen going: on a hairpin road what the player left
+    // behind along the road lies before it again across the slope
+    inSight(scene, player) {
+        if (!player || !player.position) return false;
+        const fx = Math.sin(player.yawAngle || 0), fz = Math.cos(player.yawAngle || 0);
+        return scene.bodies.some(({ group }) => {
+            const dx = group.position.x - player.position.x, dz = group.position.z - player.position.z, far = Math.hypot(dx, dz);
+            return far < RoadWrecks.RULE.sightM && dx * fx + dz * fz > far * RoadWrecks.RULE.sightCos;
+        });
     }
 
     claim(other) {
@@ -394,5 +405,6 @@ RoadWrecks.RULE = {
     // pace they go round it at (planM: v2 / 2 plan)
     seeM: 90, besideM: 0.45, standM: 9, roundPlanM: 9, hardMs2: 8,
     // It is cleared once the player is this far past it, or this far from it, or after longS this much nearer (m)
-    pastM: 200, awayM: 1500, longS: 150, longM: 450
+    // (and not while it lies within sightM and the player faces it: the cosine of half the view, with room)
+    pastM: 200, awayM: 1500, longS: 150, longM: 450, sightM: 700, sightCos: 0.35
 };

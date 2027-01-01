@@ -76,7 +76,8 @@ const watch = (clock) => {
         const group = groupOf(it);
         if (!group || !group.position) continue;
         const was = seen.get(it), at = group.position, far = at.distanceTo(rider.position);
-        const inView = group.visible && far < NEAR_M && shape.containsPoint(at);
+        // (one drawn in or out by its fade, half gone already, does not jump out of sight: ModelFade)
+        const inView = group.visible && !(group.fadeCut > 0.5) && far < NEAR_M && shape.containsPoint(at);
         if (was) {
             const moved = Math.hypot(at.x - was.x, at.z - was.z), kind = it.vehicleKind || it.kind || (it.ride ? 'group' : 'bike');
             if (dark()) ;
@@ -155,7 +156,7 @@ while (clock < MAX && !game.stopScene && past < 300) {
     if (Math.abs(v) > 0.25 && Math.sign(v) !== lean) { lean = Math.sign(v); turns++; }
     if (clock % 6 === 0 && !env.hidden) {
         const c = game.camera.position, land = env.ground.tileHeight ? env.ground.tileHeight(c.x, c.z) : -Infinity;
-        if (Number.isFinite(land) && c.y < land - 0.1 && !env.route.sample(at, {}).flags?.tunnel && counts.under !== Math.floor(at / 20)) { counts.under = Math.floor(at / 20); note('view under the land', { m: +(land - c.y).toFixed(1) }); }
+        if (Number.isFinite(land) && c.y < land - 0.1 && !((env.tubeShareAt ? env.tubeShareAt(Math.max(0, rider.routeS)) : 0) > 0 || [-20, 20].some(d => env.tubeShareAt && env.tubeShareAt(Math.max(0, rider.routeS + d)) > 0)) && counts.under !== Math.floor(at / 20)) { counts.under = Math.floor(at / 20); note('view under the land', { m: +(land - c.y).toFixed(1) }); }
     }
     stuckS = Math.abs(at - lastS) > 2 ? 0 : stuckS + DT;
     if (stuckS === 0) lastS = at;
@@ -203,4 +204,5 @@ if (scene && number('scene', 1)) {
 keep();
 delete counts.under;
 pilot.on = false;
-return { leg: env.stage.id, crew: crew.length, ridden, sceneS: Math.round(sceneS), wallS: Math.round((performance.now() - begun) / 1000), counts, events, bikes, pictures };
+const wrecks = traffic.wrecks;
+return { leg: env.stage.id, accidents: wrecks ? { ...wrecks.count, list: wrecks.log } : null, crew: crew.length, ridden, sceneS: Math.round(sceneS), wallS: Math.round((performance.now() - begun) / 1000), counts, events, bikes, pictures };

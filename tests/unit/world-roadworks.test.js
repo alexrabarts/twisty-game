@@ -160,6 +160,35 @@ describe('the traffic lights and the traffic', () => {
         works.reset();
     });
 
+    test('the lights see who comes: nobody stands long before an empty lane, and one that is used keeps its green', () => {
+        const half = Roadworks.BIKE_HALF_M;
+        for (const site of works.closed) {
+            const at = (k, left) => { site.timer = { index: k, left, started: true }; };
+            const waits = (vehicles, direction) => {
+                let t = 0;
+                while (works.light(site, direction) !== 'green' && t < 300) { works.occupy(vehicles); works.step(0.1); t += 0.1; }
+                return t;
+            };
+            const mine = { s: site.stopIn - half - 0.5, direction: 1, half }, other = { s: site.stopOut + 40, direction: -1, half };
+            // The other way has just turned green and nobody comes that way
+            at(3, Roadworks.GREEN_S);
+            expect(waits([mine], 1)).toBeLessThan(Roadworks.GREEN_LEAST_S + Roadworks.AMBER_S + Roadworks.CLEAR_LAG_S + 1);
+            // The same with one coming the other way: it has its green to the end
+            at(3, Roadworks.GREEN_S);
+            expect(waits([mine, other], 1)).toBeGreaterThan(Roadworks.GREEN_S);
+            // A green nobody waits against stays
+            at(0, 0.2);
+            for (let t = 0; t < 60; t += 0.1) { works.occupy([mine]); works.step(0.1); }
+            expect(works.light(site, 1)).toBe('green');
+            // And the lane is never given the other way while somebody is in it
+            at(2, 1);
+            expect(waits([other, { s: (site.stopIn + site.stopOut) / 2, direction: 1, half }], -1)).toBeGreaterThan(299);
+            site.near = null;
+            site.timer = null;
+        }
+        works.reset();
+    });
+
     test('the all-red phase is long enough for the slowest car to clear the lane from its stop line', () => {
         for (const site of works.closed) {
             const lane = site.stopOut - site.stopIn + 2 * Roadworks.CAR_HALF_M;

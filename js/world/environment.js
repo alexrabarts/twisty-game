@@ -1915,6 +1915,21 @@ class WorldEnvironment {
             for (let j = i + 1; j < points.length && along[j] - along[i] <= 12; j++) { sum += raw[j]; weight++; }
             cap[i] = sum / weight;
         }
+        // (and a tunnel a gallery opens into has that gallery's day at their joint, gone jointM in: the light ended there at a
+        // hard line across the road and the walls)
+        const J = TubeLining.LIGHTING;
+        for (const step of [1, -1]) {
+            let from = null;
+            for (let i = step > 0 ? 0 : points.length - 1; i >= 0 && i < points.length; i += step) {
+                const one = run[i] < 0 ? null : runs[run[i]];
+                if (!one) from = null;
+                else if (one.gallery) from = along[i];
+                else if (from !== null) {
+                    const t = Math.min(1, Math.abs(along[i] - from) / J.jointM);
+                    cap[i] = Math.min(cap[i], J.joint + (raw[i] - J.joint) * t * t * (3 - 2 * t));
+                }
+            }
+        }
         this.tubes = { inM, cap, run, runs, lamps };
         return this.tubes;
     }

@@ -621,6 +621,7 @@ class Roadworks {
         for (const site of this.closed) {
             const timer = this.phase(site);
             timer.left -= dt;
+            this.sense(site, timer);
             while (timer.left <= 0) {
                 // All red ends only once the single lane is empty (Traffic tells occupy what is in it)
                 if ((timer.index === 2 || timer.index === 5) && this.occupied.get(site.id)) { timer.left = 0; break; }
@@ -631,12 +632,34 @@ class Roadworks {
         }
     }
 
+    // The lights see who comes, as a mobile light's sensor does: a green nobody uses ends once GREEN_LEAST_S of it have
+    // passed and somebody waits at the other end, one nobody waits against stays, and the all-red phase ends as soon as the
+    // lane has stood empty past its first seconds. On the clock alone a rider stood up to three minutes before an empty
+    // lane (the play-through of 2027-01-01: on six legs of ten a queue stood longer than 40 s). Each phase's length stays
+    // the longest it lasts. Nothing is sensed before the traffic has told who is about (occupy)
+    static get GREEN_LEAST_S() { return 7; }
+    static get SENSE_M() { return 80; }
+    sense(site, timer) {
+        const near = site.near;
+        if (!near) return;
+        const k = timer.index;
+        if (k === 0 || k === 3) {
+            const mine = k === 0 ? near[0] : near[1], other = k === 0 ? near[1] : near[0];
+            if (!other) timer.left = Math.max(timer.left, 0.5);
+            else if (!mine && Roadworks.GREEN_S - timer.left >= Roadworks.GREEN_LEAST_S) timer.left = 0;
+        } else if ((k === 2 || k === 5) && !this.occupied.get(site.id) && site.redS - timer.left >= Roadworks.CLEAR_LAG_S) timer.left = 0;
+    }
+
     // The vehicles traffic moves this frame: [{s, direction, half}]. Records what is in each single lane (between its
     // stop lines), which holds an all-red phase until the lane is clear
     occupy(vehicles) {
         for (const site of this.closed) {
             let n = 0;
+            const near = site.near || (site.near = [0, 0]);
+            near[0] = near[1] = 0;
             for (const v of vehicles) {
+                const gap = v.direction > 0 ? site.stopIn - v.s : v.s - site.stopOut;
+                if (gap > -v.half && gap < Roadworks.SENSE_M) near[v.direction > 0 ? 0 : 1]++;
                 // (the rider only once past a stop line by RIDER_IN_M: a rider who waits with the wheel on the line is
                 // not in the lane, and counted there held its own light red for ever)
                 const half = v.rider ? -Roadworks.RIDER_IN_M : v.half;
