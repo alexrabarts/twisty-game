@@ -171,6 +171,14 @@ class VirtualControls {
         this.showKind();
     }
 
+    // The wheelie's button on a bicycle that hops: held it squats, let go it hops (Pedals.spring)
+    showHop(hops) {
+        const button = this.buttons.Space, words = button && button.querySelector('span');
+        if (!button) return;
+        button.setAttribute('aria-label', hops ? 'Hold to squat, let go to hop' : 'Wheelie');
+        if (words) words.textContent = hops ? 'HOP' : 'WHEELIE';
+    }
+
     // The game's sound (js/sound.js), which the speaker button switches and shows, whatever else switches it
     hearOf(sounds) {
         if (this.unwatchSound) this.unwatchSound();

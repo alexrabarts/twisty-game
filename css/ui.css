@@ -5591,3 +5591,9 @@ body.mouse-look * {
 #vrButton[hidden] {
     display: none;
 }
+
+/* The words for the key of the wheelie, which on the trail bicycle is the squat and the hop (Pedals.spring) */
+body:not(.hops) .hint-hop,
+body.hops .hint-front {
+    display: none;
+}

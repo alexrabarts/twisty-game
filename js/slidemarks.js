@@ -171,6 +171,11 @@ class SlideMarks {
             }
             const rf = v.riderFall;
             if (rf && rf.on && rf.doll) this.doll('rider', rf.doll, near);
+        } else if (v.skidShare > 0.2 && !v.isJumping && pace > 1) {
+            // (a bicycle's locked rear wheel draws its line on any ground)
+            const at = v.rearSpot();
+            // (the road is drawn a little over the ground the bike is on)
+            this.touch('tyre', at.x, at.y + (v.runoff ? 0 : RoadMesh.LIFT_M), at.z, 'tyre', near, 0.6 + 0.8 * v.skidShare);
         } else if (v.runoff && !v.pickup && !v.isJumping && pace > 1.5) {
             const back = 0.68, x = v.position.x - Math.sin(v.yawAngle) * back, z = v.position.z - Math.cos(v.yawAngle) * back;
             if (this.soft(x, z, near)) this.touch('tyre', x, v.position.y, z, 'tyre', near, 0.7);

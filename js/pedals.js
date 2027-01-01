@@ -35,6 +35,16 @@ class Pedals {
                 crank: Object.freeze([0, 0.34, -0.185]), arm: 0.17, pedalX: 0.145, sole: Cyclists.BIKE.sole,
                 seat: Object.freeze({ hips: Object.freeze([1.07, -0.36]), lean: 0.66, wrist: Object.freeze([0.33, 1.072, 0.18]) }),
                 air: Object.freeze({ noseDeg: 35, tailDeg: 50, roughNoseDeg: 62, roughTailDeg: 75, sideDeg: 62, roughLoss: 0.06 }),
+                // `hop`: the rider squats into the seat while the key is down, all the way in chargeS, and letting go jumps the
+                // bicycle off the ground at leastMs to mostMs (m/s up); mostMs is 0.9 m. Let go up to lateS after the wheels
+                // left a lip it still counts. `nose` (rad/s) is how the front comes up first
+                hop: Object.freeze({ chargeS: 0.45, leastMs: 1.8, mostMs: 4.2, nose: 3.4, lateS: 0.14, tapS: 0.05 }),
+                // `skid`: pedalling has not the force to spin the tyre, so it never steps the rear out; a brake held past
+                // `from` (all of it at `full`) locks the wheel. The rear swings out by the steering (steerDeg) and by the turn,
+                // at most mostDeg; the bicycle comes round after it (`comes`, 1/s), and as the brake is let go it takes
+                // `bites` of the slide as its new way. `holds` of the brake is left while it slides; `hard` is the share of
+                // all this on a hard road
+                skid: Object.freeze({ from: 0.3, full: 0.8, steerDeg: 42, mostDeg: 58, riseS: 0.17, fallS: 0.2, comes: 1.7, bites: 0.65, turnMs2: 9, holds: 0.4, hard: 0.55, leastMs: 1.5 }),
                 world: Object.freeze({ landHold: 3, wetBrakeMs: 1e9 }),
                 land: Object.freeze({ landCapSpeed: 12, landRoll: 0.06, landDrag: 0.5, landTraction: 1.5, landBrakeGrip: 1, landGrip: 0.95 }),
                 top: Object.freeze({ landCapSpeed: 24, landRoll: 0.04, landTraction: 1.6, landBrakeGrip: 1, landGrip: 0.98, landCrashSpeed: 1e3, landSteepSlope: 2.5 })
@@ -69,6 +79,34 @@ class Pedals {
     // The rules of a landing (Vehicle.AIR) as this bicycle has them
     air() {
         return this.kind.air ? this.airs || (this.airs = Object.freeze({ ...Vehicle.AIR, ...this.kind.air })) : Vehicle.AIR;
+    }
+
+    // How much of the rear wheel the brake has locked, 0 to 1
+    skids(vehicle) {
+        const S = this.kind.skid;
+        if (!S || vehicle.isJumping || vehicle.crashed) return 0;
+        const x = Math.max(0, Math.min(1, ((vehicle.worldBrake || 0) - S.from) / (S.full - S.from)));
+        const loose = vehicle.runoff || vehicle.worldSurfaceRough > 0 || vehicle.worldSurfaceKind === 'gravel';
+        return x * x * (3 - 2 * x) * Math.min(1, Math.max(0, vehicle.speed - S.leastMs) / 2) * (loose ? 1 : S.hard);
+    }
+
+    // The squat and the hop, a step of the ride: `vehicle.squatInput` is the key. Returns whether it hopped now
+    spring(vehicle, dt) {
+        const H = this.kind.hop;
+        if (!H) return false;
+        const down = vehicle.squatInput > 0 && !vehicle.crashed;
+        if (down) {
+            this.downS = (this.downS || 0) + dt;
+            // (nothing to push against in the air)
+            if (!vehicle.isJumping) this.charge = Math.min(1, (this.charge || 0) + dt / H.chargeS);
+            return false;
+        }
+        const charge = this.charge || 0, held = this.downS || 0;
+        this.charge = this.downS = 0;
+        if (vehicle.crashed || !(charge > 0) || held < H.tapS) return false;
+        if (vehicle.isJumping && !((vehicle.airTime || 0) < H.lateS)) return false;
+        vehicle.hop(H.leastMs + (H.mostMs - H.leastMs) * charge, H.nose * charge);
+        return true;
     }
 
     // Whether it may go where it likes: a cut across the land is let be, and only the time is lost (Game.checkWorldRun)

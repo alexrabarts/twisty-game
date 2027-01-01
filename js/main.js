@@ -536,6 +536,10 @@ class Game {
 
         if (this.looseParts) { this.looseParts.clear(); this.looseParts = null; }
         this.vehicle = new Vehicle(this.scene, null, this.selectedCharacter, this.selectedBike(), { outfit: this.selectedOutfit(), joined: true });
+        // (the words for the key that lifts the front, which is the squat and the hop on the trail bicycle)
+        const hops = !!(this.vehicle.pedals && this.vehicle.pedals.kind.hop);
+        document.body.classList.toggle('hops', hops);
+        if (typeof VirtualControls !== 'undefined' && VirtualControls.shown) VirtualControls.shown.showHop(hops);
         // The marks of a crash on the ground (js/slidemarks.js)
         if (this.slideMarks) this.slideMarks.dispose();
         this.slideMarks = this.vehicle.marks = typeof SlideMarks !== 'undefined' && environment.isWorld ? new SlideMarks(environment) : null;
@@ -4145,7 +4149,10 @@ class Game {
         const steeringInput = this.input.getSteeringInput(world ? world.steerKeys : null);
         const throttleInput = this.input.getThrottleInput();
         const brakeInput = this.input.getBrakeInput();
-        const wheelieInput = this.input.getWheelieInput();
+        // (a bicycle that hops: the wheelie's other keys are its rider's squat, Pedals.spring)
+        const squats = !!(this.vehicle && this.vehicle.pedals && this.vehicle.pedals.kind.hop && !this.drive);
+        const wheelieInput = this.input.getWheelieInput(squats);
+        const squatInput = squats ? this.input.getSquatInput() : 0;
         if (this.input.pad && this.vehicle) {
             const { crashed, isJumping: jumping, runoff, speed } = this.vehicle;
             this.input.pad.feel({ crashed: !!crashed, jumping: !!jumping, rough: runoff ? Math.min(1, speed / 15) : 0 });
@@ -4219,6 +4226,7 @@ class Game {
          if (typeof LeanLine !== 'undefined') LeanLine.before(this.vehicle, !!tested);
          this.vehicle.steerByStick = !!this.input.steersByStick;
          // (a car out in debug mode moves the bike's object by its own physics: js/world/drivecar.js)
+         this.vehicle.squatInput = parked || this.finished ? 0 : squatInput;
          if (this.drive) { if (!held) this.drive.step(deltaTime, { steer: told.steer, throttle: Math.max(0, told.throttle), brake: Math.max(0, told.brake), hand: told.wheelie ? 1 : 0 }); }
          else this.vehicle.update(deltaTime, told.steer, told.throttle, told.brake, told.wheelie);
          if (tested) {
@@ -4449,7 +4457,13 @@ class Game {
             }
 
             // Roost from the rear wheel in a power slide (Vehicle.slideAngle), a puff every 0.12 s at most
-            const slide = Math.abs(this.vehicle.slideAngle || 0);
+            // (a bicycle's locked wheel: dirt on the land, a thin smoke on a hard road)
+            const locked = this.vehicle.skidShare || 0, loose = this.vehicle.runoff || this.vehicle.worldSurfaceRough > 0;
+            const slide = this.vehicle.pedals && !loose ? 0 : Math.max(Math.abs(this.vehicle.slideAngle || 0), locked * 0.5);
+            if (locked > 0.25 && !loose && this.vehicle.speed > 3) {
+                const at = this.vehicle.rearSpot();
+                this.particles.createTireSmoke(at, this.vehicle.velocity, 0.34);
+            }
             this.roostS = slide > 0.1 ? (this.roostS || 0) + rawDeltaTime : 0;
             if (this.roostS >= 0.12) {
                 this.roostS = 0;
@@ -6325,7 +6339,10 @@ class Game {
         frame.surface = typeof Sound !== 'undefined' ? Sound.surfaceOf(vehicle) : 'asphalt';
         const weather = this.weatherSystem;
         frame.wet = !!weather && typeof weather.weatherPhysics === 'function' && weather.weatherPhysics().lateralFriction < 1;
-        frame.slide = vehicle.slideAngle || 0;
+        frame.slide = Math.max(Math.abs(vehicle.slideAngle || 0), (vehicle.skidShare || 0) * 0.3);
+        // (a bicycle's locked tyre on a hard road: a short, light squeal under the scrub)
+        const bitten = vehicle.skidShare && !vehicle.runoff && !vehicle.worldSurfaceRough && !vehicle.crashed ? vehicle.skidShare * Math.min(1, vehicle.speed / 8) : 0;
+        frame.tyres = bitten > 0.05 ? { squeal: bitten * 0.5, rub: bitten, pitch: 0.6 } : null;
         frame.others = this.traffic || null;
         frame.x = vehicle.position.x;
         frame.z = vehicle.position.z;

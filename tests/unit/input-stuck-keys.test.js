@@ -50,4 +50,15 @@ describe('a key the page never saw let go', () => {
         key('keyup', 'MetaLeft');
         expect([input.getWheelieInput(), input.getThrottleInput()]).toEqual([0, 0]);
     });
+
+    test('on a bicycle that hops Shift squats and only Space lifts the front; the squat holds as long as the key', () => {
+        key('keydown', 'ShiftLeft', { shiftKey: true });
+        expect([input.getSquatInput(), input.getWheelieInput(true)]).toEqual([1, 0]);
+        input.wheeliePressedAt = performance.now() - 5000;
+        expect(input.getSquatInput()).toBe(1);
+        key('keyup', 'ShiftLeft');
+        key('keydown', 'Space');
+        expect([input.getSquatInput(), input.getWheelieInput(true)]).toEqual([0, 1]);
+        key('keyup', 'Space');
+    });
 });
