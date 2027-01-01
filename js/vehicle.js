@@ -4394,16 +4394,68 @@ class Vehicle {
             this.postureDue = false;
             const dt = this.currentDeltaTime || 1 / 60;
             const felt = Vehicle.feltAccel(this.speed - (Number.isFinite(this.postureSpeed) ? this.postureSpeed : this.speed), dt, this.group.rotation.x);
+            // (in the air the body stays as it took off)
+            if (!this.isJumping) {
+                const share = (this.landShare || 0) + ((this.runoff ? 1 : 0) - (this.landShare || 0)) * (1 - Math.exp(-dt * Vehicle.BODY.land.rate));
+                this.landShare = share < 0.005 ? 0 : share;
+            }
             Vehicle.stepPosture(state, Vehicle.postureTarget(this.speed, felt, this.postureGoal || (this.postureGoal = {})), dt);
         }
         Vehicle.postureRider(this, state, this.rider.rotation.x, this.rider.position.y, this.rider.position.z, 1 - (this.riderStandFactor || 0));
     }
 
-    // The rider drawn leaned into the turn, by `share` of what this rider does (less in the air, none in a crash)
+    // The rider drawn leaned into the turn, by `share` of what this rider does (less in the air, none in a crash). Off the
+    // road (`landShare`) every rider does the other thing (the owner, 2027-01-01): the bike is pushed down under a body
+    // that stays nearly upright, bent forward over the bar, the hips a little to the outside (Vehicle.BODY.land)
     leanRider(share) {
-        const lean = Vehicle.riderLean(this.leanAngle * share, this.character && this.character.bodyLean);
-        this.rider.rotation.z = lean.roll;
-        this.rider.position.x = (this.riderBasePos ? this.riderBasePos.x : 0) + lean.shift;
+        const tilt = this.leanAngle * share, lean = Vehicle.riderLean(tilt, this.character && this.character.bodyLean);
+        const land = this.landShare || 0, off = land > 0 ? this.landPose(tilt) : null, at = off ? land : 0;
+        const roll = this.rider.rotation.z = lean.roll + (off ? off.roll - lean.roll : 0) * at;
+        this.rider.position.x = (this.riderBasePos ? this.riderBasePos.x : 0) + lean.shift + (off ? off.shift - lean.shift : 0) * at;
+        this.landBow = off ? off.bow * at : 0;
+        // The head goes most of the rest of the way to level
+        const scratch = this.postureScratch, head = scratch && scratch.headOf === this.rider ? scratch.head : null;
+        if (head) head.rotation.z = -(tilt + roll) * Vehicle.BODY.land.head * at;
+    }
+
+    // The rider's roll, shift (as Vehicle.riderLean) and bend at the hips off the road at a lean of the bike, as much of
+    // Vehicle.BODY.land as both hands reach the bar in
+    landPose(tilt) {
+        const row = Vehicle.BODY.land, out = this.landScratch || (this.landScratch = { roll: 0, shift: 0, bow: 0 });
+        const full = Math.max(-1, Math.min(1, tilt / row.full)), up = -Math.max(-row.most, Math.min(row.most, tilt * row.up));
+        const put = (k) => {
+            out.roll = up * k;
+            // (the body rolls about a point `seat` m over the hips: they stay on the seat, and then go out)
+            out.shift = (row.out * full - row.seat * Math.sin(up)) * k;
+            out.bow = row.bow * Math.abs(full) * k;
+        };
+        put(1);
+        if (this.reachesBar(out)) return out;
+        let least = 0, most = 1;
+        for (let i = 0; i < 8; i++) {
+            const mid = (least + most) / 2;
+            put(mid);
+            if (this.reachesBar(out)) least = mid;
+            else most = mid;
+        }
+        put(least);
+        return out;
+    }
+
+    // Whether both hands reach the bar with the body so, or as well as they do with it in line with the bike
+    reachesBar({ roll, shift, bow }) {
+        const { arms } = this, most = Vehicle.POSTURE.reachMost, legs = this.legs;
+        if (!arms) return true;
+        const c = Math.cos(roll), s = Math.sin(roll), cb = Math.cos(bow), sb = Math.sin(bow);
+        // (the hips, which the bend turns about: Vehicle.postureRider)
+        const hy = legs && legs[1] ? legs[1].root.y : -0.17, hz = legs && legs[1] ? legs[1].root.z : 0;
+        return [-1, 1].every((side) => {
+            const arm = arms[side];
+            if (!arm) return true;
+            const { root, end } = arm, x = root.x * c - root.y * s + shift, up = root.x * s + root.y * c - hy * c, on = root.z - hz;
+            const now = Math.hypot(x - end.x, hy * c + up * cb - on * sb - end.y, hz + up * sb + on * cb - end.z);
+            return now <= Math.max(most * arm.reach, Math.hypot(root.x - end.x, root.y - end.y, root.z - end.z)) + 1e-9;
+        });
     }
 
     // How much more than a hard road the ground at (x, z) holds what slides on it: 1 on a road, SlideMarks.SOFT_GRIP on
@@ -5048,7 +5100,7 @@ class Vehicle {
 
     // The hands stay on the grips and the feet on the pegs while the bar turns and the rider leans across the bike:
     // each limb's end goes to where it is with the rider in line with the bike (and the hand then round with the
-    // bar), in the rider's axes as the rider is drawn now. A rider who stands over a jump takes the limbs up as before
+    // bar), in the rider's axes as the rider is drawn now.
     holdRider() {
         const rig = this.steerRig, rider = this.rider, arms = this.arms, legs = this.legs;
         // A rider picking the bike up holds nothing but what the pick-up gives him, and the bike lies as it does
@@ -5065,7 +5117,7 @@ class Vehicle {
             this.drawRiderFall();
             return;
         }
-        const leaned = rider.rotation.z !== 0 || rider.position.x !== (this.riderBasePos ? this.riderBasePos.x : 0) || !!this.riderPlain;
+        const leaned = rider.rotation.z !== 0 || rider.position.x !== (this.riderBasePos ? this.riderBasePos.x : 0) || !!this.riderPlain || this.riderStandFactor > 1e-3;
         const turned = rig.turn.w !== 1;
         // (a bicycle's feet go round with its pedals)
         const pedals = this.figure ? this.pedals : null;
@@ -5076,9 +5128,11 @@ class Vehicle {
             end: new THREE.Quaternion(), euler: new THREE.Euler(), at: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), to: new THREE.Vector3()
         });
         // (a rider in a posture holds the grips and the pegs where the rider without it would: Vehicle.postureRider)
-        const plain = this.riderPlain;
-        hold.q.setFromEuler(hold.euler.set(plain ? plain.x : rider.rotation.x, 0, 0));
-        hold.at.set(this.riderBasePos ? this.riderBasePos.x : 0, plain ? plain.y : rider.position.y, plain ? plain.z : rider.position.z);
+        // (and one who stands a little on the pegs off the road holds them where he does sitting: his hands rose off the
+        // grips with him)
+        const plain = this.riderPlain, base = this.riderStandFactor > 1e-3 ? this.riderBasePos : null;
+        hold.q.setFromEuler(hold.euler.set(base ? this.riderBaseRotX : plain ? plain.x : rider.rotation.x, 0, 0));
+        hold.at.set(this.riderBasePos ? this.riderBasePos.x : 0, base ? base.y : plain ? plain.y : rider.position.y, base ? base.z : plain ? plain.z : rider.position.z);
         hold.plain.compose(hold.at, hold.q, hold.one);
         rider.updateMatrix();
         hold.inverse.copy(rider.matrix).invert();
@@ -7675,7 +7729,13 @@ Vehicle.AXLE = new THREE.Vector3(1, 0, 0);
 // The rider's body in a turn (Vehicle.riderLean), for a rider whose bodyLean is 1: `roll` rad of the rider's own roll
 // for each rad of the bike's lean, and `shift` m across the seat at a lean of `full` rad and over. `usual` is the
 // bodyLean of a rider who names none (0.57 x 0.35 is the 0.2 every rider had)
-Vehicle.BODY = Object.freeze({ roll: 0.35, shift: 0.16, full: 0.87, usual: 0.57 });
+// Off the road (`land`): the body rolls back up by `up` of the bike's lean, at most `most` rad; at a lean of `full` rad it
+// is bent `bow` rad forward at the hips and they are `out` m to the outside; the head takes `head` of what lean is left.
+// `rate` (1/s) is how fast a rider changes from one to the other
+Vehicle.BODY = Object.freeze({
+    roll: 0.35, shift: 0.16, full: 0.87, usual: 0.57,
+    land: Object.freeze({ up: 0.7, most: 0.5, full: 0.6, bow: 0.4, seat: 0.17, out: 0.05, head: 0.7, rate: 4 })
+});
 // The rider's posture from the bike's own state (.agent/system/handling.md, "The rider's posture"). Drawn only. Three
 // shares, each 0 to 1 and each eased by a critically damped spring of `hz` (no step): `pull`, the bike's felt
 // acceleration (m/s^2: its own change of speed and the slope's pull, Vehicle.feltAccel) from `pullFrom` to `pullFull`;
@@ -7794,7 +7854,8 @@ Vehicle.postureRider = (owner, state, plainX, plainY, plainZ, share = 1) => {
     const row = scratch.row;
     const pose = Vehicle.postureOf(state, row, (spec.torsoLean || 0) + plainX, scratch.pose);
     const k = Math.max(0, Math.min(1, share));
-    let pitch = pose.pitch * k;
+    // (off the road the body bends over the bar in a turn: Vehicle.leanRider)
+    let pitch = pose.pitch * k + (owner.landBow || 0);
     if (Math.abs(pitch) < 1e-6) {
         if (owner.riderPlain) {
             rider.rotation.x = plainX;
