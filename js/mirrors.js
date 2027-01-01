@@ -24,6 +24,7 @@ class Mirrors {
             camper: Object.freeze({ x: [1.15, 1.36], y: [1.36, 1.82], z: [2.74, 2.86] }),
             coupe90: Object.freeze({ x: [0.83, 0.92], y: [0.93, 1.04], z: [0.35, 0.47] }),
             coupe00: Object.freeze({ x: [0.88, 0.94], y: [0.92, 1.04], z: [0.4, 0.46] }),
+            saloon00: Object.freeze({ x: [0.87, 0.96], y: [0.89, 1.01], z: [0.52, 0.62] }),
             saloon05: Object.freeze({ x: [0.89, 0.96], y: [0.94, 1.06], z: [0.41, 0.47] }),
             tourer05: Object.freeze({ x: [0.89, 0.96], y: [0.94, 1.06], z: [0.41, 0.47] }),
             saloon12: Object.freeze({ x: [0.9, 0.98], y: [0.93, 1.05], z: [0.41, 0.47] }),

@@ -20,6 +20,7 @@ const CarModels = (() => {
     // Cars of known shapes, measured off drawings (tools/blender/car_shapes.py says what each is)
     coupe90: "assets/cars/coupe90.glb",
     coupe00: "assets/cars/coupe00.glb",
+    saloon00: "assets/cars/saloon00.glb",
     saloon05: "assets/cars/saloon05.glb",
     tourer05: "assets/cars/tourer05.glb",
     saloon12: "assets/cars/saloon12.glb",
@@ -58,6 +59,7 @@ const CarModels = (() => {
     // Each on its own axles, its far level in its own file. `open`: a car with its hood down, its windscreen the one pane
     coupe90: { length: 4.45, width: 1.66, height: 1.36, tyre: 0.315, track: 0.715, axles: [1.35, -1.35] },
     coupe00: { length: 4.51, width: 1.75, height: 1.4, tyre: 0.316, track: 0.745, axles: [1.3625, -1.3625] },
+    saloon00: { length: 4.36, width: 1.7, height: 1.43, tyre: 0.307, track: 0.745, axles: [1.3075, -1.3075] },
     saloon05: { length: 4.53, width: 1.78, height: 1.42, tyre: 0.317, track: 0.755, axles: [1.38, -1.38] },
     tourer05: { length: 4.54, width: 1.78, height: 1.44, tyre: 0.317, track: 0.755, axles: [1.38, -1.38] },
     saloon12: { length: 4.62, width: 1.8, height: 1.42, tyre: 0.32, track: 0.765, axles: [1.405, -1.405] },
@@ -76,7 +78,7 @@ const CarModels = (() => {
     offroader: { length: 4.51, width: 1.79, height: 1.94, tyre: 0.39, track: 0.745, axles: [1.397, -1.397] },
   };
   // The kinds a ride can do without at first: their files come after the rest (preload)
-  const LATER = new Set(["coupe90", "coupe00", "saloon05", "tourer05", "saloon12", "tourer12", "hatch05", "popup", "roadster", "longnose", "highrev", "flatsix", "flatsix96", "midlight", "tiny", "bubble", "crossover", "offroader"]);
+  const LATER = new Set(["coupe90", "coupe00", "saloon00", "saloon05", "tourer05", "saloon12", "tourer12", "hatch05", "popup", "roadster", "longnose", "highrev", "flatsix", "flatsix96", "midlight", "tiny", "bubble", "crossover", "offroader"]);
   // One car of each make of finishes is enough to build the traffic's shaders (Game.warmTraffic)
   const WARM = ["hatchback", "van", "coach", "sports", "camper", "hatch05", "popup"];
   // Paints that suit the sports car and the camper (an off-white: a brighter white clips in the sun); the traffic
