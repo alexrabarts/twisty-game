@@ -79,6 +79,11 @@ try {
             const camera = new THREE.PerspectiveCamera(14.6, 1.5, 0.1, 50);
             camera.position.set(6.4, 1.9, 3.6);
             camera.lookAt(0, 0.79, 0);
+            // (a cyclist sits higher than a motorbike's rider: a step back, or the helmet is cut off)
+            if (BIKE_MODELS[bikeId].pedal) {
+                camera.position.multiplyScalar(1.14);
+                camera.lookAt(0, 0.9, 0);
+            }
             shop.renderer.setClearColor(0, 0);
             shop.renderer.render(scene, camera);
             const small = document.createElement('canvas');

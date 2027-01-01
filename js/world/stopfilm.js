@@ -360,7 +360,7 @@ class StopFilm {
         const places = [2.5, 2.1].flatMap(m => [0.25, -0.25, 0.1, -0.1, 0.5, -0.5].map(a => [a, m]));
         const open = clear => places.find(([a, m]) => this.paved(eyeAt(a, m)) && this.sees(eyeAt(a, m), look, scene.rideT, clear) && this.sees(eyeAt(a, m), look, scene.rideT + row.s, clear));
         const spot = open(StopFilm.RULE.clearM) || open(0.35);
-        if (!spot || !bike.arms || !bike.visor) return null;
+        if (!spot || !bike.arms || !bike.visor || bike.figure) return null;
         const arm = bike.arms[1], grip = arm.at().clone(), kept = StopScene.openHelmet(bike), act = { r: me, visor: { position: bike.visor.position.clone(), rotation: bike.visor.rotation.clone() } };
         bike.group.updateMatrixWorld(true);
         const into = bike.rider.getWorldQuaternion(new THREE.Quaternion()).invert();
@@ -534,7 +534,7 @@ class StopFilm {
             const u = Math.max(0, Math.min(1, (scene.rideT - r.parkedAt - R.standS) / 0.28)), group = this.groupOf(r);
             if (u <= 0 || !group) return;
             if (!r.stand) {
-                r.stand = StopFilm.sideStand();
+                r.stand = StopFilm.sideStand(!!r.bike.pedals);
                 group.add(r.stand);
                 this.parts.push(r.stand);
             }
@@ -542,7 +542,7 @@ class StopFilm {
             r.stand.rotation.set(1.35 * (1 - e) - 0.16 * e, 0, 0.42 * e + 0.08);
             if (k === scene.playerIndex && u >= 1) this.once('stand', () => this.sound('stand'));
         });
-        if (this.engineOff) this.once('hot', () => { this.lampOff(); this.ticks = [0.5, 0.95, 1.7, 2.2, 3.1].map(s => this.scene.rideT + s); });
+        if (this.engineOff) this.once('hot', () => { this.lampOff(); this.ticks = this.me.bike.pedals ? [] : [0.5, 0.95, 1.7, 2.2, 3.1].map(s => this.scene.rideT + s); });
         if (this.ticks && this.ticks.length && (this.held || this.row.kind !== 'engine' && this.row.kind !== 'visor')) this.ticks.length = 0;
         while (this.ticks && this.ticks.length && scene.rideT >= this.ticks[0]) { this.ticks.shift(); this.sound('tick'); }
         // The air once the last engine is off, and the cows far down the valley
@@ -555,11 +555,12 @@ class StopFilm {
     }
 
     // A stand hung from its hinge on the bike's left, its foot down -y
-    static sideStand() {
+    static sideStand(slim = false) {
         const hinge = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.5, metalness: 0.6 });
         const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.3, 8), steel), foot = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.075), steel);
         hinge.name = 'side-stand';
-        hinge.position.set((typeof Vehicle !== 'undefined' ? Vehicle.LEFT : 1) * 0.15, 0.315, -0.02);
+        // (a bicycle's is on its chain stay, close to the wheel)
+        hinge.position.set((typeof Vehicle !== 'undefined' ? Vehicle.LEFT : 1) * (slim ? 0.05 : 0.15), 0.315, slim ? -0.29 : -0.02);
         leg.position.y = -0.15;
         foot.position.y = -0.3;
         for (const m of [leg, foot]) { m.castShadow = true; hinge.add(m); }

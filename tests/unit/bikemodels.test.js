@@ -403,10 +403,11 @@ describe.each(Object.keys(load().BIKE_MODELS))('the detailed bike %s', id => {
             // (a mini bike on its 0.25 m wheels is far smaller and shorter than every other)
             const mini = game.BIKE_MODELS[id].cls === 'mini';
             expect(radius).toBeGreaterThan(mini ? 0.11 : 0.25);
-            expect(radius).toBeLessThan(mini ? 0.14 : 0.36);
+            // (a trail bicycle's 29 inch wheel on a 2.5 inch tyre)
+            expect(radius).toBeLessThan(mini ? 0.14 : game.BIKE_MODELS[id].pedal === 'trail' ? 0.38 : 0.36);
             // (the 125's real wheelbase is 1,290 mm, shorter than every other full-size bike here: held exactly)
             if (id.startsWith('bike18_ybr125')) expect(Math.abs(z)).toBeCloseTo(0.645, 3);
-            else expect(Math.abs(z)).toBeGreaterThan(mini ? 0.3 : 0.65);
+            else expect(Math.abs(z)).toBeGreaterThan(mini ? 0.3 : game.BIKE_MODELS[id].pedal ? 0.6 : 0.65);
         }
         // Nothing of the bike under the ground
         expect(box(vehicle.group).min.y).toBeGreaterThan(-0.005);

@@ -191,7 +191,8 @@ class Moments {
     // (hidden, a level of detail that faded in turned them on again). Returns what puts it back on
     static bare(bike, k) {
         const { helmet } = bike;
-        if (!helmet || !helmet.children.length) return null;
+        // (a cyclist's own head is in the helmet already: it stays on)
+        if (!helmet || !helmet.children.length || bike.figure) return null;
         const worn = [...helmet.children], head = RiderDetail.head([0x3a2c20, 0x1d1815, 0x5b4630, 0x6d6a66][Math.max(0, k) % 4]);
         for (const o of worn) helmet.remove(o);
         helmet.add(head);

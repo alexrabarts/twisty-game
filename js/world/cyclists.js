@@ -580,19 +580,23 @@ class Cyclists {
 
     // The parts of a cyclist as one geometry over the joints of `order`: the bicycle, its wheels, crank and pedals and the body
     static geometry(model, look, far, gloss, order) {
-        const B = Cyclists.BIKE, tail = far ? '_far' : '', who = look.who, kit = Cyclists.KITS[look.kit], parts = [];
-        const add = (name, at, joint) => { for (const part of model.meshes.get(name) || []) if (gloss === null || Cyclists.GLOSSY.has(part.material.name) === gloss) parts.push({ part, at, joint: order.indexOf(joint) }); };
-        add(`bicycle${tail}`, [0, 0, 0], 'frame');
-        add(`wheel${tail}`, B.front, 'front');
-        add(`wheel${tail}`, B.rear, 'rear');
-        add(`crank${tail}`, B.crank, 'crank');
-        add('pedal', [B.pedalX, B.crank[1], B.crank[2] + B.arm], 'pedal_l');
-        add('pedal', [-B.pedalX, B.crank[1], B.crank[2] - B.arm], 'pedal_r');
+        const B = Cyclists.BIKE, tail = far ? '_far' : '', who = look.who, kit = look.colours || Cyclists.KITS[look.kit], parts = [];
+        const add = (name, at, joint) => { for (const part of model.meshes.get(name) || []) if (gloss === null || Cyclists.GLOSSY.has(part.material.name) === gloss) if (!(look.without && look.without.includes(part.material.name))) parts.push({ part, at, joint: order.indexOf(joint) }); };
+        // (`body`: the cyclist alone, for a bicycle that has a model of its own: js/pedals.js)
+        if (!look.body) {
+            add(`bicycle${tail}`, [0, 0, 0], 'frame');
+            add(`wheel${tail}`, B.front, 'front');
+            add(`wheel${tail}`, B.rear, 'rear');
+            add(`crank${tail}`, B.crank, 'crank');
+            add('pedal', [B.pedalX, B.crank[1], B.crank[2] + B.arm], 'pedal_l');
+            add('pedal', [-B.pedalX, B.crank[1], B.crank[2] - B.arm], 'pedal_r');
+        }
         add(`${who}${tail}`, [0, 0, 0], null);
         let corners = 0, count = 0;
         for (const { part } of parts) { corners += part.geometry.attributes.position.count; count += part.geometry.index.count; }
         const position = new Float32Array(corners * 3), normal = new Float32Array(corners * 3), color = new Float32Array(corners * 3), skinIndex = new Uint16Array(corners * 4), skinWeight = new Float32Array(corners * 4), index = new (corners > 65535 ? Uint32Array : Uint16Array)(count);
         const own = model.joints.map(name => order.indexOf(name.replace(`${who}_`, ''))), tint = new THREE.Color();
+        const cloth = new THREE.Color(), main = (weights, k) => [0, 1, 2, 3].reduce((best, c) => (weights[k + c] > weights[k + best] ? c : best), 0);
         let v = 0, n = 0;
         for (const { part, at, joint } of parts) {
             const a = part.geometry.attributes, name = part.material.name;
@@ -602,7 +606,11 @@ class Cyclists {
             for (let i = 0; i < a.position.count; i++, v++) {
                 for (let c = 0; c < 3; c++) position[v * 3 + c] = a.position.array[i * 3 + c] + at[c];
                 normal[v * 3] = a.normal.getX(i); normal[v * 3 + 1] = a.normal.getY(i); normal[v * 3 + 2] = a.normal.getZ(i);
-                color[v * 3] = tint.r; color[v * 3 + 1] = tint.g; color[v * 3 + 2] = tint.b;
+                // (`wear`: other clothes on the same body, by the part and the joint a point belongs to most)
+                const worn = look.wear && joint < 0 ? look.wear(name, order[own[a.skinIndex.array[i * 4 + main(a.skinWeight.array, i * 4)]]], position, normal, v) : null;
+                if (worn) cloth.set(kit[worn]);
+                const shade = worn ? cloth : tint;
+                color[v * 3] = shade.r; color[v * 3 + 1] = shade.g; color[v * 3 + 2] = shade.b;
                 if (joint >= 0) { skinIndex[v * 4] = joint; skinWeight[v * 4] = 1; continue; }
                 for (let c = 0; c < 4; c++) {
                     const share = a.skinWeight.array[i * 4 + c] / 255;

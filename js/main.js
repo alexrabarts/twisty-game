@@ -3002,7 +3002,7 @@ class Game {
                 <div class="finish-time-label">YOUR TIME</div>
                 <div class="finish-time">${RaceTiming.formatTime(this.finishTime)}</div>
                 <div class="finish-deltas">${restarts}${this.ghostFinishLine()}</div>
-                <div class="finish-meta">${HudRules.number(this.worldRouteDistance())} m${this.shortCut ? ', a side road cut the leg short: no time kept' : ''}</div>
+                <div class="finish-meta">${HudRules.number(this.worldRouteDistance())} m${this.shortCut ? ', the leg was cut short: no time kept' : ''}</div>
                 <div class="finish-post"></div>
                 ${this.worldUnlockBlock()}
                 <div class="finish-buttons">
@@ -5197,6 +5197,12 @@ class Game {
             forwardDot: Math.cos(vehicle.yawAngle - projection.heading),
             land: !!vehicle.runoff
         });
+        // (a trail bicycle may go where it likes: it joins the road again where it comes back to it, and the leg keeps no time)
+        if (result.cut && vehicle.pedals && vehicle.pedals.roams) {
+            this.shortCut = true;
+            this.worldRun.restartAt(projection.s);
+            return;
+        }
         if (result.cut) {
             this.restartFromCheckpoint('cut');
             return;
@@ -6289,6 +6295,8 @@ class Game {
         const vehicle = this.vehicle;
         if (!vehicle || typeof Gearbox === 'undefined') return null;
         if (this.drive) return (this.gearbox = this.drive.gearbox);
+        // (a bicycle has no engine to hear and no revs to show)
+        if (vehicle.pedals) return (this.gearbox = null);
         if (!this.gearbox || this.gearbox.bike !== vehicle.model) this.gearbox = new Gearbox(vehicle.model);
         const off = !!(vehicle.crashed || (this.finished && !this.runIn));
         if (this.gearbox.neutral && !off) this.gearbox.reset();
@@ -6320,6 +6328,8 @@ class Game {
         frame.heading = vehicle.yawAngle || 0;
         // (how far off the engine is heard from: a lens away from the bike, StopFilm.hear)
         frame.away = 0;
+        // (the pawls of a bicycle's freewheel, by the speed it rolls at with its cranks still)
+        frame.freewheel = vehicle.pedals && !this.drive ? vehicle.pedals.free : 0;
         if (this.drive) this.drive.heard(frame);
         // (how far into a tube the bike is, as its light: a tube's reverb and lift, Sound.MIX.tube)
         const env = this.environment;

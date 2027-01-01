@@ -899,6 +899,12 @@ class StopScene {
         const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.5, 0));
         const upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean, 0, 0));
         rider.quaternion.copy(turn).multiply(upright);
+        // (a cyclist leans so far on the bars that the head, level there, would look at the sky)
+        const head = bike.figure ? rider.getObjectByName('head') : null;
+        if (head) {
+            r.kept.look = [head, head.rotation.x];
+            head.rotation.x += lean;
+        }
         // (in a car bay shared with others there is no room between the bikes: it stands behind its own)
         rider.position.set(bike.riderBasePos.x + (r.close ? 0.25 : StopScene.STAND_SIDE_M), bike.riderBasePos.y, bike.riderBasePos.z - (r.close ? StopScene.STAND_BACK_M : 0.15));
         group.updateMatrixWorld(true);
@@ -919,7 +925,8 @@ class StopScene {
     // Returns what shutHelmet() needs to put it back, or null for a helmet with no visor of its own
     static openHelmet(bike) {
         const { visor } = bike;
-        if (!visor) return null;
+        // (a cyclist has goggles in it and a face of its own behind them)
+        if (!visor || bike.figure) return null;
         const kept = { position: visor.position.clone(), rotation: visor.rotation.clone(), scale: visor.scale.clone(), material: visor.material, head: null };
         // (the shell is longer than it is wide: turned up at its own size the visor ran into it, and its edge looked torn.
         // And it is a tinted pane: opaque, it was a grey plate against the sky)
@@ -971,6 +978,7 @@ class StopScene {
         if (!r.stood || !r.kept || !rider) return;
         rider.position.copy(r.kept.position);
         rider.quaternion.copy(r.kept.quaternion);
+        if (r.kept.look) r.kept.look[0].rotation.x = r.kept.look[1];
         StopScene.shutHelmet(bike, r.kept.visor);
         for (const side of [-1, 1]) {
             if (bike.legs && bike.legs[side]) bike.legs[side].rest();

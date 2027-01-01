@@ -707,3 +707,20 @@ paved place) and draws the marks.
 - The hands ask for a share of the front tyres' grip, not for an angle. The front wheels follow the way the front axle goes plus that slip, so they never go far past the peak (understeer) and counter-steer by themselves in a slide.
 - `slideFor(v, lock)`: how far the tail may go before the stability control acts. Wide at walking pace with full lock and full throttle, 3 to 4 degrees over 90 km/h. Under it, the engine breaks the rear loose in first gear, less in second.
 - `gripAt`: the tarmac is read from the drawn width of the road, since the land's zones are squares of 8 m and called parts of it a verge.
+
+## Bicycles (`js/pedals.js`)
+
+A row of `BIKE_MODELS` with `pedal` is a bicycle: `vehicle.pedals` is then a `Pedals`, and it is the only thing that knows it.
+`Pedals.KINDS` holds the numbers. Steve's trail bicycle (`bike21_trail`) is the one in the game.
+
+- **Drive.** A push from rest that turns into a power (`wattsPerKg`) and fades to nothing at `spunOutMs`. About 60 km/h on the
+  flat: faster than a real rider, so that the group and the clock still make sense. No engine, no gearbox; a freewheel clicks.
+- **Off the road.** `world.landHold` marks it. On the land no lean at a walking pace, no speed on grass and no slope under
+  68 degrees ends the ride. A landing may be `landing` times as hard as another bike's, and `level` brings the bike level with
+  the ground below while it is in the air. Walls, houses, trees, rails, water and drops stay as hard as for every bike.
+- **Free riding.** `pedals.roams`: a cut across the land to a later part of the road is accepted. The ride goes on from there
+  and its time is not kept (`Game.shortCut`), as with a put-back past closed works.
+- **Open from the start.** `free` in the row: `TourSystem.openBikes` counts it apart, so it opens no other bike and holds none back.
+- **The body** is the road cyclist's (`js/world/cyclists.js`), skinned over the hidden parts of the motorbike rider. Whatever moves
+  those parts (walk, fall, mount, scene) moves it. Its head is level at rotation 0. `vehicle.figure` says that it is on.
+- `tests/unit/pedals.test.js` holds these rules.

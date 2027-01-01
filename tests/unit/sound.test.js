@@ -287,6 +287,8 @@ describe('the engine voices', () => {
     test('every bike of the catalogue and every procedural kind has a voice from its own engine fact', () => {
         const kinds = new Set();
         Object.entries(BIKE_MODELS).forEach(([id, bike]) => {
+            // (a bicycle has none: js/pedals.js)
+            if (bike.pedal) return void expect(bike.engine).toBeNull();
             expect(Sound.ENGINES[bike.engine]).toBeDefined();
             expect(Sound.engineOf(id)).toBe(bike.engine);
             kinds.add(bike.engine);

@@ -205,7 +205,7 @@ class OnFootBody {
                 shoulder: arm.root.clone(), upper: arm.root.distanceTo(arm.middle), lower: arm.middle.distanceTo(arm.end),
                 // (the way the forearm goes into the glove as it holds the bar)
                 wrist: arm.end.clone().sub(arm.middle).normalize(),
-                boot: OnFootBody.bootOf(leg), leg: V(), arm: V(), turn: Q(), hand: Q()
+                boot: bike.figure ? Pedals.SHOE : OnFootBody.bootOf(leg), leg: V(), arm: V(), turn: Q(), hand: Q()
             };
         }
         // Open hands for the fists that held the bar
@@ -213,7 +213,8 @@ class OnFootBody {
         for (const side of [-1, 1]) {
             const fist = bike.arms[side].ends[0];
             // (a stand-in's round glove stays)
-            if (!fist || !bike.modelled || typeof RiderDetail === 'undefined') continue;
+            // (and a cyclist's hands are its own)
+            if (!fist || !bike.modelled || bike.figure || typeof RiderDetail === 'undefined') continue;
             this.glove = this.glove || new THREE.MeshStandardMaterial({ color: bike.riderSpec.gloveColor ?? 0x101014, roughness: 0.85, metalness: 0, vertexColors: true, ...RiderDetail.sheet() });
             const hand = this.hands[side] = new THREE.Mesh(RiderDetail.hand(side), this.glove);
             hand.castShadow = hand.receiveShadow = true;
