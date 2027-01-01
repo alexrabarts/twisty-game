@@ -581,7 +581,9 @@ const GFX_AO = `
         float turn = (cell.x * 4.0 + cell.y + 0.5) / 16.0;
         float jitter = fract(cell.x * 0.75 + cell.y * 0.3125 + 0.125);
         // (the reach on the screen, a quarter of its height at the most: beside a wall at arm's length the reads flew apart)
-        float reach = min(uRadius / (2.0 * uProj.w * dist), 0.25);
+        // (and the measure comes in with it: a boot at 2 m kept light from the paving as far as the few reads were apart,
+        // in dark streaks)
+        float radius = min(uRadius, 0.7 * uProj.w * dist), reach = min(radius / (2.0 * uProj.w * dist), 0.25);
         vec2 span = vec2(reach * uProj.w / uProj.z, reach);
         float seen = 0.0;
         for (int k = 0; k < AO_SLICES; k++) {
@@ -602,7 +604,7 @@ const GFX_AO = `
                 vec2 o = way * span * s * s + sign(way) * uTexel * 0.75;
                 vec3 q0 = aoView(at + o) - p, q1 = aoView(at - o) - p;
                 float m0 = max(length(q0), 1e-4), m1 = max(length(q1), 1e-4);
-                float w0 = 1.0 - smoothstep(0.35, 1.0, m0 / uRadius), w1 = 1.0 - smoothstep(0.35, 1.0, m1 / uRadius);
+                float w0 = 1.0 - smoothstep(0.35, 1.0, m0 / radius), w1 = 1.0 - smoothstep(0.35, 1.0, m1 / radius);
                 top0 = max(top0, mix(low0, dot(q0, v) / m0, w0));
                 top1 = max(top1, mix(low1, dot(q1, v) / m1, w1));
             }

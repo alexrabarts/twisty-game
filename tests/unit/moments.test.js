@@ -34,9 +34,13 @@ function set(id, extra = {}) {
 const pose = r => [...r.bike.rider.position.toArray(), ...r.bike.rider.quaternion.toArray(), r.bike.visor.rotation.x];
 const run = (moments, most = 20) => { const cams = []; for (let t = 0; t < most; t += 1 / 60) { const cam = moments.step(1 / 60); if (!cam) break; cams.push(cam); } return cams; };
 
+// (a leg told in shots has no moments: tests/unit/stopfilm.test.js)
+const FILMS = new Function(loadScript('world/stopfilm.js') + '\nreturn StopFilm.LIST;')();
+
 describe('the moments', () => {
     test('every leg has one or two, short enough to wait for', () => {
         for (const id of ALL_STAGES) {
+            if (FILMS[id]) { expect(Moments.LIST[id]).toBeUndefined(); continue; }
             const list = Moments.LIST[id];
             expect([id, Array.isArray(list) && list.length >= 1 && list.length <= 2]).toEqual([id, true]);
             expect(list.reduce((n, shot) => n + shot.s, 0)).toBeLessThanOrEqual(9);
@@ -44,7 +48,7 @@ describe('the moments', () => {
         }
     });
 
-    for (const id of ['airolo-lookout', 'goeschenen-susten', 'grimsel-furka', 'furka-hospental', 'guttannen-grimsel', 'susten-gadmen']) {
+    for (const id of ['gotthard-north', 'goeschenen-susten', 'grimsel-furka', 'furka-hospental', 'guttannen-grimsel', 'susten-gadmen']) {
         test(`${id}: the shots run their time, the eye over the ground, and leave every rider where it stood`, () => {
             const { riders, group, moments } = set(id);
             const before = riders.map(pose), cams = run(moments);
@@ -72,7 +76,7 @@ describe('the moments', () => {
     });
 
     test('a shot with no clear place is left out, and the scene goes on to its card', () => {
-        const { moments } = set('airolo-lookout', { scenery: { props: { at: () => ({ label: 'wall' }) } }, pavedAt: () => true });
+        const { moments } = set('gotthard-north', { scenery: { props: { at: () => ({ label: 'wall' }) } }, pavedAt: () => true });
         expect(moments.step(1 / 60)).toBe(null);
         expect(moments.done).toBe(true);
     });

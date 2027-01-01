@@ -4719,6 +4719,9 @@ class Game {
         this.stopScene = new StopScene({ ...shot, stop, route, riders, camera: from, physics: env.physics, search: prep, defer: true });
         // (kept for the leg: a restart rides to the same view, its inputs checked again at the line, StopScene `fits`)
         this.endShotPrep = { env, aspect: shot.aspect, search: this.stopScene.search };
+        // (a leg with a storyboard is told in shots: the air and the raise ease to the held view just before its cut)
+        const film = typeof StopFilm !== 'undefined' ? StopFilm.begin(this.stopScene, env, this) : null;
+        if (film) Object.assign(this.stopScene, { film, craneAt: film.holdS - 4.1, flyS: film.holdS - 4 });
         // (the cars and the cyclists drive on through the scene, clear of the bikes' ways: SceneTraffic)
         this.stopScene.traffic = this.traffic && route.laneCurve && typeof SceneTraffic !== 'undefined' ? new SceneTraffic(this.stopScene, this.traffic, route) : null;
         // (the riders that did not keep up arrive later, out of the shot)
@@ -4938,18 +4941,23 @@ class Game {
         // The engine: the bike's pace on a light throttle, idling once it stops, off once the rider gets off
         const player = scene.riders[scene.playerIndex], at = frame.riders[scene.playerIndex];
         if (this.soundManager && player && at) {
-            if (player.stood || scene.skipped) this.soundManager.stopEngineSound();
+            const film = scene.film && !scene.skipped ? scene.film : null;
+            if (film ? scene.rideT > scene.allParkedS + 0.5 : player.stood || scene.skipped) this.soundManager.stopEngineSound();
             else if (this.gearbox && dt > 0) {
                 const share = at.speed / Math.max(1, this.vehicle.maxSpeed);
                 const throttle = at.parked ? 0 : 0.25;
                 this.gearbox.update(dt, share, throttle, 0);
                 const sound = this.soundFrame(dt, throttle, 0);
-                sound.engineOff = false;
+                sound.engineOff = !!film && film.engineOff;
+                if (film) film.hear(sound);
                 this.soundManager.update(sound);
             }
         }
         // The cut-away shots from the photos of the place, once the view has been held and before the card (Moments)
-        if (frame.card && !scene.card && typeof Moments !== 'undefined') {
+        if (scene.film) {
+            if (scene.skipped) scene.film.end();
+            else frame.camera = scene.film.view(dt) || frame.camera;
+        } else if (frame.card && !scene.card && typeof Moments !== 'undefined') {
             if (!scene.moments) scene.moments = new Moments(scene, this.environment, this.scene, this.sights);
             if (scene.skipped) scene.moments.end();
             const cut = scene.moments.step(dt);
@@ -5051,6 +5059,7 @@ class Game {
         if (!scene) return;
         this.stopScene = null;
         if (scene.moments) scene.moments.end();
+        if (scene.film) scene.film.dispose();
         const parked = this.environment && this.environment.carPark && this.environment.carPark.parked;
         if (parked) parked.eye = parked.last = null;
         window.removeEventListener('keydown', scene.view.skip, true);
@@ -6308,6 +6317,8 @@ class Game {
         frame.x = vehicle.position.x;
         frame.z = vehicle.position.z;
         frame.heading = vehicle.yawAngle || 0;
+        // (how far off the engine is heard from: a lens away from the bike, StopFilm.hear)
+        frame.away = 0;
         if (this.drive) this.drive.heard(frame);
         // (how far into a tube the bike is, as its light: a tube's reverb and lift, Sound.MIX.tube)
         const env = this.environment;

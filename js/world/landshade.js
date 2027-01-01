@@ -740,6 +740,12 @@ vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standT
         float wet = landNoise(vec2(run * 0.045 + 11.0, vLandPos.y * 0.005));
         diffuseColor.rgb *= mix(1.0, (0.62 + 0.76 * bed) * (0.8 + 0.4 * wet), cliff);
     }
+    // No grass holds on a face cut for a road. It lies between two nodes of gentle land at its head and its foot, and has
+    // their colour and their normal: a smooth brown sheet that the blocks of the crag stood apart on. The face itself is
+    // steep (read off the surface as drawn, and only near, where a cell is many pixels)
+    vec3 faceUp = (vec4(cross(dFdx(vViewPosition), dFdy(vViewPosition)), 0.0) * viewMatrix).xyz;
+    float cut = smoothstep(0.42, 0.54, 1.0 - abs(faceUp.y) / max(1e-9, length(faceUp))) * (1.0 - smoothstep(160.0, 320.0, dist)) * smoothstep(1.25, 1.75, vColor.r / max(0.002, vColor.b)) * uDetail;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.05, 1.0, 0.93) * (dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2)) * 1.1 + 0.035), 0.9 * cut);
     float broad = landNoise(vLandPos.xz * 0.006);
     float near = 1.0 - smoothstep(120.0, 1400.0, dist);
     diffuseColor.rgb *= mix(1.0, 0.5 + 1.0 * fine, near * uDetail) * (0.86 + 0.28 * broad) * (1.0 + (tuft - 0.5) * 0.5 * uDetail);${stands ? `
