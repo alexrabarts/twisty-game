@@ -12,7 +12,10 @@ class TrailWorks {
             berm: { q0: 0.35, qc: 2.5, top: 0.4, high: 1.05, back: 0.9, taper: 5, out: 3 },
             wood: { q0: 0.45, qc: 2.9, top: 0.05, high: 1.75, back: 0, taper: 4, out: 3.5 },
             gapM: 26, fromM: 30, markerM: 150, backM: 60,
-            draw: { inM: 1.3, outM: 2.8, aheadM: 2.6, aheadS: 0.55, keeps: 0.6, bermM: 1.1, gain: 7, most: 0.8, leanDeg: 42, crossDeg: 50, leastMs: 2, yields: 0.5, bank: 0.9, bankM: 1.2 }
+            draw: { inM: 1.3, outM: 2.8, aheadM: 2.6, aheadS: 0.55, keeps: 0.6, bermM: 1.1, gain: 7, most: 0.8, leanDeg: 42, crossDeg: 50, leastMs: 2, yields: 0.5, bank: 0.9, bankM: 1.2 },
+            // A tyre climbs a timber edge of stepM and no more, and is let out of one it is less than deepM into, or underM and more under. `bendM`: how
+            // tight a berm's section is, which is how hard it turns a rider who runs up it
+            edge: { stepM: 0.22, deepM: 0.5, skinM: 0.12, underM: 0.5 }, bendM: 1.5
         }));
     }
 
@@ -214,6 +217,43 @@ class TrailWorks {
         const near = this.cells.get(Math.floor(s / 8)), f = near && near.find(f => f.kind === 'berm' && s >= f.s0 && s <= f.s1);
         if (!f || u * f.outer > f.S.qc) return 0;
         return Math.atan((this.rise(s, u + 0.2, roadY) - this.rise(s, u - 0.2, roadY)) / 0.4);
+    }
+
+    // How a berm turns a rider who runs up it, m/s2, + to the rider's left: harder the faster and the steeper (`speed` along
+    // `yaw`), and not at all one who rides along it. Without it a berm only lifted the bicycle, which went over the top
+    turnAt(loc, speed, yaw) {
+        const bank = this.bankAt(loc.s, loc.lateral, 0), p = this.route.points[loc.index];
+        if (!bank || !p) return 0;
+        const slope = Math.abs(Math.tan(bank)), up = Math.max(0, speed * Math.sin(yaw - loc.heading) * Math.sign(bank));
+        return -Math.sign(bank) * up * up * slope / TrailWorks.RULE.bendM;
+    }
+
+    // The timber edge that a wheel at height y at (s, u) of the trail has run into: {nx, nz, m}, the way out of it and how
+    // far that is; null where there is none, or where the wheel is on top. Earth has no edge: it is ridden up from any side
+    edgeAt(s, u, y) {
+        const near = this.cells.get(Math.floor(s / 8)), E = TrailWorks.RULE.edge;
+        // (a footbridge's handrails keep a bicycle on it, and one beside it off it)
+        for (const [from, to] of this.rails || (this.rails = this.bridges())) {
+            const off = Math.abs(u) - 1.17, reach = 0.3;
+            if (s < from - 1 || s > to + 1 || Math.abs(off) >= reach) continue;
+            const p = this.place(s), side = (Math.sign(u) || 1) * (off < 0 ? -1 : 1);
+            if (y > p.y - 0.9 && y < p.y + 0.8) return { nx: Math.cos(p.heading) * side, nz: -Math.sin(p.heading) * side, m: reach - Math.abs(off) };
+        }
+        if (near) for (const f of near) {
+            if (s < f.s0 || s > f.s1 || (f.earth || (f.kind === 'berm' && !f.wooden))) continue;
+            const p = this.place(s), c = Math.cos(p.heading), n = Math.sin(p.heading), out = (along, left, m) => ({ nx: n * along + c * left, nz: c * along - n * left, m });
+            if (f.kind === 'berm') {
+                const q = u * f.outer, back = f.S.qc + E.skinM * 2;
+                if (q > 1.2 && q < back && p.y + this.over(f, s, Math.min(q, f.S.qc) * f.outer, p.y) > y + E.underM) return out(0, f.outer, back - q);
+                continue;
+            }
+            // (a kicker's timber ends at its lip, and it and a drop end in a face)
+            const end = f.hump ? f.s0 + 3.4 : f.s1, side = f.half + E.skinM - Math.abs(u), ahead = end - s, over = p.y + f.h(s - f.s0, p.y) - y;
+            if (side <= 0 || ahead < 0 || over <= E.stepM) continue;
+            if (ahead < side && (ahead < E.deepM || over > E.underM)) return out(1, 0, ahead + 0.02);
+            if (side < E.deepM || over > E.underM) return out(0, Math.sign(u) || 1, side);
+        }
+        return null;
     }
 
     // ---- what is drawn

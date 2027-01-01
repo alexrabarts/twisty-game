@@ -42,9 +42,10 @@ class Pedals {
                 hop: Object.freeze({ chargeS: 0.45, leastMs: 1.8, mostMs: 4.2, nose: 3.4, lateS: 0.14, tapS: 0.05 }),
                 // `whip`: steered in the air the rear is flicked out to mostDeg, the bicycle laid over by layDeg, in about
                 // outS. It is brought back from backS before the wheels touch, whatever the rider holds: a flight with
-                // less than that left has none, one with fullS more has all of it. `bar` of it the front wheel keeps
+                // less than that left has none, one with fullS more has all of it. It is for a real jump: a flight of airS in
+                // all and highM off the ground at its top, and one moreS longer has the whole of it. `bar` of it the front wheel keeps
                 // pointing the way the bicycle flies. It turns about `at` (m up, m ahead), by the rider's hands
-                whip: Object.freeze({ from: 0.2, mostDeg: 68, layDeg: 34, outS: 0.11, homeS: 0.085, backS: 0.24, fullS: 0.26, bar: 0.75, barMost: 0.75, at: Object.freeze([0.85, 0.35]) }),
+                whip: Object.freeze({ from: 0.2, mostDeg: 68, layDeg: 34, outS: 0.11, homeS: 0.085, backS: 0.24, fullS: 0.26, airS: 0.75, moreS: 0.35, highM: 1, bar: 0.75, barMost: 0.75, at: Object.freeze([0.85, 0.35]) }),
                 // `skid`: pedalling has not the force to spin the tyre, so it never steps the rear out; a brake held past
                 // `from` (all of it at `full`) locks the wheel. The rear swings out by the steering (steerDeg) and by the turn,
                 // at most mostDeg; the bicycle comes round after it (`comes`, 1/s), and as the brake is let go it takes
@@ -124,7 +125,10 @@ class Pedals {
         const W = this.kind.whip;
         if (!W || vehicle.crashed) return;
         const g = Vehicle.AIR.gravity, left = (closing + Math.sqrt(Math.max(0, closing * closing + 2 * g * Math.max(0, gap)))) / g;
-        const room = Math.max(0, Math.min(1, (left - W.backS) / W.fullS)), hard = Math.max(0, (Math.abs(steer) - W.from) / (1 - W.from));
+        // (the flight so far and what is left of it; the top of it, gone by or to come)
+        const all = (vehicle.airTime || 0) + left, top = this.airTop = Math.max((vehicle.airTime || 0) > dt * 1.5 ? this.airTop || 0 : 0, gap + Math.max(0, closing) ** 2 / (2 * g));
+        const big = all < W.airS || top < W.highM ? 0 : 0.4 + 0.6 * Math.min(1, (all - W.airS) / W.moreS);
+        const room = big * Math.max(0, Math.min(1, (left - W.backS) / W.fullS)), hard = Math.max(0, (Math.abs(steer) - W.from) / (1 - W.from));
         const want = Math.sign(steer) * hard * room * W.mostDeg * Math.PI / 180, now = vehicle.whipAngle;
         vehicle.whipAngle += (want - now) * (1 - Math.exp(-dt / (Math.abs(want) > Math.abs(now) ? W.outS : W.homeS)));
     }

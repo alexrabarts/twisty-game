@@ -3744,6 +3744,8 @@ class Vehicle {
         if (grab > 0) turn *= 1 - 0.4 * grab;
         if (this.crashed) return;
         this.yawAngle += v * turn * deltaTime;
+        // (a berm turns whoever rides up it: TrailWorks.turnAt)
+        if (trail && v > 1 && this.projection && this.projection.index >= 0) this.yawAngle += trail.turnAt(this.projection, v, this.yawAngle) * load / v * deltaTime;
         if (hold > 0 || this.slideAngle !== 0) {
             const over = hold > 0 ? Math.max(0, used - (1 - world.slideOnset * hold)) : 0;
             let want = Math.sign(turn) * Math.min(world.slideMaxDeg * Math.PI / 180, world.slideGain * over * hold);
@@ -5851,6 +5853,35 @@ class Vehicle {
         return true;
     }
 
+    // A wheel against the timber of a trail (TrailWorks.edgeAt): the side of a deck, the face of a drop, the back of a
+    // wooden berm. The bicycle is put out of it and turned along it, and a hard one is a fall (2 m/s more than a wall's,
+    // Pedals wall.slowMs: most of the timber is no higher than the knee)
+    meetEdge(dt) {
+        const works = this.environment.trail, pos = this.position, half = this.wheelbase / 2;
+        if (!works || this.crashed) return false;
+        const sin = Math.sin(this.yawAngle), cos = Math.cos(this.yawAngle), route = this.environment.route, at = this.edgeLoc || (this.edgeLoc = {});
+        // (the front wheel's height is that of the slope the bicycle stood on a step ago: a ramp's, or a steep trail's)
+        const slope = !this.isJumping && this.groundUnder ? this.groundUnder.slope : 0;
+        const hit = [0, half].map((m) => { const p = route.project(pos.x + sin * m, pos.z + cos * m, { index: this.currentRoadSegment }, at); return p.index >= 0 ? works.edgeAt(p.s, p.lateral, pos.y + m * slope) : null; }).find(Boolean);
+        if (!hit) return false;
+        pos.x += hit.nx * hit.m;
+        pos.z += hit.nz * hit.m;
+        const into = -(sin * hit.nx + cos * hit.nz);
+        if (into <= 0) return true;
+        const rule = this.worldPhysics.wallBrush;
+        if (this.speed * into >= ((rule && rule.slowMs) || 0) + 2) {
+            this.hitFrom(hit.nx, hit.nz);
+            this.worldCrash('Hit the side of a wooden track', null, 'wall');
+            this.velocity.set(hit.nx * this.speed * 0.2, 0.5, hit.nz * this.speed * 0.2);
+            return true;
+        }
+        // (it comes round along the timber, to the side it was going, and never stands there stuck)
+        const left = Math.sin(Math.atan2(hit.nx, hit.nz) - this.yawAngle) >= 0 ? 1 : -1, along = Math.sqrt(1 - into * into);
+        this.yawAngle += left * Math.min(Math.asin(Math.min(1, into)) + 0.02, 5 * dt);
+        this.speed = Math.max(Math.min(this.speed, 1.5), this.speed * (1 - (1 - along) * Math.min(1, 12 * dt)));
+        return true;
+    }
+
     worldGroundUnder(out) {
         const pos = this.position, half = this.wheelbase / 2;
         const sin = Math.sin(this.yawAngle), cos = Math.cos(this.yawAngle);
@@ -5874,6 +5905,7 @@ class Vehicle {
     worldContact(dt) {
         const pos = this.position;
         const air = Vehicle.AIR, g = air.gravity;
+        if (this.freeGround && this.meetEdge(dt) && this.crashed) return;
         const under = this.worldGroundUnder(this.groundUnder || (this.groundUnder = { y: 0, slope: 0 }));
         const c = this.groundContact || (this.groundContact = { on: false, x: 0, z: 0, y: 0, vy: 0, pitch: 0, rate: 0, groundPitch: 0, climbed: 0, load: 1 });
         const vg = this.speed * under.slope;
