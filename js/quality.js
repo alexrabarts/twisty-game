@@ -66,48 +66,50 @@ const Quality = {
     // The frame time rules, in milliseconds. A frame is the time between two animation frames (what the rider sees);
     // its work is the time from the frame's start to the end of its draw call (the CPU side, which a screen at its
     // refresh rate hides). The ladder reads a window of windowMs at a time, by its median frame:
-    //   down   the median over downMs for downWindows windows running: one level down
+    //   down   the median over downMs for downWindows windows running: one level down. The line is 40 frames a second (the
+    //          owner, 2027-01-01: "that feels good to me and i think is a good trade-off vs 60 fps"), a hair over its 25 ms
+    //          so that a steady 40 on a 120 Hz screen holds. On a 60 Hz screen the median passes it as the mean does: when
+    //          half the frames take two refreshes
     //   up     the median at the budget (within upSlack) with its work under upWorkShare of the budget, for upWindows
-    //          windows running: one level up. Up is slow and down is quick: a dropped frame costs more than a
-    //          sharper one gains
+    //          windows running: one level up. So a level goes at 40 and another is only tried from 60: between them nothing
+    //          moves
     //   grace  nothing is read for changeGraceMs after a level changes (a new level compiles and settles), nor for
     //          spikeGraceMs after a frame over pauseMs or a hold (a pause or a ride's start). A frame over spikeMs, or
     //          one that built more than buildMs of the world, stays in its window: the median shrugs off the odd one,
     //          so a phone that stalls often still steps down. A frame that built is left out of the median, and a
     //          window that held either never counts toward a step up
-    //   retry  a level that fails within retryMs of a step up to it is blocked from the next step up for blockMs,
-    //          twice as long at each failure up to blockMaxMs: a level that is just too slow is never tried in a loop
+    //   rest   a level left for being too slow is not tried again for blockMs, twice as long each time up to blockMaxMs,
+    //          however long it had held: a ride from a village to the open road and back does not change it each time
     RULES: {
         budgetMs: 1000 / 60,
-        downMs: 1000 / 48,
+        downMs: 1000 / 39,
         upSlack: 1.1,
         upWorkShare: 0.6,
         windowMs: 1000,
-        downWindows: 2,
-        upWindows: 5,
+        downWindows: 3,
+        upWindows: 8,
         changeGraceMs: 1500,
         spikeMs: 100,
         pauseMs: 1000,
         spikeGraceMs: 2000,
         buildMs: 6,
-        retryMs: 10000,
         blockMs: 60000,
-        blockMaxMs: 480000
+        blockMaxMs: 960000
     },
 
     // The sharpness (class Sharpness): the share of the canvas's pixels a side the frame is drawn at. It moves many times
     // for each step of the ladder, as a change of it needs no shader and costs no frame (measured on both renderers,
     // 26 December 2026), and a step of it is too small to see. In windows of windowMs of steady frames:
-    //   down    lateShare of the frames over the ladder's downMs: `down` times the share; a median over hardMs: `hard`
-    //   up      cleanWindows windows running with no late frame: `up` times the share. An up that is late again within
+    //   down    lateShare of the frames over the ladder's downMs: `down` times the share; hardShare of them and a median over hardMs: `hard`
+    //   up      cleanWindows windows running with no late frame and a median under upMs: `up` times the share. An up that is late again within
     //           failMs goes back, and that share is not tried again for retryMs, twice as long each time to retryMaxMs
     //   floor   the least it goes to: floorShare of the level's own pixel ratio, and never under leastRatio
     //   stuck   it helps only where the graphics card is what is slow. With the frame's own work over workShare of it,
     //           or a fall to helpShare that did not take helpMs off the median, the share goes back to what it was and
     //           rests for restMs: the ladder takes over, whose trees and draws are the processor's
     SHARPNESS: {
-        windowMs: 250, leastFrames: 6, lateShare: 0.25, down: 0.94, hard: 0.85, hardMs: 30,
-        cleanWindows: 4, up: 1.03, failMs: 1500, retryMs: 5000, retryMaxMs: 40000,
+        windowMs: 250, leastFrames: 6, lateShare: 0.5, down: 0.94, hard: 0.85, hardMs: 30, hardShare: 0.8,
+        cleanWindows: 6, upMs: 20, up: 1.03, failMs: 1500, retryMs: 5000, retryMaxMs: 40000,
         floorShare: 0.7, leastRatio: 0.75, workShare: 0.8, helpShare: 0.86, helpMs: 1, restMs: 20000
     },
     // How long the sun's shadows and the bloom take to go before a level without them, and to come with one (s)
@@ -269,7 +271,6 @@ class QualityLadder {
         this.auto = Math.max(0, Math.min(levels.length - 1, start));
         this.fixed = null;
         this.graceUntil = now + rules.changeGraceMs;
-        this.lastUpAt = -Infinity;
         // A level's blocks: index -> { until, strikes }
         this.blocks = new Map();
         this.changes = [];
@@ -375,14 +376,13 @@ class QualityLadder {
     step(by, now) {
         const r = this.rules;
         const from = this.auto;
-        if (by < 0 && now - this.lastUpAt < r.retryMs) {
+        if (by < 0) {
             const block = this.blocks.get(from) || { until: 0, strikes: 0 };
             block.until = now + Math.min(r.blockMaxMs, r.blockMs * 2 ** block.strikes);
             block.strikes++;
             this.blocks.set(from, block);
         }
         this.auto = from + by;
-        if (by > 0) this.lastUpAt = now;
         this.over = 0;
         this.good = 0;
         this.hold(now, r.changeGraceMs);
@@ -454,13 +454,13 @@ class Sharpness {
         this.clearWindow(now);
         if (now < this.restUntil) return false;
         const before = this.share;
-        if (late >= w.frames.length * r.lateShare) this.down(frame, work, now);
-        else if (late === 0) this.up(now);
+        if (late >= w.frames.length * r.lateShare) this.down(frame, work, now, late >= w.frames.length * r.hardShare);
+        else if (late === 0 && frame <= r.upMs) this.up(now);
         else this.clean = 0;
         return this.share !== before;
     }
 
-    down(frame, work, now) {
+    down(frame, work, now, most = true) {
         const r = this.rules;
         this.clean = 0;
         if (this.raised && now - this.raised.at < r.failMs) {
