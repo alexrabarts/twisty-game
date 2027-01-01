@@ -3557,7 +3557,8 @@ void main() {`)
                 if (y < w.top && Math.abs(ox * cos - oz * sin) <= w.across / 2 + margin && Math.abs(ox * sin + oz * cos) <= w.along / 2 + margin) return w;
             }
         }
-        return null;
+        // (and the dry-stone walls that hold the ways to the houses: AccessWorld.solidAt)
+        return this.ways ? this.ways.solidAt(x, z, margin, y) : null;
     }
 
     // A house model's extent on the ground, measured once: [width (x), depth (z)] and the middle [x, z]

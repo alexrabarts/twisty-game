@@ -5401,3 +5401,12 @@ stops the game's loop never builds a far tile's water: call `Effects.frame` ther
 Checks: the quick tests keep their old red rows (`world-structures` 3, `world-access` 3, `world-stop-scene` 1,
 `world-carpark-cover` 3, `world-tunnels` goeschenen-susten 1; the last two checked on the build before). Seen in WebGL and
 WebGPU. Frame time not measured.
+
+## Sweep of 2027-01-01, seventeenth batch: large lift stations, the bunker's ground, walls under drives, the cat
+
+- A chairlift station with a mapped outline of 260 m2 or more is drawn as a hall. The Oberalp station was one 25 x 37 m roof on four posts.
+- The bunker's entrance hall lies under land that runs into the hill (`WorldSights.mound`), in the land's own material and colour. Its model had an olive slab on top, now removed.
+- The dry-stone walls that hold up drives are solid from below (`AccessWorld.solidAt`, asked through `Scenery.edgeAt`). The test is by height, so a bike on the drive is over them. Counted over ten legs: 2,994 walls, none inside a carriageway. A bank at 1:1 is still ridden over.
+- The cat at the Innertkirchen restaurant is one skin with a striped coat (metaballs, 1,886 triangles). It was ellipsoids stuck into each other. `restaurant.glb` stays within its 800 KB limit, by 1.5 KB: the next piece needs room made first.
+
+Looked at in WebGL and WebGPU. Frame time not measured. Nobody has ridden into one of the walls by hand; the test asks the collider directly.

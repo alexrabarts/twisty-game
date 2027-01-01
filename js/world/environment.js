@@ -490,6 +490,8 @@ class WorldEnvironment {
         this.placeMesh = new PlaceMesh(this.places, this.route, this.stopAreas);
         this.group.add(this.placeMesh.group);
         this.scenery.props = this.placeMesh;
+        // (the walls that hold the ways to the houses are solid from below: Scenery.edgeAt)
+        this.scenery.ways = this.access;
         if (this.carPark) {
             yield;
             this.carPark.build((x, z) => this.ground.groundY(x, z, null));

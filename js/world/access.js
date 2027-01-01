@@ -29,6 +29,8 @@ class WorldAccess {
     // On a slope nearly as steep as itself a bank runs on down it, a metre of fill 5 m long, a skin of earth over the
     // crags: one longer than `BANK_LONG_M`, and over twice as long as the way is high there, is a low wall instead
     static get BANK_LONG_M() { return 3; }
+    // A way's wall this high is solid to what comes at it from below; a lower one is a step a bike rides up
+    static get WALL_SOLID_M() { return 0.5; }
     static get HASH_M() { return 32; }
     // Each kind's surface bits for RoadMesh's ribbon (js/world/surfaces.js), by the file's surface name
     static surfaceBits(name) {
@@ -500,6 +502,7 @@ class AccessWorld {
         const built = AccessWorld.merge(parts);
         built.bank = AccessWorld.bankGeometry(banks, downs, this.shade, this.landAt);
         built.wall = AccessWorld.wallGeometry(walls);
+        built.solids = walls.flatMap(w => w.solids);
         return built;
     }
 
@@ -532,7 +535,7 @@ class AccessWorld {
 
     // The banks and the faces of a way's rows, both sides: {bank, wall} positions of their triangles
     static bank(rows, landAt = null) {
-        const bank = [], wall = [], bankDown = [], wallFace = [];
+        const bank = [], wall = [], bankDown = [], wallFace = [], solids = [];
         for (const sign of [-1, 1]) {
             const ends = rows.map(row => AccessWorld.closure(row, sign, landAt));
             const along = [0];
@@ -548,6 +551,9 @@ class AccessWorld {
                     bankDown.push(0, 0, 1, 0, 1, 1);
                     continue;
                 }
+                // (as a box: what a bike on the land below it rides into, AccessWorld.solidAt)
+                const high = Math.max(p.top[1] - pf[1], q.top[1] - qf[1]) - WorldAccess.BANK_INTO_M, dx = q.top[0] - p.top[0], dz = q.top[2] - p.top[2], run = Math.hypot(dx, dz);
+                if (high >= WorldAccess.WALL_SOLID_M && run > 0.05) solids.push({ x: p.top[0] + dx / 2, z: p.top[2] + dz / 2, heading: Math.atan2(dx, dz), along: run, across: 0.2, top: Math.min(p.top[1], q.top[1]) - 0.3, foot: Math.min(pf[1], qf[1]) - 1, label: 'wall' });
                 // (wound to face out of the way, or the stone is lit from its back)
                 const a = { at: p.top, u: along[k], h: rows[k].heading }, b = { at: q.top, u: along[k + 1], h: rows[k + 1].heading }, c = { ...b, at: qf }, d = { ...a, at: pf };
                 for (const v of sign > 0 ? [a, c, b, a, d, c] : [a, b, c, a, c, d]) {
@@ -556,7 +562,7 @@ class AccessWorld {
                 }
             }
         }
-        return { bank, wall, bankDown, wallFace };
+        return { bank, wall, bankDown, wallFace, solids };
     }
 
     // The faces of the ways (`walls`: what bank gives of each) as dry-stone walls, in the road works' stone
@@ -666,6 +672,18 @@ class AccessWorld {
         }
     }
 
+    // The wall under a way at (x, z), within `margin` of its face, for wheels at height `y`: a bike on the way is over its
+    // top, one on the land below rides into it
+    solidAt(x, z, margin = 0, y = -Infinity) {
+        for (const w of this.solids || []) {
+            const ox = x - w.x, oz = z - w.z, reach = w.along / 2 + margin + 0.2;
+            if (ox > reach || ox < -reach || oz > reach || oz < -reach || y >= w.top || (y !== -Infinity && y < w.foot)) continue;
+            const cos = Math.cos(w.heading), sin = Math.sin(w.heading);
+            if (Math.abs(ox * cos - oz * sin) <= w.across / 2 + margin && Math.abs(ox * sin + oz * cos) <= w.along / 2 + margin) return w;
+        }
+        return null;
+    }
+
     // Builds the ribbons round (x, z) at once (a probe, a test, the first frame)
     settle(position) {
         this.building = null;
@@ -678,6 +696,7 @@ class AccessWorld {
         const old = [this.bankMesh, this.wallMesh];
         this.mesh = this.bankMesh = this.wallMesh = null;
         this.builtAt = at;
+        this.solids = built.solids || [];
         this.meshTriangles = built.triangles + (built.bank ? built.bank.attributes.position.count / 3 : 0) + (built.wall ? built.wall.attributes.position.count / 3 : 0);
         if (built.wall) {
             this.wallMesh = RoadMesh.mesh(built.wall, 'access-walls', RoadMesh.stoneMaterial());

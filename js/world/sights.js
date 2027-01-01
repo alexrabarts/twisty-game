@@ -74,6 +74,7 @@ class WorldSights {
                     ...[-10.2, -3, 4.2].flatMap(x => [-24.2, -9.8].map(z => ({ x, z, along: 0.2, across: 0.2, label: 'pillar' })))
                 ],
                 plots: [{ x: -4, z: 4, along: 20, across: 34 }, { x: -2, z: -14, along: 24, across: 34 }],
+                mound: true,
                 pieces: [['front', 0, 0, 0], ['pad', -3, -17, 0, 0.02], ['net', -3, -17, 0], ...Array.from({ length: 12 }, (_, k) => ['leaf', 5.35 - k * 10.7 / 12, 0.25, 0])]
             }),
             chalet: Object.freeze({
@@ -433,11 +434,41 @@ class WorldSights {
             }
         }
         if (this.film) group.userData.flags = WorldFlags.fly(this.film, spots, group, group.position);
+        if (site.mound) group.add(this.mound(site, base));
         this.standBikes(site, group, base);
         if (this.env.group) this.env.group.add(group);
         if (this.env.onMeshBuilt) this.env.onMeshBuilt(group);
         this.addSolids();
         return group;
+    }
+
+    // The earth over a hall built into a slope: from the front's top edge up and back, and down into the land at both
+    // sides and behind, in the land's own colours and material (the model's own was one olive slab with its edge in the air)
+    mound(site, base) {
+        const smooth = t => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+        const noise = (u, w) => Math.sin(u * 1.7 + w * 0.9) * 0.5 + Math.sin(u * 0.61 - w * 1.3 + 2) * 0.5;
+        const foot = typeof this.env.edgeFoot === 'function' ? this.env.edgeFoot(new Set()) : null;
+        const point = (u, w) => {
+            const p = WorldSights.at(site, -u, w), land = this.env.ground.tileHeight(p.x, p.z);
+            const edge = u < 7 ? 6 : u < 16 ? 4.75 : 4.7 - 0.1 * (u - 16), back = smooth(w / 7);
+            const top = base + edge * (1 - back) + 5.7 * back - 0.15 + (w - 1) * 0.34 + noise(u, w) * 0.16 * smooth((w - 1) / 3);
+            const out = smooth(Math.max((-6.5 - u) / 6, (u - 18) / 8, (w - 7) / 11));
+            return [p.x, Number.isFinite(land) ? Math.max(land - 0.3, top * (1 - out) + (land - 0.3) * out) : top, p.z];
+        };
+        const positions = [], shades = [], uvs = [], us = [], ws = [1, 1.8, 2.8, 4, 5.5, 7, 9, 11, 13, 15.5, 18];
+        for (let u = -12.5; u <= 26; u += 1.1) us.push(u);
+        for (let i = 0; i + 1 < us.length; i++) for (let k = 0; k + 1 < ws.length; k++) {
+            const a = point(us[i], ws[k]), b = point(us[i + 1], ws[k]), c = point(us[i + 1], ws[k + 1]), d = point(us[i], ws[k + 1]);
+            for (const q of [a, b, c, a, c, d]) { positions.push(q[0] - site.x, q[1] - base, q[2] - site.z); shades.push(...RoadMesh.landTint(foot, q)); uvs.push(q[0] / 4, q[2] / 4); }
+        }
+        const geometry = RoadMesh.geometry(positions, shades);
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geometry.userData.linearColors = true;
+        const mesh = RoadMesh.mesh(geometry, 'sight:mound', RoadMesh.apronMaterial());
+        mesh.castShadow = true;
+        mesh.userData.skipCulling = true;
+        mesh.frustumCulled = false;
+        return mesh;
     }
 
     // Paint on the ground lies as the ground does: the turn of a piece whose up is the slope of the 4 m round it

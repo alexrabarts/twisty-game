@@ -21,6 +21,8 @@ class WorldCableCars {
     // its cabins are the model file's, past it the plain parts (a tenth of the triangles: a gondola line holds fifty
     // cabins and more)
     static get NEAR_M() { return 1200; }
+    // The largest outline a chairlift's open shelter has, in square metres; past it the station is a hall
+    static get SHELTER_M2() { return 260; }
     static get CABIN_M() { return 450; }
     // The stand-in colour of the faces the game paints in a model (tools/blender/cablecars.py PAINT), sRGB
     static get PAINT() { return [0xA6 / 255, 0x26 / 255, 0x1F / 255]; }
@@ -794,7 +796,9 @@ if (vSurf > 1.5 && vSurf < 2.5) {
         }
         // (which ends of the box the ropes come through: toward the next point, and for a middle station both)
         const ends = index === 0 ? [1] : index === line.points.length - 1 ? [-1] : [-1, 1];
-        if (line.kind === 'chair') {
+        // (a chairlift's station in a building of the map's is a hall: drawn as a shelter it was a roof of 25 by 37 m on
+        // four posts, the Oberalp's)
+        if (line.kind === 'chair' && box.w * box.d < WorldCableCars.SHELTER_M2) {
             b.box(box.x, box.z, foot, floor + 0.05, box.w + 0.4, box.d + 0.4, yaw, C.plinth, { top: false });
             // (the open shelter: four posts, a flat roof over the wheel, an operator's hut at the side)
             for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {

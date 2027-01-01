@@ -23,7 +23,7 @@ from mathutils import Vector
 
 import common
 import village_houses as vh
-from village_kit import Frame, Shape, finish, hexc, scale
+from village_kit import Frame, Shape, finish, hexc, mix, scale
 
 SEED = 1172
 BUDGET = 16000
@@ -386,43 +386,104 @@ def parasol():
 
 
 def cat():
-    """A cat sitting, ginger over white, 0.42 m high, its face toward -z."""
+    """A cat sitting, ginger over white, 0.42 m high, its face toward -z: one skin over balls that melt together
+    (metaballs), its coat by where it lies on the body. Ellipsoids stuck into each other read as a toy."""
     sh = Shape("cat", SEED + 8)
     sh.rounded = True
-    white, dark = hexc(0xE8E2D8), hexc(0x2C2620)
+    white, pale, dark, stripe = hexc(0xE4DDD1), hexc(0xC98B52), hexc(0x14100C), scale(GINGER, 0.5)
 
-    def ball(c, r, colour, rows=12, sides=20):
-        """An ellipsoid; `colour` is a function of the way out of it."""
+    def skin(parts, fine, target):
+        """The melted surface of `parts` [(x, y, z, rx, ry, rz)] as triangles, in the file's frame."""
+        data = bpy.data.metaballs.new("cat")
+        data.resolution = data.render_resolution = fine
+        data.threshold = 0.12
+        for x, y, z, rx, ry, rz in parts:
+            e = data.elements.new(type="ELLIPSOID")
+            e.co, e.radius, e.stiffness = (x, y, z), 1.0, 6.0
+            most = max(rx, ry, rz) * 1.28
+            e.radius = most
+            e.size_x, e.size_y, e.size_z = rx * 1.28 / most, ry * 1.28 / most, rz * 1.28 / most
+        o = bpy.data.objects.new("cat", data)
+        bpy.context.scene.collection.objects.link(o)
+        bpy.context.view_layer.update()
+        mesh = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        bpy.data.objects.remove(o)
+        body = bpy.data.objects.new("cat_skin", mesh)
+        bpy.context.scene.collection.objects.link(body)
+        mesh.calc_loop_triangles()
+        cut = body.modifiers.new("cut", "DECIMATE")
+        cut.ratio = min(1.0, target / max(1, len(mesh.loop_triangles)))
+        bpy.context.view_layer.update()
+        done = body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        done.calc_loop_triangles()
+        out = [[Vector(done.vertices[v].co) for v in t.vertices] + [Vector(t.normal)] for t in done.loop_triangles]
+        bpy.data.objects.remove(body)
+        return out
+
+    def chain(points, n=5):
+        out = []
+        for a, b in zip(points, points[1:]):
+            for k in range(n):
+                t = k / n
+                out.append(tuple(a[i] + (b[i] - a[i]) * t for i in range(3)) + (a[3] + (b[3] - a[3]) * t,) * 3)
+        return out
+
+    parts = [
+        # (the haunch and belly, the long back up to the shoulders, the chest)
+        (0, 0.105, 0.075, 0.088, 0.1, 0.1), (0, 0.19, 0.035, 0.066, 0.09, 0.07), (0, 0.235, -0.01, 0.056, 0.07, 0.056), (0, 0.19, -0.04, 0.05, 0.08, 0.045),
+        # (the neck and the skull, the cheeks)
+        (0, 0.285, -0.03, 0.042, 0.045, 0.042), (0, 0.343, -0.052, 0.05, 0.043, 0.05), (0, 0.33, -0.085, 0.032, 0.026, 0.03),
+    ]
+    for s in (1, -1):
+        parts += [(0.062 * s, 0.085, 0.045, 0.045, 0.075, 0.075), (0.072 * s, 0.022, -0.02, 0.022, 0.017, 0.052)]
+        parts += chain([(0.03 * s, 0.17, -0.05, 0.027), (0.029 * s, 0.09, -0.072, 0.019), (0.029 * s, 0.03, -0.08, 0.017)]) + [(0.03 * s, 0.014, -0.096, 0.019, 0.013, 0.026)]
+    tail = [(0.05, 0.03, 0.15, 0.022), (0.115, 0.022, 0.115, 0.02), (0.14, 0.02, 0.04, 0.018), (0.125, 0.02, -0.04, 0.017), (0.07, 0.02, -0.105, 0.014)]
+
+    def coat(p, tails=False):
+        if tails:
+            ring = math.sin(math.atan2(p.z - 0.02, p.x) * 17)
+            return stripe if ring > 0.45 else GINGER
+        face = p.y > 0.29
+        if face:
+            # (white round the mouth and up between the eyes, the brow striped)
+            if p.z < -0.075 and (p.y < 0.338 or abs(p.x) < 0.007 + max(0, 0.37 - p.y) * 0.2):
+                return white
+            if p.y > 0.362 and math.sin(abs(p.x) * 330) > 0.35:
+                return stripe
+            return GINGER
+        front = p.z < -0.045 - (0.02 if p.y < 0.1 else 0) or (p.z < -0.02 and abs(p.x) < 0.045)
+        if front or p.y < 0.03:
+            return white
+        wave = math.sin(p.y * 95 + abs(p.x) * 24 + math.sin(p.z * 40) * 0.8)
+        return stripe if wave > 0.5 and p.z > -0.02 else mix(GINGER, pale, max(0, min(1, (0.1 - p.y) * 8)))
+
+    for a, b, c, n in skin(parts, 0.011, 1280):
+        sh.face([a, b, c], [sh.jitter(coat(p), 0.03) for p in (a, b, c)], n)
+    for a, b, c, n in skin(chain(tail, 7), 0.011, 250):
+        sh.face([a, b, c], [coat(p, True) for p in (a, b, c)], n)
+
+    def ball(c, r, colour, rows, sides):
         c = Vector(c)
         at = lambda i, k: Vector((math.sin(math.pi * i / rows) * math.cos(2 * math.pi * k / sides), math.cos(math.pi * i / rows), math.sin(math.pi * i / rows) * math.sin(2 * math.pi * k / sides)))
         for i in range(rows):
             for k in range(sides):
                 ways = [at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)]
-                if i == 0:
-                    ways = ways[1:]
-                elif i == rows - 1:
-                    ways = ways[:3]
-                mid = sum(ways, Vector()) / len(ways)
-                sh.face([c + Vector((v.x * r[0], v.y * r[1], v.z * r[2])) for v in ways], sh.jitter(colour(mid), 0.02), mid)
+                ways = ways[1:] if i == 0 else ways[:3] if i == rows - 1 else ways
+                sh.face([c + Vector((v.x * r[0], v.y * r[1], v.z * r[2])) for v in ways], colour, sum(ways, Vector()) / len(ways))
 
-    ball((0, 0.13, 0.05), (0.1, 0.14, 0.13), lambda v: GINGER if v.y > 0.1 and v.z > -0.35 else white)
-    ball((0, 0.2, -0.03), (0.07, 0.12, 0.075), lambda v: white if v.z < 0.1 else GINGER)
-    ball((0, 0.345, -0.055), (0.058, 0.052, 0.058), lambda v: white if v.z < -0.3 and abs(v.x) < 0.45 else GINGER)
-    for x in (-0.036, 0.036):
-        pts = [(x - 0.02, 0.38, -0.05), (x + 0.02, 0.38, -0.05), (x * 1.15, 0.43, -0.045)]
-        sh.face(pts, GINGER, (0, 0, -1))
-        sh.face([(p[0], p[1], p[2] + 0.012) for p in pts], GINGER, (0, 0, 1))
-        ball((x * 0.62, 0.355, -0.103), (0.0105, 0.009, 0.007), lambda v: hexc(0xA8B04A), rows=6, sides=10)
-        ball((x * 0.62, 0.355, -0.1085), (0.0032, 0.0075, 0.003), lambda v: hexc(0x101010), rows=4, sides=6)
-        sh.tube((x, 0.0, -0.085), (x, 0.16, -0.05), 0.018, 0.022, white, sides=10)
-        ball((x, 0.012, -0.095), (0.02, 0.014, 0.028), lambda v: white, rows=6, sides=10)
-    # The muzzle, two cheeks and the nose between
-    for x in (-0.013, 0.013):
-        ball((x, 0.327, -0.105), (0.017, 0.013, 0.014), lambda v: white, rows=6, sides=10)
-    ball((0, 0.338, -0.1175), (0.0065, 0.0045, 0.004), lambda v: hexc(0xC98A80), rows=5, sides=8)
-    points = [(0.08, 0.025, 0.13), (0.15, 0.02, 0.06), (0.14, 0.02, -0.05), (0.07, 0.02, -0.1)]
-    for a, b in zip(points, points[1:]):
-        sh.tube(a, b, 0.02, 0.018, GINGER, sides=10)
+    for s in (1, -1):
+        # (an ear: a hollow cone set into the skull, its inside pink, its tip out and a little forward)
+        base, tip = Vector((0.0285 * s, 0.372, -0.046)), Vector((0.042 * s, 0.42, -0.05))
+        side, deep = Vector((0.023, -0.009 * s, 0)), Vector((0, 0, 0.013))
+        rim = [base + side * math.cos(t) + deep * math.sin(t) for t in (2 * math.pi * k / 10 for k in range(10))]
+        for k in range(10):
+            a, b = rim[k], rim[(k + 1) % 10]
+            mid = (a + b) / 2 - base
+            front = mid.z < -0.004
+            sh.face([a, b, tip], hexc(0xC79384) if front else GINGER, (mid.x, 0.004, mid.z))
+        ball((0.021 * s, 0.351, -0.0995), (0.0098, 0.0088, 0.0065), hexc(0x9DA04A), 6, 10)
+        ball((0.0216 * s, 0.351, -0.1048), (0.0033, 0.0075, 0.0022), dark, 4, 6)
+    ball((0, 0.3365, -0.1155), (0.0055, 0.0038, 0.0035), hexc(0xB97C72), 5, 8)
     return sh
 
 
