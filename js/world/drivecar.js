@@ -44,6 +44,11 @@ class CarPhysics {
             // at a speed, how far the front wheels follow the car's way by themselves (not at all: the player saw it as help)
             // and with the hands turning them that way, and the side grip the throttle takes from the rear in a bend
             free: { past: 1.25, trail: 0, caught: 1, loose: 0.2 },
+            // A slide that is caught: steered against over `from` rad it is, and from then the tail comes in at `in` times its
+            // angle each second and no faster (it swung past the middle and out on the other side), held this hard (1/s2).
+            // The opposite lock still held fades within `near` rad of straight, and counts again `restS` after.
+            // Towards `lost` rad it is too late: that is a spin
+            caught: { from: 0.07, in: 3.2, hold: 14, near: 0.22, restS: 0.5, lost: 1.1 },
             // A doughnut: full lock and full throttle held for `holdS` below `belowMs` say that a spin is meant, and nobody
             // catches the tail then. How fast the car comes round (rad/s), and how hard that is held (1/s2)
             loop: { holdS: 0.5, belowMs: 13, turn: 2.3, pull: 5, steer: 0.1 }
@@ -92,7 +97,7 @@ class CarPhysics {
     // On the ground at (x, z), rolling straight
     place({ x, z, yaw, speed = 0 }) {
         const C = CarPhysics.SPEC;
-        Object.assign(this, { x, z, yaw, vf: speed, vs: 0, turn: 0, y: 0, vy: 0, pitch: 0, roll: 0, pitchV: 0, rollV: 0, steer: 0, gear: 1, rpm: C.idle, shiftT: 0, sinceShift: 9, throttle: 0, brake: 0, hand: 0, ask: 0, topS: 0, backS: 0, air: 0, accel: 0, side: 0, helped: 0, loop: 0, loopS: 0, free: false });
+        Object.assign(this, { x, z, yaw, vf: speed, vs: 0, turn: 0, y: 0, vy: 0, pitch: 0, roll: 0, pitchV: 0, rollV: 0, steer: 0, gear: 1, rpm: C.idle, shiftT: 0, sinceShift: 9, throttle: 0, brake: 0, hand: 0, ask: 0, topS: 0, backS: 0, air: 0, accel: 0, side: 0, helped: 0, loop: 0, loopS: 0, free: false, over: null, caught: 0 });
         for (const w of this.wheels) {
             w.ground = w.next = this.heightAt(w, x, z, null);
             w.spin = speed / C.tyreM;
@@ -164,6 +169,7 @@ class CarPhysics {
     // One step of the game: `told` {steer: 1 to the left, throttle, brake, hand}, each 0 to 1
     step(dt, told) {
         const C = CarPhysics.SPEC, N = 8, h = dt / N, { world } = this;
+        if (this.over) return this.roll3(dt);
         const s = Math.sin(this.yaw), c = Math.cos(this.yaw), wx = this.vf * s + this.vs * c, wz = this.vf * c - this.vs * s;
         this.shift(dt, told);
         const back = this.gear < 0, throttle = back ? told.brake : told.throttle, brake = back ? told.throttle : told.brake;
@@ -191,12 +197,18 @@ class CarPhysics {
         const askS = away ? C.letGoS * (1 + far) : C.askS[0] + (C.askS[1] - C.askS[0]) * far, most = dt / askS;
         this.ask += Math.max(-most, Math.min(most, told.steer - this.ask));
         this.slide = v > 3 ? Math.atan2(this.vs - this.turn * this.rear, v) : 0;
+        const K = C.caught, drifts = v > 4 ? Math.atan2(this.vs, v) : 0;
+        if (Math.abs(drifts) > K.from && told.steer * drifts > 0 && !(this.hand > 0) && !this.loop) this.caught = K.restS * Math.sign(drifts);
+        else if (this.caught && (Math.abs(drifts) < 0.05 || drifts * this.caught < 0 || this.hand > 0)) this.caught = this.hand > 0 || told.steer * this.caught < -0.3 ? 0 : Math.sign(this.caught) * Math.max(0, Math.abs(this.caught) - dt);
+        // (steered into it again: the player wants the slide)
+        else if (this.caught && told.steer * drifts < -0.3) this.caught = 0;
 
         const vf0 = this.vf;
         for (let k = 0; k < N; k++) this.substep(h, (k + 1) / N, throttle, brake);
         for (const w of this.wheels) w.ground = w.next;
         this.accel += ((this.vf - vf0) / dt - this.accel) * Math.min(1, dt * 8);
         this.air = this.wheels.every(w => w.load <= 0) ? this.air + dt : 0;
+        if (this.tips()) this.turnOver();
         // (it stands: no creep down a hill with the foot off, as with the handbrake on)
         if (!throttle && Math.abs(this.vf) < 0.25 && Math.abs(this.vs) < 0.25) { this.vf *= 0.5; this.vs *= 0.5; this.turn *= 0.5; for (const w of this.wheels) w.spin *= 0.5; }
     }
@@ -215,7 +227,8 @@ class CarPhysics {
         // The pedal and the wheel share the grip (envelope); the rear tyres turn with what they have to, and brake with the rest
         const has = (w) => C.grip[w.axle] * w.grip * (1 - C.loadFade * (w.load / w.rest - 1)) * w.load;
         const wants = brake * C.brakes[0] / C.bite / R / Math.max(1, has(W[0]) + has(W[1])), ends = CarPhysics.envelope(Math.abs(this.ask), Math.min(1.2, wants) * (1 - C.yields * Math.min(1, Math.abs(this.ask))));
-        const slip = this.ask * (Math.abs(this.ask) > 0.01 ? ends.turn / Math.abs(this.ask) : 1) * C.slipSide[0] * 0.98 * Math.max(0, 1 - over * 5 * into) + out * Math.min(0.12, over * 0.55);
+        const drift = v > 4 ? Math.atan2(this.vs, v) : 0, eases = this.caught && this.ask * this.caught > 0 ? Math.max(0, Math.min(1, drift * Math.sign(this.caught) / C.caught.near)) : 1;
+        const slip = this.ask * eases * (Math.abs(this.ask) > 0.01 ? ends.turn / Math.abs(this.ask) : 1) * C.slipSide[0] * 0.98 * Math.max(0, 1 - over * 5 * into) + out * Math.min(0.12, over * 0.55);
         // (left to themselves the front wheels would not stop the car swinging about its own tail at speed: the hands hold them
         // against any turning that is more or less than the bend asked for needs)
         const calm = Math.min(1, v / 25) * Math.max(0, 1 - Math.abs(slide) / 0.2) * follow, wanted = this.ask * ends.turn / Math.max(0.01, Math.abs(this.ask), ends.turn) * C.grip[0] * 0.86 * 9.81 / Math.max(8, v);
@@ -223,7 +236,7 @@ class CarPhysics {
         const aims = (front + Math.max(-1.05 * C.slipSide[0], Math.min(1.05 * C.slipSide[0], slip + hold))) * follow + this.ask * C.steerMost * (1 - follow);
         // (without the help the hands turn the wheels and nothing else does: no slip counted out, no opposite lock but the
         // player's own)
-        const F = C.free, by = this.ask * Math.min(C.steerMost, C.slipSide[0] * F.past + C.wheelbase * C.grip[0] * 9.81 / Math.max(9, v * v)) * (Math.abs(this.ask) > 0.01 ? Math.max(0.5, ends.turn / Math.abs(this.ask)) : 1);
+        const F = C.free, by = this.ask * eases * Math.min(C.steerMost, C.slipSide[0] * F.past + C.wheelbase * C.grip[0] * 9.81 / Math.max(9, v * v)) * (Math.abs(this.ask) > 0.01 ? Math.max(0.5, ends.turn / Math.abs(this.ask)) : 1);
         const raw = by + front * follow * (this.ask * front > 0 ? F.caught : F.trail * (1 - Math.abs(this.ask)));
         // (in a doughnut the front wheels are what the car turns about: they are held, `steer` into it)
         const from = this.free ? raw : aims, aim = from + (this.ask * C.loop.steer - from) * this.loop;
@@ -303,6 +316,11 @@ class CarPhysics {
         const speed = this.speed;
         ahead -= C.drag * speed * this.vf;
         left -= C.drag * speed * this.vs;
+        // The slide that was caught comes in and stays in: its turning is held to the path's own and what closes the angle
+        if (this.caught && up > 0 && !(this.air > 0)) {
+            const path = left / C.kg / Math.max(5, v), keeps = Math.max(-2.5, Math.min(2.5, path + C.caught.in * drift));
+            yaw += C.yawTurn * C.caught.hold * Math.max(0, Math.min(1, (C.caught.lost - Math.abs(drift)) / 0.5)) * (keeps - this.turn);
+        }
         // The stability control: well past the slide the driver wants it brakes single wheels against the turn, and it damps
         // the swing back. Off with the handbrake up
         this.helped = 0;
@@ -332,6 +350,49 @@ class CarPhysics {
         this.z += h * (this.vf * c - this.vs * s);
     }
 
+    // Whether the springs' small angles no longer do: leaning far from the ground under it, or in the air and turning
+    tips() {
+        if (typeof CarTumble === 'undefined') return false;
+        const C = CarPhysics.SPEC, [a, b, c, d] = this.wheels.map(w => w.ground), flies = this.air > 0.06;
+        const pitch = this.pitch - Math.atan((c + d - a - b) / 2 / C.wheelbase), roll = this.roll - Math.atan((a + c - b - d) / 2 / C.trackFront);
+        return Math.max(Math.abs(pitch), Math.abs(roll)) > (flies ? 0.4 : 0.55) || (flies && Math.max(Math.abs(this.pitchV), Math.abs(this.rollV)) > 1.5);
+    }
+
+    turnOver() {
+        if (!this.over && typeof CarTumble !== 'undefined') this.over = new CarTumble(this);
+        return this.over;
+    }
+
+    // A step off its wheels (CarTumble). The place, the way and the turning stay this class's own, so a wall or another
+    // vehicle pushes it as before; the heading goes on by the turning alone, or it would jump half a circle end over end
+    roll3(dt) {
+        const C = CarPhysics.SPEC, T = this.over, way = this.way();
+        T.p[0] = this.x; T.p[2] = this.z;
+        T.v[0] = way.x; T.v[2] = way.z;
+        T.w[1] += this.turn - T.told;
+        const lands = T.step(dt, (x, z) => this.world.height(x, z), this.world.grip(this.x, this.z));
+        [this.x, this.y, this.z] = T.p;
+        this.turn = T.told = T.w[1];
+        this.yaw += this.turn * dt;
+        this.vy = T.v[1];
+        this.air = T.touching ? 0 : this.air + dt;
+        this.throttle = this.brake = this.ask = this.steer = this.loop = this.loopS = this.slide = this.accel = this.side = 0;
+        this.rpm += (C.idle - this.rpm) * Math.min(1, dt * 4);
+        this.blocked = false;
+        for (const w of this.wheels) { w.slides = w.slip = 0; w.turned = (w.turned + w.spin * dt) % (2 * Math.PI); }
+        if (lands) {
+            const at = T.angles(), v = [...T.v];
+            Object.assign(this, { yaw: at.yaw, pitch: at.pitch, roll: at.roll, pitchV: 0, rollV: 0, over: null, gear: 1, air: 0 });
+            this.go(v[0], v[2]);
+            for (const w of this.wheels) {
+                const p = this.spot(w, this.x, this.z, this.yaw);
+                w.ground = w.next = this.world.height(p.x, p.z);
+                w.travel = w.rate = 0;
+                w.spin = this.vf / C.tyreM;
+            }
+        } else this.go(T.v[0], T.v[2]);
+    }
+
     // The way it goes over the ground, and set from it
     way() {
         const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
@@ -358,6 +419,8 @@ class DriveCar {
             corners: [[0.84, 2.05], [-0.84, 2.05], [0, 2.2], [0.88, 0.7], [-0.88, 0.7], [0.88, -0.7], [-0.88, -0.7], [0.84, -2.0], [-0.84, -2.0], [0, -2.2]], bumperM: 0.5,
             // Closing faster than this on another vehicle is a wreck, with a rider or a cyclist sooner; it is over after a while
             hardMs: 8, riderMs: 5, wreckS: 5, heightM: 2,
+            // Closing faster than this on a wall or a vehicle the car leaves its wheels
+            upsetMs: 13,
             // Put back on the road it goes through the others for a moment, as the bike does
             clearS: 3,
             // Tipped this far, or this far over the ground and still, for so long: put back on the road
@@ -425,10 +488,11 @@ class DriveCar {
         else {
             this.looseN = 0;
             P.step(dt, told);
+            this.scraped();
             this.loose = this.looseN > 2;
             this.hitWalls();
             this.hitTraffic();
-            if (!this.wreck) { this.leaveMarks(); this.leaves(dt); }
+            if (!this.wreck) { if (!P.over) this.leaveMarks(); this.leaves(dt); }
         }
         this.tell();
         if (this.gearbox) {
@@ -449,7 +513,7 @@ class DriveCar {
         if (!v.prevRenderPos) v.prevRenderPos = v.position.clone();
         else v.prevRenderPos.copy(v.position);
         v.prevRenderYaw = v.yawAngle;
-        if (this.wreck) {
+        if (this.wreck && !this.wreck.flew && !P.over) {
             v.position.set(g.position.x, g.position.y - DriveCar.RULE.hubM, g.position.z);
             v.yawAngle = g.rotation.y;
             v.speed = 0;
@@ -474,7 +538,7 @@ class DriveCar {
 
     pose() {
         const P = this.physics;
-        return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, roll: P.roll, travel: P.wheels.map(w => w.travel),
+        return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, over: P.over ? [...P.over.q] : null, pitch: P.pitch, roll: P.roll, travel: P.wheels.map(w => w.travel),
             // (how far the body leans on its springs, each way)
             leanPitch: ((P.wheels[0].travel + P.wheels[1].travel) - (P.wheels[2].travel + P.wheels[3].travel)) / 2 / CarPhysics.SPEC.wheelbase, leanRoll: ((P.wheels[1].travel + P.wheels[3].travel) - (P.wheels[0].travel + P.wheels[2].travel)) / 2 / CarPhysics.SPEC.trackRear };
     }
@@ -484,12 +548,22 @@ class DriveCar {
         const car = this.car, g = car.carGroup, P = this.physics, C = CarPhysics.SPEC;
         if (!this.dressed) this.dressed = typeof CarModels === 'undefined' || !!car.modelled || CarModels.dress(car) === true;
         this.vehicle.group.visible = false;
-        if (this.wreck) return;
+        if (this.wreck && !this.wreck.flew && !P.over) return;
         const now = this.pose(), was = this.was || now, mix = (a, b) => a + (b - a) * share;
         const yaw = mix(was.yaw, now.yaw), pitch = mix(was.pitch, now.pitch), roll = mix(was.roll, now.roll), s = Math.sin(yaw), c = Math.cos(yaw);
         // (the model's own middle is halfway between its axles, the body's nearer the rear one)
         const back = C.wheelbase / 2 - this.physics.front, hub = C.heightM - C.tyreM;
         g.rotation.order = 'YXZ';
+        if (now.over) {
+            // (the whole rotation: the nearer way between the two steps, and the model's middle from the weight's)
+            const last = was.over || CarTumble.from(was.yaw, was.pitch, was.roll), sign = last.reduce((sum, each, i) => sum + each * now.over[i], 0) < 0 ? -1 : 1;
+            const q = last.map((each, i) => each * sign * (1 - share) + now.over[i] * share), size = Math.hypot(...q), turned = q.map(each => each / size);
+            const [x, y, z] = CarTumble.turn(turned, [0, C.tyreM - hub - DriveCar.RULE.hubM, -back]);
+            g.quaternion.set(...turned);
+            g.position.set(mix(was.x, now.x) + x, mix(was.y, now.y) + y, mix(was.z, now.z) + z);
+            g.updateMatrixWorld(true);
+            return;
+        }
         // (from behind and above a sports car hardly seems to lean: a little more of it is drawn, and the wheels stay put)
         const more = DriveCar.RULE.leanMore, held = v => Math.max(-0.045, Math.min(0.045, v * more)), nod = held(mix(was.leanPitch, now.leanPitch)), tip = held(mix(was.leanRoll, now.leanRoll));
         g.rotation.set(pitch + nod, yaw, roll + tip);
@@ -550,7 +624,31 @@ class DriveCar {
             if (!(out.closing > 0)) continue;
             this.take(out.a);
             this.blow(out.closing, worst, out.a.crush);
+            if (!P.over) this.upset(out.closing, worst.nx, worst.nz);
         }
+    }
+
+    // A hard blow lifts the car and turns it over the thing it ran into, sooner from the side than head-on: below the
+    // bumpers it stops, and the rest goes on. (nx, nz) points away from the thing
+    upset(closing, nx, nz) {
+        const P = this.physics, R = DriveCar.RULE, past = closing - R.upsetMs;
+        if (!(past > 0)) return false;
+        const T = P.turnOver(), side = Math.abs(nx * Math.cos(P.yaw) - nz * Math.sin(P.yaw)), turn = Math.min(5, past * (0.07 + 0.2 * side));
+        if (T) T.kick([0, Math.min(4, 0.6 + past * 0.11), 0], [-nz * turn, 0, nx * turn]);
+        return !!T;
+    }
+
+    // On its roof or its side: what strikes the ground hard is bent and heard
+    scraped() {
+        const T = this.physics.over, P = this.physics;
+        if (!T || !(T.hardest > 2.5)) return;
+        const [x, y, z] = CarTumble.turn(T.q, T.hit), damage = this.t - (this.bentT || -1) > 0.15 ? this.damage() : null;
+        if (damage) {
+            this.bentT = this.t;
+            this.draw(1);
+            damage.hit({ point: new THREE.Vector3(P.x + x, P.y + y, P.z + z), dir: new THREE.Vector3(0, 1, 0), depth: Math.min(0.22, T.hardest * 0.022), parts: 0, broad: 1.4 });
+        }
+        this.blow(T.hardest);
     }
 
     // What a blow leaves on it: its panels bent, and the sound
@@ -613,13 +711,37 @@ class DriveCar {
         car.currentSegment = Math.floor(this.env.route.toUnits(this.vehicle.routeS || 0));
         car.currentSpeed = Math.max(0, P.vf);
         car.lapse = null;
-        this.wreck = { scene: game.traffic.wrecks.crash(car, other, at), t: 0 };
+        const scene = game.traffic.wrecks.crash(car, other, at), mine = scene.bodies.find(one => one.other === car);
+        this.wreck = { scene, mine, t: 0 };
+        // (thrown over: the scene has the other one and its people, and this car goes on as a body of its own)
+        if (mine) {
+            P.go(mine.vx, mine.vz);
+            P.turn = Math.max(-5, Math.min(5, P.turn + mine.spin));
+            this.upset(scene.closing, at.nx, at.nz);
+        }
         this.blow(9);
     }
 
     stepWreck(dt) {
         this.wreck.t += dt;
         const g = this.car.carGroup, P = this.physics;
+        if (P.over) {
+            P.step(dt, {});
+            this.scraped();
+            this.hitWalls();
+            const { mine } = this.wreck, way = P.way();
+            if (mine) Object.assign(mine, { vx: way.x, vz: way.z, spin: P.turn });
+            this.wreck.flew = true;
+            if (P.over ? P.over.stillS > DriveCar.RULE.hungS || this.wreck.t > 14 : this.wreck.t > DriveCar.RULE.wreckS) this.putBack();
+            return;
+        }
+        if (this.wreck.flew) {
+            // (back on its wheels it stands on the brakes until the wreck is over)
+            P.step(dt, { steer: 0, throttle: 0, brake: P.vf > 0.5 ? 1 : 0, hand: 0 });
+            this.hitWalls();
+            if (this.wreck.t > DriveCar.RULE.wreckS) this.putBack();
+            return;
+        }
         P.x = g.position.x; P.z = g.position.z; P.yaw = g.rotation.y; P.y = g.position.y - DriveCar.RULE.hubM + CarPhysics.SPEC.heightM;
         P.vf = P.vs = P.turn = 0;
         if (this.wreck.t > DriveCar.RULE.wreckS || !this.game.traffic.wrecks.scenes.includes(this.wreck.scene)) this.putBack();
@@ -642,7 +764,7 @@ class DriveCar {
         const wet = !lost && typeof OnFootSession !== 'undefined' && Math.floor(this.t * 6) !== Math.floor((this.t - 1 / 60) * 6) && OnFootSession.inWater(env, P.x, P.z) && P.y - CarPhysics.SPEC.heightM < ground.groundY(P.x, P.z, null) + 0.4;
         const past = Number.isFinite(s) && (s > env.endS - 5 || s < env.startS - 60);
         const over = P.y - CarPhysics.SPEC.heightM - this.height(P.x, P.z);
-        const hung = Math.max(Math.abs(P.pitch), Math.abs(P.roll)) > R.tippedRad || (over > R.hungM && P.speed < 2);
+        const hung = P.over ? P.over.stillS > 0 || P.over.t > 14 : Math.max(Math.abs(P.pitch), Math.abs(P.roll)) > R.tippedRad || (over > R.hungM && P.speed < 2);
         this.hungS = hung ? (this.hungS || 0) + dt : 0;
         if (lost || wet || past || this.hungS > R.hungS) this.putBack();
     }
