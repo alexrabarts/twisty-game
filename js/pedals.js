@@ -35,6 +35,7 @@ class Pedals {
                 crank: Object.freeze([0, 0.34, -0.185]), arm: 0.17, pedalX: 0.145, sole: Cyclists.BIKE.sole,
                 seat: Object.freeze({ hips: Object.freeze([1.07, -0.36]), lean: 0.66, wrist: Object.freeze([0.33, 1.072, 0.18]) }),
                 air: Object.freeze({ noseDeg: 35, tailDeg: 50, roughNoseDeg: 62, roughTailDeg: 75, sideDeg: 62, roughLoss: 0.06 }),
+                wall: Object.freeze({ slowMs: 6, closeMax: 5 }),
                 // `hop`: the rider squats into the seat while the key is down, all the way in chargeS, and letting go jumps the
                 // bicycle off the ground at leastMs to mostMs (m/s up); mostMs is 0.9 m. Let go up to lateS after the wheels
                 // left a lip it still counts. `nose` (rad/s) is how the front comes up first
@@ -73,7 +74,9 @@ class Pedals {
     world(base) {
         const R = Pedals.RULE, K = this.kind;
         const offroad = K.land && base.offroad ? { offroad: Object.freeze({ ...base.offroad, ...K.land, top: Object.freeze({ ...base.offroad.top, ...K.top }) }) } : {};
-        return { ...base, idleSpeed: 0, engineBrake: R.roll, engineBrakeMax: R.rollMostMs2, rollDecel: R.rollMostMs2, ...offroad, ...K.world };
+        // (a wall met below K.wall's speeds stops or turns it and nobody falls, as a wall at walking pace does any bike)
+        const walls = K.wall && base.wallBrush ? { wallBrush: Object.freeze({ ...base.wallBrush, ...K.wall }) } : {};
+        return { ...base, idleSpeed: 0, engineBrake: R.roll, engineBrakeMax: R.rollMostMs2, rollDecel: R.rollMostMs2, ...offroad, ...walls, ...K.world };
     }
 
     // The rules of a landing (Vehicle.AIR) as this bicycle has them
@@ -109,7 +112,7 @@ class Pedals {
         return true;
     }
 
-    // Whether it may go where it likes: a cut across the land is let be, and only the time is lost (Game.checkWorldRun)
+    // Whether it may go where it likes: a leg is ridden by the road or across the land, and the time counts (Game.roaming)
     get roams() { return !!this.kind.land; }
 
     // The acceleration of a full push at speed v (m/s2), the air and the slope not yet taken off

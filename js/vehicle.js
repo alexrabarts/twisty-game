@@ -5600,6 +5600,8 @@ class Vehicle {
         const pass = this.worldPhysics && typeof ground.passRideY === 'function' ? ground.passRideY(loc, this.position.y) : null;
         if (pass !== null) return pass;
         let zone = ground.zoneAt(loc, ground.halfRoad(loc));
+        const free = this.freeGround ? this.freeZone(zone, loc) : null;
+        if (free) return free.y;
         if (this.worldPhysics) zone = this.worldZone(zone, loc);
         // A side road past the ride's carriageway is its own surface (WorldGround.heightAt reads WorldGround.sideRoadY),
         // not the ride's height beside it: near a junction the two are the same, a side road far from the ride is not
@@ -5731,6 +5733,70 @@ class Vehicle {
     // The physics' ground under a world bike now (into `out`): its middle `y`, the slope along the heading between the
     // two contacts a wheelbase apart (`slope`, rise over run). A contact read steeper than GROUND.steepMost from the
     // middle is against a face (a wall's foot, a parapet, a lip), not under the tyre: the line goes on from the middle
+    // Whether the bike rides the drawn ground wherever it is: the trail bicycle, which goes where it likes (Game.roaming).
+    // The other bikes' rules are the ride's: past its edge there is a wall, a drop or open land, and a bike that stands
+    // somewhere else on the slope, between two hairpins or under one, was put up or down 4 to 16 m to that road's height
+    get freeGround() {
+        return !!(this.worldPhysics && this.pedals && this.pedals.roams && !this.options.crew);
+    }
+
+    // FREE: metres over a tube's road from which a bike is on the hill over it; the most the bike may be over and under
+    // the road and still meet a wall at its edge (from on top of the wall it rides off it), and how deep that wall is;
+    // metres under a deck from which it is under it; and the step up in the ground that is a face, over `climb` of run
+    static get FREE() { return Vehicle.freeRule || (Vehicle.freeRule = Object.freeze({ tubeM: 5.5, wallUpM: 1, wallDownM: 1.5, wallDeepM: 1.5, deckM: 2.5, faceM: 0.9, climb: 1.5 })); }
+
+    // The ground and the zone of a free rider at `loc`: {zone, y}, or null where the ride's own rule holds (in a tube, and
+    // at a wall beside the road for a bike on the road)
+    freeZone(zone, loc, roadY = loc.roadY) {
+        const ground = this.environment.ground, F = Vehicle.FREE;
+        if (!Number.isFinite(roadY) || typeof ground.heightAt !== 'function' || typeof ground.landY !== 'function') return null;
+        const half = ground.halfRoad(loc), reach = Math.abs(loc.lateral), up = this.position.y - roadY, at = ground.position(loc);
+        const out = this.freeOut || (this.freeOut = { zone: null, y: 0 });
+        const land = () => {
+            out.y = ground.landY(at.x, at.z, roadY);
+            out.zone = { kind: 'runoff', side: ground.openSide, sign: zone.sign, start: 0 };
+            return out;
+        };
+        if (ground.roofedAt(loc)) {
+            if (up < F.tubeM && reach <= half + WorldGround.BENCH_M + F.wallDeepM) return null;
+            if (reach <= half + WorldGround.WORKS_REACH_M) return land();
+        }
+        if (reach <= half) {
+            if (up < -F.deckM && ground.landY(at.x, at.z, roadY) < roadY - F.deckM) return land();
+            out.y = roadY;
+            out.zone = zone;
+            return out;
+        }
+        if (zone.kind === 'wall' && up < F.wallUpM && up > -F.wallDownM && reach <= zone.start + F.wallDeepM) return null;
+        const place = this.freeLoc || (this.freeLoc = {});
+        Object.assign(place, { index: loc.index, lateral: loc.lateral, along: loc.along, t: loc.t, roadY, width: undefined, flags: loc.flags, x: at.x, z: at.z });
+        out.y = ground.heightAt(place, false);
+        // (a side road on its deck over the bike)
+        if (out.y > this.position.y + F.deckM && ground.sideRoadY(at.x, at.z) !== null && ground.landY(at.x, at.z, roadY) < out.y - F.deckM) return land();
+        out.zone = zone.kind === 'road' ? zone : this.worldSurface({ kind: 'runoff', side: ground.openSide, sign: zone.sign, start: zone.start }, place);
+        return out;
+    }
+
+    // A free rider against a face: the ground under the wheels is faceM or more higher a step on (the outer side of a
+    // wall, a deck's abutment). Under wallBrush.slowMs the bicycle stops there, and faster it is a crash. Whether it was
+    meetFace(c, y, dt) {
+        const F = Vehicle.FREE, pos = this.position, ran = Math.hypot(pos.x - c.x, pos.z - c.z);
+        if (!Number.isFinite(c.under) || !(y > c.under + F.faceM + F.climb * ran) || !(y > pos.y + F.faceM)) return false;
+        pos.x = c.x;
+        pos.z = c.z;
+        const sin = Math.sin(this.yawAngle), cos = Math.cos(this.yawAngle), rule = this.worldPhysics.wallBrush;
+        if (this.speed >= ((rule && rule.slowMs) || 0)) {
+            this.hitFrom(-sin, -cos);
+            this.worldCrash('Hit the wall', null, 'wall');
+            this.velocity.set(-sin * this.speed * 0.2, 0.5, -cos * this.speed * 0.2);
+            return true;
+        }
+        this.speed = 0;
+        this.velocity.x = this.velocity.z = 0;
+        if (this.isJumping) pos.y = Math.max(c.under, pos.y - Vehicle.AIR.gravity * dt * dt);
+        return true;
+    }
+
     worldGroundUnder(out) {
         const pos = this.position, half = this.wheelbase / 2;
         const sin = Math.sin(this.yawAngle), cos = Math.cos(this.yawAngle);
@@ -5775,8 +5841,10 @@ class Vehicle {
         // GROUND.steepMost): not land the bike rides off but two surfaces of the data meeting (a track over the land, a
         // zone's edge). The wheels go down onto it as the height used to (no throw), and a drop's edge is a crash of its
         // own (checkWallCollision)
+        if (this.freeGround && this.meetFace(c, under.y, dt)) return;
         const ran = Math.hypot(pos.x - c.x, pos.z - c.z);
-        const stepped = Number.isFinite(c.under) && under.y < c.under - Vehicle.GROUND.steepMost * ran - this.airTravel();
+        // (a free rider goes off the edge of whatever it is, and flies)
+        const stepped = !this.freeGround && Number.isFinite(c.under) && under.y < c.under - Vehicle.GROUND.steepMost * ran - this.airTravel();
         c.under = under.y;
         c.x = pos.x;
         c.z = pos.z;
@@ -6518,7 +6586,8 @@ class Vehicle {
         this.landSteep = steep;
         const land = this.landValues();
         // (in the air neither clock runs: the land under a flight is not ridden. A landing on it starts them again)
-        this.landSteepS = steep > land.landSteepSlope && !aloft ? this.landSteepS + deltaTime : 0;
+        // (a free rider slides down what is too steep to hold, and flies off an edge: freeGround)
+        this.landSteepS = steep > land.landSteepSlope && !aloft && !this.freeGround ? this.landSteepS + deltaTime : 0;
         this.landFastS = this.speed > land.landCrashSpeed && !aloft ? this.landFastS + deltaTime : 0;
         if (this.landSteepS >= world.landSteepS) {
             this.worldCrash(this.landAlong < -land.landSteepSlope ? 'Went over the edge of a steep drop' : 'Rode onto a slope too steep to hold', null, this.landAlong < -land.landSteepSlope ? 'drop' : 'steep');
@@ -6537,6 +6606,8 @@ class Vehicle {
     // the foot of the wall that holds it, which is as thick there as it is drawn: `foot` is its outer face (m from the
     // ride's line). A bike that slides on its side stops 2 * WALL_BACK_M before it: its rider lies up to that far ahead of it
     worldZone(zone, loc, roadY = loc.roadY, body = null) {
+        const free = body === null && this.freeGround ? this.freeZone(zone, loc, roadY) : null;
+        if (free) return free.zone;
         const y = body === null ? this.position.y : body, foot = y < roadY - Vehicle.SLIDE_CLIMB_M;
         // On a side road that passes over or under the ride, nothing of the ride's stands in the way
         const over = this.environment.ground;
