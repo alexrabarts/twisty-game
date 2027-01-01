@@ -187,6 +187,35 @@ describe('the stepping', () => {
         expect(ladder.changes.length).toBeLessThanOrEqual(8);
     });
 
+    // A 60 Hz screen shows a frame for one refresh or two: `fps` is the share of each
+    const screen60 = (fps) => { let owed = 0; return () => { owed += 60 / fps; const n = Math.floor(owed + 1e-9); owed -= n; return n * 1000 / 60; }; };
+
+    test.each([[60, 0], [50, 0], [45, 0], [42, 0], [36, 1], [30, 1]])('on a 60 Hz screen %i frames a second: the level goes down only under 40', (fps, down) => {
+        const { ladder } = make();
+        ride(ladder, 0, 20, screen60(fps), () => 12);
+        expect(ladder.level < TOP ? 1 : 0).toBe(down);
+    });
+
+    test('a steady 40 on a 120 Hz screen holds', () => {
+        const { ladder } = make();
+        const random = seeded(5);
+        ride(ladder, 0, 60, () => 25 + 0.4 * (random() - 0.5), () => 12);
+        expect(ladder.level).toBe(TOP);
+    });
+
+    test('a ride that is heavy for 30 s in every 90 settles instead of changing at each village', () => {
+        const { ladder } = make();
+        let t = 0;
+        // (a level is 5 ms of a frame: the top is too slow in a village, the one under it is not)
+        const frame = () => (t % 90000 < 30000 && ladder.level === TOP ? 31 : 1000 / 60);
+        while (t < 900000) { const f = frame(); ladder.sample(f, 6, t += f); }
+        // Fifteen minutes, ten villages: ten downs and ten ups under the old rules
+        expect(ladder.changes.length).toBeLessThanOrEqual(8);
+        // The sharper level is tried again more and more seldom
+        const ups = ladder.changes.filter(c => c.to > c.from).map(c => c.at);
+        for (let i = 2; i < ups.length; i++) expect(ups[i] - ups[i - 1]).toBeGreaterThan(ups[i - 1] - ups[i - 2]);
+    });
+
     test('a level just too slow for the device is not tried again and again', () => {
         // The device holds 60 frames a second at level 1 and below, and 40 at level 2 and above
         const { ladder } = make(0);
