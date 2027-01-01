@@ -230,6 +230,7 @@ class Game {
         this.input = new InputHandler();
         // The sound (js/sound.js): its settings are its own (Sound.SETTINGS), kept in localStorage
         this.soundManager = new SoundManager();
+        this.input.hearOf(this.soundManager);
         this.hud = new Hud(document, window);
         // The graphics level (js/quality.js) before the tuning panel, which shows its control
         this.startQuality();

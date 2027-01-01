@@ -683,7 +683,9 @@ const UiIcons = {
         down: '<path d="M5 9l7 7 7-7"/>',
         wheelie: '<circle cx="6" cy="17" r="3"/><circle cx="18" cy="9" r="3"/><path d="M6 17L18 9"/>',
         flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
-        pause: '<path d="M9 5v14M15 5v14"/>'
+        pause: '<path d="M9 5v14M15 5v14"/>',
+        sound: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>',
+        mute: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'
     },
 
     svg(name, className = 'icon') {

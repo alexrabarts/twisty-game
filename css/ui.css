@@ -1223,11 +1223,11 @@ body.touch .speed-fill {
     stroke-width: 8;
 }
 
-/* The touch hint stands over the steering buttons and the two round buttons, left of the throttle column */
+/* The touch hint stands over the steering buttons and the three round buttons, left of the throttle column */
 body.touch .hud-hint {
     left: var(--edge-left);
     right: calc(12px + 68px + 12px + env(safe-area-inset-right, 0px));
-    bottom: calc(12px + 48px + 12px + 48px + 12px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(12px + 3 * (48px + 12px) + env(safe-area-inset-bottom, 0px));
     max-width: none;
     text-align: center;
     font-size: var(--fs-xs);
@@ -1331,6 +1331,11 @@ body.touch:not(.pad) .hud-hint .hint-touch {
 /* Pause, above the camera button (js/virtualcontrols.js); it shares the camera button's look and hiding rules */
 .virtual-button-pause {
     bottom: calc(12px + 48px + 12px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Sound on or off, above pause */
+.virtual-button-sound {
+    bottom: calc(12px + 2 * (48px + 12px) + env(safe-area-inset-bottom, 0px));
 }
 
 /* The on-screen stick (js/virtualcontrols.js ThumbStick), on foot and for the steering: a ring where the thumb landed */
@@ -4815,13 +4820,41 @@ body.on-foot .virtual-button-camera {
     outline: none;
 }
 
-/* Over the on-screen controls and their hint on a touch screen: it lay on the camera button */
+/* On a touch screen at the foot, out of the view of the rider (the owner, 2027-01-01): over the steering on a phone held
+   upright, left of the round buttons, and between the two thumbs on one held on its side */
 body.touch .drone-hint {
-    bottom: calc(200px + env(safe-area-inset-bottom, 0px));
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    bottom: calc(12px + 68px + 12px + env(safe-area-inset-bottom, 0px));
+    transform: none;
+    justify-content: flex-start;
+    padding: 6px;
+    max-width: calc(100vw - 2 * 12px - 12px - 68px - 12px - 48px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
 }
 
-@media (orientation: landscape) and (max-height: 500px) {
-    body.touch .drone-hint { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+/* (over the ring of the stick) */
+body.touch-analogue .drone-hint {
+    bottom: calc(136px + env(safe-area-inset-bottom, 0px));
+}
+
+/* One thing at a time there */
+body.touch:has(> .drone-hint) .hud-hint,
+body:has(> #replay-hint) #foot-hint {
+    display: none;
+}
+
+/* (the button says it) */
+body.touch #replay-hint span {
+    display: none;
+}
+
+@media (orientation: landscape) {
+    body.touch .drone-hint,
+    body.touch-analogue .drone-hint {
+        left: 50%;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        transform: translateX(-50%);
+        max-width: calc(100vw - 2 * 170px);
+    }
 }
 
 /* (a button's own display showed one with nothing to do: an empty green box on foot) */

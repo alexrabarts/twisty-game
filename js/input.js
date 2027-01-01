@@ -376,12 +376,20 @@ class InputHandler {
         return false;
     }
 
+    // The game's sound, for the speaker button of the on-screen controls, whether they are there yet or not
+    hearOf(sounds) {
+        this.sounds = sounds;
+        if (this.virtualControls) this.virtualControls.hearOf(sounds);
+    }
+
     // On-screen buttons only on touch-first devices; a touch screen on a
     // laptop gets them at its first touch
     setupMobileControls() {
         if (typeof VirtualControls === 'undefined') return;
         const create = () => {
-            if (!this.virtualControls) this.virtualControls = new VirtualControls();
+            if (this.virtualControls) return;
+            this.virtualControls = new VirtualControls();
+            this.virtualControls.hearOf(this.sounds);
         };
         if (typeof HudRules !== 'undefined' && !HudRules.isTouch(window)) {
             window.addEventListener('touchstart', create, { once: true, passive: true });

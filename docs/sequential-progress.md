@@ -5470,3 +5470,14 @@ The owner: "make sure the auto graphics mode is suitably debounced so we don't f
 - The sharpness goes down when half the frames are late (it was a quarter), and comes back after 1.5 s of frames under 20 ms (it was 1 s of frames that were not late).
 - New tests: 36 to 60 frames a second on a 60 Hz screen, a steady 40 on a 120 Hz screen, and a 15 minute ride that is heavy for 30 s in every 90.
 - Not measured on a phone.
+
+## Sound and offers on a phone (2027-01-01)
+
+- A phone had no way to the sound but the settings, and the game starts muted. A speaker button now stands over pause. It
+  switches the sound inside the tap itself (`click`), not through the key of the next frame: a phone's browser lets sound
+  start only inside a tap. It follows the setting, whatever changes it (`SoundManager.watchSettings`).
+- The offers ("Replay", "Get off", the drone) stood 200 px up, over the rider. They now stand at the foot: over the
+  steering on a phone held upright, between the thumbs on one held on its side. The replay's offer is its button alone.
+  Only one thing stands there at a time.
+- Measured on 390 x 844, 360 x 640 and 844 x 390, with buttons and with the stick: the offer touches no control. Not tried on
+  a real phone.

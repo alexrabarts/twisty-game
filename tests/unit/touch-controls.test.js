@@ -91,3 +91,33 @@ describe('the slider', () => {
         expect([input.getThrottleInput(), input.getBrakeInput()]).toEqual([0, 0]);
     });
 });
+
+// (the owner, 2027-01-01: a phone had no way to sound but the settings, and the game starts muted)
+describe('the speaker button', () => {
+    const sounds = () => ({
+        enabled: false, watchers: [],
+        watchSettings(fn) { this.watchers.push(fn); return () => { this.watchers = this.watchers.filter(w => w !== fn); }; },
+        toggleSound() { this.enabled = !this.enabled; this.watchers.forEach(fn => fn('muted')); }
+    });
+
+    test('switches the sound inside the tap itself, and says what a tap does next', () => {
+        const mine = sounds(), says = [];
+        controls.soundButton.setAttribute = (name, value) => { if (name === 'aria-label') says.push(value); };
+        controls.hearOf(mine);
+        controls.soundButton.fire('click', {});
+        expect(mine.enabled).toBe(true);
+        controls.soundButton.fire('click', {});
+        expect(mine.enabled).toBe(false);
+        expect(says).toEqual(['Unmute', 'Mute', 'Unmute']);
+    });
+
+    test('follows a change made elsewhere, and lets go of the sound with the controls', () => {
+        const mine = sounds(), says = [];
+        controls.hearOf(mine);
+        controls.soundButton.setAttribute = (name, value) => { if (name === 'aria-label') says.push(value); };
+        mine.toggleSound();
+        expect(says).toEqual(['Mute']);
+        controls.destroy();
+        expect(mine.watchers).toEqual([]);
+    });
+});
