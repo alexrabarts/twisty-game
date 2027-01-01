@@ -1136,23 +1136,24 @@ vec3 tubeEmit = vec3(0.0);
             c = mix(c, vec3(0.12), band * splash * 0.62);
         }
     } else if (tubeKind == ${f(K.rock)} || tubeKind == ${f(K.shotcrete)}) {
-        vec2 p = vec2(tubeS, tubeH);
+        float rockS = mod(tubeS, 1000.0);
+        vec2 p = vec2(rockS, tubeH);
         float tone = tubeFbm(p * 0.45 + 11.0);
         float speck = tubeNoise(p * 9.0);
         if (tubeKind == ${f(K.rock)}) {
             // granite gneiss: blotches of grey and brown, darker cracks, rusty seepage, wet patches
-            float beds = tubeNoise(vec2(tubeS * 0.12 + tubeH * 0.3, tubeH * 0.5));
-            float crack = 1.0 - abs(2.0 * tubeNoise(vec2(tubeS * 0.45 + tubeH * 0.2, tubeH * 0.9 - tubeS * 0.1) + tubeNoise(p * 0.3) * 1.5) - 1.0);
+            float beds = tubeNoise(vec2(rockS * 0.12 + tubeH * 0.3, tubeH * 0.5));
+            float crack = 1.0 - abs(2.0 * tubeNoise(vec2(rockS * 0.45 + tubeH * 0.2, tubeH * 0.9 - rockS * 0.1) + tubeNoise(p * 0.3) * 1.5) - 1.0);
             c *= (0.68 + 0.55 * tone) * (0.88 + 0.24 * beds) * (0.92 + 0.16 * speck * fine);
             float clump = smoothstep(0.55, 0.75, tubeNoise(p * 0.22 + 4.0));
             c *= mix(1.0, 0.72, smoothstep(0.95, 0.995, crack) * clump * fine);
             c = mix(c, c * vec3(1.04, 1.0, 0.96), smoothstep(0.55, 0.85, tubeNoise(p * 0.3 + 5.0)) * 0.3);
-            float wet = smoothstep(0.6, 0.85, tubeNoise(vec2(tubeS * 0.9 + tubeNoise(vec2(tubeH * 0.5, 2.0)), tubeH * 0.12)));
+            float wet = smoothstep(0.6, 0.85, tubeNoise(vec2(rockS * 0.9 + tubeNoise(vec2(tubeH * 0.5, 2.0)), tubeH * 0.12)));
             c *= 1.0 - 0.35 * wet;
         } else {
             // sprayed in passes: blotches of a darker and a paler mix, and the rock's shape under it
             c *= (0.74 + 0.42 * tone) * (0.92 + 0.16 * speck * fine) * (0.9 + 0.2 * smoothstep(0.3, 0.7, tubeNoise(p * 0.8 + 9.0)));
-            float wet = smoothstep(0.62, 0.85, tubeNoise(vec2(tubeS * 1.4, tubeH * 0.1)));
+            float wet = smoothstep(0.62, 0.85, tubeNoise(vec2(rockS * 1.4, tubeH * 0.1)));
             c *= 1.0 - 0.25 * wet;
         }
         // the traffic's dirt on the rock's foot too
@@ -1233,14 +1234,20 @@ vec3 tubeEmit = vec3(0.0);
         vec3 nWorld = normalize(vTubeNormal);
         bool level = abs(nWorld.y) > 0.7;
         vec3 other = level ? normalize(cross(along, vec3(0.0, 1.0, 0.0))) : vec3(0.0, 1.0, 0.0);
-        vec2 p = level ? vec2(tubeS, vTubeAux.z) : vec2(tubeS, tubeH);
+        // (the rock's metres start again every kilometre: 35 km along the ride the noise's own numbers are a tenth of its
+        // step apart, and the rock was a pattern of black squares)
+        float reliefS = rough ? mod(tubeS, 1000.0) : tubeS;
+        vec2 p = level ? vec2(reliefS, vTubeAux.z) : vec2(reliefS, tubeH);
         float e = 0.02;
         float h0 = tubeRelief(tubeKind, p);
         float gu = (tubeRelief(tubeKind, p + vec2(e, 0.0)) - h0) / e;
         float gv = (tubeRelief(tubeKind, p + vec2(0.0, e)) - h0) / e;
         vec3 tu = normalize((viewMatrix * vec4(along, 0.0)).xyz), tv = normalize((viewMatrix * vec4(other, 0.0)).xyz);
         // (the face's ways as the eye sees them: the slope bends the normal against them)
-        normal = normalize(normal - near * (gu * tu + gv * tv));
+        // (a headlight shines along the wall: at its full slope every hump threw the next one into black, a curtain's folds)
+        vec2 slope = vec2(gu, gv);
+        if (rough) slope *= 0.5 / (1.0 + 0.6 * length(slope));
+        normal = normalize(normal - near * (slope.x * tu + slope.y * tv));
     }
 }`)
                 .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -1282,7 +1289,7 @@ totalEmissiveRadiance += tubeEmit;`)
 }`);
             LandShade.injectHaze(shader);
         };
-        material.customProgramCacheKey = () => 'world-tube-6';
+        material.customProgramCacheKey = () => 'world-tube-7';
         TubeShade.lining = material;
         return material;
     }

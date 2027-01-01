@@ -2856,6 +2856,8 @@ class WorldEnvironment {
         if (!aprons) foot.bank = (x, y, z, ox, oz) => {
             const near = landDrawn(x + ox * 0.5, z + oz * 0.5);
             if (near === null) return null;
+            // (on a dam's crest the dam's own face is under the edge: a bank there hung before it as a dark curtain)
+            if (onCrest(x, y, z, ox, oz)) return null;
             const hangs = near < y - WorldEnvironment.BANK_FROM_M - RoadMesh.APRON_UNDER_M;
             if (hangs && (facesRideWall(x, y, z, ox, oz) || byRideWall(x, y, z))) return null;
             let run = 0.1, land = landDrawn(x + ox * run, z + oz * run);

@@ -583,7 +583,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-17${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-18${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         if (RoadSurface.divert) RoadSurface.setDivert(RoadSurface.divert);
@@ -1259,7 +1259,11 @@ if (vRoadTube.y > -59.0) {
     // (in a gallery the sky comes in sideways, grey, and the road mirrors the roof, not the sky: tubeGalleryFill; the
     // road's own sky light is a dark asphalt's, so it takes 2.6 times the fill to read as the walkway beside it does)
     bool tubeGallery = abs(vRoadDay.z) > 0.5;
-    reflectedLight.indirectDiffuse = (tubeGallery ? tubeGalleryFill(reflectedLight.indirectDiffuse, tubeShare, tubeHold, 1.0, roadLat / vRoadDay.z) * mix(1.0, 2.6, tubeHold) : tubeDayLeft(mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), tubeHold), tubeShare) * mix(1.0, 2.6, tubeJoint(tubeHold, tubeShare))) + diffuseColor.rgb * tubeLight;
+    // (under the roof from its first metres what light there is comes off the walls and the land in front, grey: the open
+    // sky's own blue lay on the road there, navy between grey walls)
+    float tubeRoofed = max(tubeHold, smoothstep(-2.0, 3.0, vRoadTube.y));
+    reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722))), tubeRoofed);
+    reflectedLight.indirectDiffuse = (tubeGallery ? tubeGalleryFill(reflectedLight.indirectDiffuse, tubeShare, tubeHold, 1.0, roadLat / vRoadDay.z) * mix(1.0, 2.6, tubeHold) : tubeDayLeft(mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), tubeRoofed), tubeShare) * mix(1.0, 2.6, tubeJoint(tubeHold, tubeShare))) + diffuseColor.rgb * tubeLight;
     // (the sky's sheen held out by the roof, as the sun is: a dark tunnel's paint does not shine blue)
     tubeShare = max(tubeShare, (tubeGallery ? 0.9 : 0.97) * tubeHold);
     // (the lamps' sheen on the surface, more on a wet road, in place of the sky's)

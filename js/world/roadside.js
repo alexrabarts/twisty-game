@@ -758,7 +758,9 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
     float mine = fract(dot(root.xz, vec2(0.7548, 0.5698)));
     float ends = min(uRockReach.x, pow(max(size.x, size.z), 0.25) * uRockReach.y) * (0.75 + 0.25 * mine);
     transformed *= 1.0 - smoothstep(ends * 0.5, ends, distance(root, eye));
-    vRockPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+    // (from a corner of 256 m near the stone, not from the world's: 50 km out a float's step is 4 mm, a pixel's width at 5 m,
+    // and the facets' light and the crystals came out as a weave of squares)
+    vRockPos = mat3(modelMatrix) * (turn * transformed) + vec3(root.x - 256.0 * floor(root.x / 256.0), root.y, root.z - 256.0 * floor(root.z / 256.0));
 #ifdef CRAG
     // (a block's lower part is in the shade of the one under it)
     vRockFoot = transformed.y * 0.6 + 0.35;
@@ -899,7 +901,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * (0.8 + 0.2 * up));
 }`);
         };
-        material.customProgramCacheKey = () => `roadside-rock-7${crag ? 1 : 0}`;
+        material.customProgramCacheKey = () => `roadside-rock-8${crag ? 1 : 0}`;
         return LandShade.haze(material);
     },
 
