@@ -195,9 +195,10 @@ class StructureStyles {
 class StructureShade {
     // The kind of a marked part (wallFace.x less 16 times its look). Its own metres (wallFace.y): a fascia's and a
     // pier's down from their top, a soffit's in from the deck's edge, a parapet's down from its top, a portal's, a
-    // headwall's and a wing's up from the road, an arch ring's round it
+    // headwall's and a wing's up from the road, an arch ring's round it. `bare` is no stone at all: the steel, timber and
+    // painted boards of a car park's props, which share the draw of its kerbs and walls
     static get KIND() {
-        return { plain: 0, fascia: 1, soffit: 2, pier: 3, cap: 4, bearing: 5, parapet: 6, rail: 7, portal: 8, headwall: 9, wing: 10, ring: 11, coping: 12 };
+        return { plain: 0, fascia: 1, soffit: 2, pier: 3, cap: 4, bearing: 5, parapet: 6, rail: 7, portal: 8, headwall: 9, wing: 10, ring: 11, coping: 12, bare: 13 };
     }
 
     // A railing's steel on its panel (StructureBuild.parapet), in metres up from the upstand: the top rail's and the
@@ -383,6 +384,9 @@ float structRelief(float face, float kind, bool level, vec2 p) {
         if (steel.w < 0.5) discard;
         // Galvanised steel: dull, spotted, darker where water runs off the rail
         c *= steel.z * vec3(0.98, 1.0, 1.0) * (0.85 + 0.25 * landNoise(p * vec2(2.0, 9.0))) * (1.0 - 0.15 * smoothstep(0.6, 0.9, landNoise(vec2(u * 4.0, P.y * 0.5))));
+    } else if (sKind == ${f(K.bare)}) {
+        c *= 0.92 + 0.14 * landNoise(p * vec2(1.3, 6.0));
+        stoneRough = 0.6;
     } else {
         // The surface by its look: stone courses, panels or boards (an arch ring is always stone, in voussoirs)
         if (sKind == ${f(K.ring)}) {
@@ -522,7 +526,7 @@ float structRelief(float face, float kind, bool level, vec2 p) {
         return `
 {
     if (steel.w > 0.5) normal = normalize(normal * sqrt(max(0.0, 1.0 - steel.x * steel.x)) + (viewMatrix * vec4(0.0, steel.x, 0.0, 0.0)).xyz);
-    float near = steel.w > 0.5 ? 0.0 : 1.0 - smoothstep(15.0, 70.0, length(vViewPosition));
+    float near = steel.w > 0.5 || floor(vStructMark.x + 0.5) == ${StructureShade.KIND.bare}.0 ? 0.0 : 1.0 - smoothstep(15.0, 70.0, length(vViewPosition));
     if (near > 0.0) {
         float sMark = floor(vStructMark.x + 0.5);
         float sKind = mod(sMark, 16.0);
@@ -568,7 +572,7 @@ float structRelief(float face, float kind, bool level, vec2 p) {
             shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${StructureShade.GLSL}\nvoid main() {`);
         };
         const key = material.customProgramCacheKey;
-        material.customProgramCacheKey = () => `${key()}-structure-3`;
+        material.customProgramCacheKey = () => `${key()}-structure-4`;
         StructureShade.shared = material;
         return material;
     }

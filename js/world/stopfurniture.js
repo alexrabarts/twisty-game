@@ -331,7 +331,7 @@ ${shader.fragmentShader}`.replace('#include <map_fragment>', `#include <map_frag
     // laid by hand (CarPark.LOOKS): `rail` [[x, z], …] the line of a panel railing, `signs`,
     // `poles`, `walls`
     static dress(out, area, look, at, land, road, taken = []) {
-        const solids = [], meshes = [];
+        const solids = [], meshes = [], from = out.positions.length;
         if (!land) return { solids, meshes };
         const { drops, banks } = StopFurniture.sides(area, land, road);
         for (const run of drops) solids.push(...StopFurniture.steelRail(out, run, at));
@@ -350,6 +350,7 @@ ${shader.fragmentShader}`.replace('#include <map_fragment>', `#include <map_frag
         const alone = posts => posts.filter(p => !solids.some(w => Math.hypot(w.x - p.x, w.z - p.z) < (w.along + p.along) / 2));
         for (const s of (look && look.signs) || []) solids.push(...alone(StopFurniture.sign(out, { ...s, heading: Math.PI - s.bearing * Math.PI / 180 }, ground)));
         for (const s of (look && look.poles) || []) solids.push(...alone(StopFurniture.pole(out, s, ground)));
+        if (out.bare) out.bare.push([from, out.positions.length]);
         for (const w of (look && look.walls) || []) solids.push(...StopFurniture.wingWall(out, w, land));
         if (typeof THREE !== 'undefined' && banks.length) {
             const positions = [], index = [];

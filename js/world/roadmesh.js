@@ -865,6 +865,16 @@ class RoadMesh {
         return geometry;
     }
 
+    // The runs of a soup that are steel, timber or paint ([from, to] in its list of positions), marked so the structures'
+    // material lays no stone on them (StructureShade.KIND.bare)
+    static bare(geometry, runs) {
+        if (!runs || !runs.length || typeof StructureShade === 'undefined') return geometry;
+        const marks = new Float32Array(geometry.attributes.position.count * 2);
+        for (const [from, to] of runs) for (let v = from / 3; v < to / 3; v++) marks[v * 2] = StructureShade.KIND.bare;
+        geometry.setAttribute('wallFace', new THREE.BufferAttribute(marks, 2));
+        return geometry;
+    }
+
     static mesh(geometry, name, material = RoadMesh.material()) {
         const mesh = new THREE.Mesh(geometry, material);
         mesh.name = name;
