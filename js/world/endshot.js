@@ -158,6 +158,9 @@ class EndShot {
             'gotthard-north-start': Object.freeze({ x: 632.4, z: -495.2, upM: 2.1, bearing: 252, pitch: 0, hfov: 62 }),
             // From the road's corner over the yard: the hall's front, the bikes before it and the ring under its net. From
             // the yard's far side the camera came down through the net and looked out from among its poles
+            // From the road's far side: the whole yard, the inn and the hill, near enough for the fog that hides the valley. The
+            // search looked down the valley into the cloud from 90 m back, or round a neighbour's house
+            'grindelwald-scheidegg-end': Object.freeze({ x: -37235.4, z: -2395.4, upM: 5.8, bearing: 135, pitch: -7, hfov: 70 }),
             'disentis-bunker-end': Object.freeze({ x: 19406, z: 436, upM: 4.5, bearing: 58, pitch: -6, hfov: 74 })
         });
     }
@@ -1417,7 +1420,7 @@ class EndShot {
 
     static carsNear(cars, eye, yaw, pitch, vfov, aspect, visible, reach) {
         for (const c of cars) {
-            if (Math.hypot(c.x - eye.x, c.z - eye.z) > reach) continue;
+            if (Math.hypot(c.x - eye.x, c.z - eye.z) > reach * (c.near || 1)) continue;
             const s = Math.sin(c.heading), k = Math.cos(c.heading);
             for (const al of [-0.5, 0.5]) for (const ac of [-0.5, 0.5]) for (const up of [0, 1]) {
                 const q = EndShot.project(eye, yaw, pitch, vfov, aspect, { x: c.x + s * al * c.along + k * ac * c.across, y: c.y + up * c.high, z: c.z + k * al * c.along - s * ac * c.across });

@@ -147,17 +147,17 @@ class WeatherSystem {
     // The only writer of the scene fog density. The weather's density
     // replaces the part's clear-weather density by the share of weather
     // present: rain and snow at a fixed density, fog thinner as the bike climbs.
+    // The fog of a mix of weathers over the clear air's own; `elevation` 0 to 1, the share of the climb above a fog
+    static densityOf({ rain = 0, snow = 0, fog = 0, intensity = 1 }, clear = 0, elevation = 0) {
+        const strength = Math.min(1, rain + snow + fog);
+        return (clear || 0) * (1 - strength) + intensity * (0.0015 * rain + 0.002 * snow + 0.003 * (1 - elevation * 0.5) * fog);
+    }
+
     writeFogDensity() {
         const fog = this.scene.fog;
         if (!fog || fog.density === undefined) return;
-        const { rain, snow, fog: mist } = this.mix;
-        const strength = Math.min(1, rain + snow + mist);
-        const intensity = this.weatherIntensity;
-        const weather = 0.0015 * intensity * rain
-            + 0.002 * intensity * snow
-            + 0.003 * intensity * (1 - this.fogElevation * 0.5) * mist;
         // (and the inside of a sea of cloud where it is drawn flat: CloudSea.flat)
-        const density = this.originalFogDensity * (1 - strength) + weather + (this.seaFog || 0);
+        const density = WeatherSystem.densityOf({ ...this.mix, intensity: this.weatherIntensity }, this.originalFogDensity, this.fogElevation) + (this.seaFog || 0);
         // The fog's one writer is its guard: a non-finite density (a NaN bike height through fogElevation) keeps the
         // last finite one, logged once with its inputs, since bloom spreads one NaN pixel over the whole frame
         if (!Number.isFinite(density)) {

@@ -149,10 +149,15 @@ class StopScene {
 
     // The vehicles parked within CARS_M of a stop's bays, as the held view's search reads them (EndShot.carsNear)
     static get CARS_M() { return 110; }
-    static carsOf(env, stop) {
+    // (`cable` the folder's cable cars: a mast of theirs as far off as the bikes cuts the picture in two, as at Grindelwald)
+    static carsOf(env, stop, cable = null) {
         const parked = env.carPark && env.carPark.parked, at = stop.slots && stop.slots[0];
-        if (!parked || !at) return null;
-        return parked.vehicles.filter(v => Math.hypot(v.x - at.x, v.z - at.z) < StopScene.CARS_M).map(v => {
+        if (!at) return null;
+        const masts = ((cable && cable.solids) || []).filter(s => s.label === 'pylon' && Math.hypot(s.x - at.x, s.z - at.z) < StopScene.CARS_M)
+            .map(s => ({ x: s.x, y: env.ground.landY(s.x, s.z, NaN), z: s.z, heading: s.heading, along: s.along, across: s.across, high: 16, near: 2.2 })).filter(s => Number.isFinite(s.y));
+        if (!parked) return masts.length ? masts : null;
+        return [...masts, ...parked.vehicles].filter(v => Math.hypot(v.x - at.x, v.z - at.z) < StopScene.CARS_M).map(v => {
+            if (v.high) return v;
             const size = ParkedCars.size(v.kind);
             return { x: v.x, y: v.y, z: v.z, heading: v.heading, along: size[2], across: size[0], high: size[1] };
         });
@@ -165,8 +170,12 @@ class StopScene {
     // the drawn ground read near ride distance s; `stamp()` (optional) a key of what the ground and the walls near the
     // stop hold: a search whose stamp changed while it ran starts again, and a done one whose stamp has changed by the
     // line is not taken (fits). {done, hold, ms, planned, road, step(budgetMs), finish(), fallback(), fits(inputs)}
-    static prepare({ stop, route, ground, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, land = null, room = StopScene.roomFor(0), planned = null, stamp = null, cars = null }) {
+    static prepare({ stop, route, ground, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, land = null, room = StopScene.roomFor(0), planned = null, stamp = null, cars = null, seeM = Infinity }) {
         const at = (x, z) => ground(x, z, stop.s);
+        // (in fog or rain nothing past seeM is there to show: at the Grosse Scheidegg the eye stood 90 m back, the riders
+        // dots in the picture, for a town inside the cloud)
+        const seen = p => Math.hypot(p.x - stop.x, p.z - stop.z) <= seeM;
+        if (houses && Number.isFinite(seeM)) houses = houses.filter(seen);
         const own = StopScene.HOLDS[stop.id] || stop.hold;
         const haze = (own && own.haze) || null;
         let row = planned, steps = null, began = null, restarts = 0;
@@ -185,7 +194,7 @@ class StopScene {
         const search = {
             stop, room, aspect, visible, done: false, hold: null, ms: 0, slices: 0,
             // (showing the most of the road the leg came by: EndShot.roadSeen)
-            road: route && route.sample ? EndShot.roadOf(route, Math.min(stop.s, Number.isFinite(route.length) ? route.length : stop.s)) : null,
+            road: route && route.sample ? EndShot.roadOf(route, Math.min(stop.s, Number.isFinite(route.length) ? route.length : stop.s)).filter(seen) : null,
             get planned() { return row || (row = StopScene.rowOf(stop, route, at, room)); },
             get bays() {
                 const { plan, player } = this.planned;
@@ -455,7 +464,7 @@ class StopScene {
     // (StopScene.prepare), taken when it was made for this scene's inputs; with `defer` a search not done by the line
     // goes on in slices in the frames of the fly-in (step) and is done by the time the crane starts, else it runs whole
     // here. `paved(x, z, room)`: whether a place lies on asphalt, and `oncoming(x, z)` whether in the other lane (EndShot.pavedWay), or none (each way is ridden as it is)
-    constructor({ stop, route, riders, ground, seed = 1, camera = null, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, physics = null, land = null, search = null, defer = false, paved = null, oncoming = null, cars = null }) {
+    constructor({ stop, route, riders, ground, seed = 1, camera = null, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, physics = null, land = null, search = null, defer = false, paved = null, oncoming = null, cars = null, seeM = Infinity }) {
         const T = EndShot.TUNING;
         this.stop = stop;
         this.route = route;
@@ -568,7 +577,7 @@ class StopScene {
         // The held view: composed over the whole row (EndShot.compose, StopScene.prepare), or the kind's hold where
         // nothing fits. Its search runs before the line where the game started it (`search`); else here
         this.aspect = aspect;
-        this.search = fresh || StopScene.prepare({ stop, route, ground: this.groundAt, aspect, faces, visible, houses, land, room, planned, cars });
+        this.search = fresh || StopScene.prepare({ stop, route, ground: this.groundAt, aspect, faces, visible, houses, land, room, planned, cars, seeM });
         this.road = this.search.road;
         // The crane: from craneLeadS before the player parks (followMostS at the latest: a long way in is not followed
         // whole), as long as its way needs, over the least arc that clears

@@ -5299,3 +5299,12 @@ Measured over the twelve stops ridden in the three group states: worst turn 0.82
 - **Two short walls alone in a field** (Innertkirchen to Iseltwald km 4.7) were the parapets of a lane's bridge over a ditch. A side road's bridge under 16 m with less than 2.5 m under it has none (`RoadMesh.CULVERT_M`).
 - Looked at and kept: the pale strip by a tunnel's mouth is its walkway running out into the verge.
 - Frame time not measured; no texture read was added.
+
+### Eighth batch: what the camera shows at the stops
+
+- **Grosse Scheidegg**: the last view stood 90 m back, the riders dots, to show a town that the fog hides. The search for the view now knows how far the weather at the stop lets one see (`seeM`, `Game.endShotInputs`, `WeatherSystem.densityOf`) and leaves out houses and road past it. Its own choice there was then blocked by a neighbour's house, so that stop has a view set by hand, from the road's far side (`EndShot.SHOTS`).
+- **Grindelwald**: a cable car's mast stood in the middle of the last view. The search keeps masts out of it as it does parked vehicles (`StopScene.carsOf`).
+- **Oberalp**: a bin stood alone in the middle of the asphalt, and lines lay across the bays. Both were an older roadside place's (`PlaceMesh.covered`): none is drawn on a stop's own car park. A car park's own bin stands by a kerb where it has one.
+- **Bay lines** were rows of dashes where worn. The asphalt shows through them now, and they stay whole.
+- **The stones by the swan** at Iseltwald were black against the light: they are a paler, dry stone.
+- Frame time not measured.

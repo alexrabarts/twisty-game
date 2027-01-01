@@ -487,7 +487,7 @@ class WorldEnvironment {
         }
         yield;
         // What makes each open place read as a stop (its props), solid to the bike as a house's walls are
-        this.placeMesh = new PlaceMesh(this.places, this.route);
+        this.placeMesh = new PlaceMesh(this.places, this.route, this.stopAreas);
         this.group.add(this.placeMesh.group);
         this.scenery.props = this.placeMesh;
         if (this.carPark) {

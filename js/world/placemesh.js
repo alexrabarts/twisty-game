@@ -56,7 +56,8 @@ class PlaceMesh {
     static get ROUND() { return 6; }
 
     // `places` a WorldPlaces, `route` the ride; builds the props of every open place
-    constructor(places, route) {
+    constructor(places, route, areas = []) {
+        this.areas = areas;
         this.route = route;
         this.group = new THREE.Group();
         this.group.name = 'world-places';
@@ -136,6 +137,14 @@ class PlaceMesh {
         }
     }
 
+    // Whether a stop's car park covers the pad at (s, lateral): it has its own lines and its own bin. (A bin of a roadside
+    // place stood in the middle of the Oberalp's asphalt, and its lines lay across the bays)
+    covered(s, lateral) {
+        if (!this.areas.length) return false;
+        const f = this.frame(s, lateral);
+        return this.areas.some(a => StopArea.inside(a.ring, f.x, f.z));
+    }
+
     // A point standing `lift` over the pad at (s, lateral)
     point(s, lateral, lift) {
         const f = this.frame(s, lateral);
@@ -144,6 +153,7 @@ class PlaceMesh {
 
     // A waste bin: a round drum on a post, a lid with its rim, the drum open to nobody: no text, no mark
     bin(out, s, lateral, N, C) {
+        if (this.covered(s, lateral)) return;
         const r = N.sizeM / 2;
         PlaceMesh.round(out, this.point(s, lateral, 0), this.point(s, lateral, N.heightM - 0.55), 0.04, C.metal);
         PlaceMesh.round(out, this.point(s, lateral, N.heightM - 0.6), this.point(s, lateral, N.heightM - 0.02), r, C.bin, true);
@@ -348,12 +358,13 @@ class PlaceMesh {
             } else if (place.bays) {
                 const Y = K.carpark.bay;
                 for (const line of this.echelonLines(place)) {
+                    if (this.covered(line.s, line.lateral)) continue;
                     const f = this.frame(line.s, line.lateral);
                     RoadMesh.box(out, f.x, f.y + Y.liftM + 0.002, f.z, Y.lineM, 0.004, line.length, f.heading + line.heading, paint);
                 }
             } else {
                 const Y = K.carpark.bay;
-                for (const line of this.bayLines(place)) this.box(out, line.s, side * (line.inner + line.outer) / 2, Y.liftM, line.outer - line.inner, 0.004, Y.lineM, paint);
+                for (const line of this.bayLines(place)) if (!this.covered(line.s, side * (line.inner + line.outer) / 2)) this.box(out, line.s, side * (line.inner + line.outer) / 2, Y.liftM, line.outer - line.inner, 0.004, Y.lineM, paint);
             }
             if (place.edge === 'stone') this.course(out, place, a, b);
             if (place.bench) this.bench(out, place, b - K.viewpoint.bench.fromStartM - K.viewpoint.bench.lengthM / 2);
