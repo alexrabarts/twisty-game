@@ -13,7 +13,7 @@ const BACK_M = [3, 8, 15, 24, 34, 45, 58, 75];
 export async function sceneTraffic(id) {
     const game = loadGame(undefined, []);
     const { THREE, WorldEnvironment, Traffic, SceneTraffic } = game;
-    const { EndShot, StopScene } = new Function('THREE', 'Vehicle', 'WorldPhysics', 'CHARACTERS', 'CarPark', `${loadScript('world/endshot.js')}\n${loadScript('world/lanepilot.js')}\n${loadScript('world/stopscene.js')}\nreturn { EndShot, StopScene };`)(THREE, game.Vehicle, game.WorldPhysics, game.CHARACTERS, game.CarPark);
+    const { EndShot, StopScene } = new Function('THREE', 'Vehicle', 'WorldPhysics', 'CHARACTERS', 'CarPark', 'ParkedCars', `${loadScript('world/endshot.js')}\n${loadScript('world/lanepilot.js')}\n${loadScript('world/stopscene.js')}\nreturn { EndShot, StopScene };`)(THREE, game.Vehicle, game.WorldPhysics, game.CHARACTERS, game.CarPark, game.ParkedCars);
     const env = await WorldEnvironment.load(new THREE.Scene(), { id, search: '', fetchFn: diskFetch().fetchFn, models: null, digest: async () => '0' });
     const stop = StopScene.stopAt(env), route = env.route;
     if (!stop) return { stage: id, error: 'no stop' };

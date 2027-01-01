@@ -1,11 +1,14 @@
-// Segment span that has road geometry for the current leg (the leg plus its
-// run-off past the finish line)
-function legSegmentRange(environment) {
-    const last = environment.route.unitCount - 1;
-    const start = Math.max(0, Math.min(last, environment.startSegment || 0));
+// The units of the road the current leg's traffic keeps to: the leg, and RUN_M of the road on past both its ends where
+// the world has it (a car that turned round 60 m past the line was seen to dissolve from the stop)
+// `spread`: the leg as the traffic is first spread over it
+function legSegmentRange(environment, spread = false) {
+    const route = environment.route, last = route.unitCount - 1;
+    const first = Math.max(0, Math.min(last, environment.startSegment || 0));
     const legEnd = environment.endSegment !== undefined ? environment.endSegment : last;
-    return { start, end: Math.max(start, Math.min(last, legEnd + 16)) };
+    const run = !spread && route.laneCurve && route.toUnits ? Math.round(route.toUnits(legSegmentRange.RUN_M)) : 0;
+    return { start: Math.max(0, first - run), end: Math.max(first, Math.min(last, legEnd + Math.max(16, run))) };
 }
+legSegmentRange.RUN_M = 300;
 
 // How world traffic takes a bend: the most sideways acceleration it corners at, the braking it plans with, and the
 // most it speeds up or brakes (m/s^2); and `turnIn`, the most yaw acceleration a bend's way in may ask of it (rad/s^2:
@@ -2321,7 +2324,7 @@ class Traffic {
         }
         // Oncoming traffic lives on the active leg: only that part of the
         // course has geometry
-        const range = legSegmentRange(this.environment);
+        const range = legSegmentRange(this.environment, true);
         if (this.environment.route.laneCurve) {
             this.initializeWorldCars(range);
             return;
@@ -2540,7 +2543,7 @@ class Traffic {
             this.group = null;
             return;
         }
-        const range = legSegmentRange(this.environment);
+        const range = legSegmentRange(this.environment, true);
 
         // The touring crew are the characters the player did not pick, each on its own bike (BikeModels.crewBike:
         // its `crewBike`, else its first) in its own first outfit, at its own pace: the pace of its traits (Traffic.PACES). A rider starts
