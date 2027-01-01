@@ -5222,5 +5222,13 @@ The owner: a model of an old four-door family saloon, and "a bit less body roll"
 
 The owner: a rear-wheel drive does not share the front tyres' grip between steering and throttle, "is that why they feel sluggish to turn?"
 
-- The throttle was on the rear tyres alone already; only the brakes share the front grip. But it lifted weight off the front wheels, and at 60 km/h half throttle turned 14 % less than none. Most of that is given back (`nose`): 6 % less now. At full throttle only a little is, because more made every bend a slide of 20 degrees and over.
+- The throttle was on the rear tyres alone already; only the brakes share the front grip. But it lifted weight off the front wheels, and at 60 km/h half throttle turned 14 % less than none. Most of that is given back (`nose`): 7 % less now. At full throttle only a little is, because more made every bend a slide of 20 degrees and over.
 - All of the lock is asked for in 0.1 to 0.18 s (0.2 to 0.32).
+
+## A caught slide is the player's again (2027-01-01)
+
+The owner: "it feels a bit too much on rails now. what do you think is the best approach for catching the slide?"
+
+- The help turned the car at a set rate from the moment it was steered against: every slide came in within 0 to 1 degree, in 0.5 to 1 s, however late. It was a script, not a catch.
+- Now the tyres and the player's lock do it, and the help only slows a swing back that is too quick, with a limit. Steered against at 15 degrees of slide with hands 0.15 to 0.4 s late, 50 to 70 km/h in Track: 0 to 5 degrees of swing, and 0.8 to 1.7 s to come in, more the later the catch. At 90 km/h with the handbrake 0.15 s late is caught and 0.25 s late is a spin.
+- With the help on, the throttle takes 5 % of the rear's side grip in a bend.
