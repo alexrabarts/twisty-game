@@ -137,6 +137,17 @@ class VirtualControls {
         this.bindTap(pause, 'KeyP');
         this.buttons.KeyP = pause;
 
+        // Sound on or off, above pause: a touch screen has no M key, and the game starts muted
+        const sound = this.soundButton = document.createElement('div');
+        sound.className = 'virtual-button-camera virtual-button-sound';
+        sound.setAttribute('role', 'button');
+        // (at the tap itself and not in the next frame, as the keys: a phone lets sound start only inside one)
+        sound.addEventListener('click', event => {
+            event.preventDefault();
+            if (this.sounds) this.sounds.toggleSound();
+        });
+        this.showSound();
+
         // The hill ride's throws, left and right (shown only there: css body.hill-on)
         const throws = [['KeyQ', 'Throw left', 'left'], ['KeyE', 'Throw right', 'right']].map(([key, label, side]) => {
             const button = document.createElement('div');
@@ -153,10 +164,26 @@ class VirtualControls {
         document.body.appendChild(right);
         document.body.appendChild(camera);
         document.body.appendChild(pause);
+        document.body.appendChild(sound);
         throws.forEach(button => document.body.appendChild(button));
         document.body.classList.add('touch');
         VirtualControls.shown = this;
         this.showKind();
+    }
+
+    // The game's sound (js/sound.js), which the speaker button switches and shows, whatever else switches it
+    hearOf(sounds) {
+        if (this.unwatchSound) this.unwatchSound();
+        this.sounds = sounds;
+        this.unwatchSound = sounds && sounds.watchSettings ? sounds.watchSettings(id => { if (id === 'muted') this.showSound(); }) : null;
+        this.showSound();
+    }
+
+    showSound() {
+        const on = !!this.sounds && this.sounds.enabled;
+        this.soundButton.innerHTML = typeof UiIcons !== 'undefined' ? UiIcons.svg(on ? 'sound' : 'mute', 'control-icon') : '';
+        this.soundButton.setAttribute('aria-label', on ? 'Mute' : 'Unmute');
+        this.soundButton.setAttribute('aria-pressed', String(!on));
     }
 
     // The buttons or the stick and the slider (css/ui.css), with nothing held over from the other
@@ -287,6 +314,7 @@ class VirtualControls {
             .forEach(el => el.remove());
         document.body.classList.remove('touch', 'touch-analogue');
         if (VirtualControls.shown === this) VirtualControls.shown = null;
+        this.hearOf(null);
         this.steer = this.throttle = this.brake = 0;
         this.buttons = {};
         this.touches = {};
