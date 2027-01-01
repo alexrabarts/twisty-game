@@ -56,17 +56,28 @@ describe('the Oberalp trail', () => {
         expect(trail.at(9000, -3000)).toBe(w);
     });
 
-    test('the worn line draws a bicycle back to it, more out on a bank, and lets go of one that leaves or crosses', () => {
-        const s = trail.from + 300, mid = trail.place(s), at = (lateral, turn = 0, speed = 9) => {
+    test('the rut of a corner holds a tyre, and lets go of one that leaves or crosses; a straight has none and holds nothing', () => {
+        const rut = trail.ruts.find(r => trail.dugAt((r.s0 + r.s1) / 2) === 1 && trail.lineAt((r.s0 + r.s1) / 2) === 0), s = (rut.s0 + rut.s1) / 2;
+        const at = (s, lateral, turn = 0, speed = 6) => {
             const p = trail.place(s, lateral);
-            return trail.draws({ speed, yawAngle: mid.heading + turn, leanAngle: 0, position: p }, env.route.project(p.x, p.z, null, {}));
+            return trail.draws({ speed, yawAngle: p.heading + turn, leanAngle: 0, position: p }, env.route.project(p.x, p.z, null, {}));
         };
-        expect(at(0, 0.3)).toBeLessThan(-0.05);
-        expect(at(0, -0.3)).toBeGreaterThan(0.05);
-        expect(Math.abs(at(0, 0.3))).toBeLessThanOrEqual(0.8);
-        expect(Math.abs(at(5))).toBe(0);
-        expect(Math.abs(at(0, 1.4))).toBe(0);
-        expect(Math.abs(at(0, 0.3, 1))).toBe(0);
+        const pulls = [-0.5, 0.5].map(turn => at(s, 0, turn));
+        expect(pulls[0]).toBeGreaterThan(pulls[1] + 0.1);
+        expect(Math.max(...pulls.map(Math.abs))).toBeLessThanOrEqual(0.8);
+        expect([at(s, 5), at(s, 0, 1.6), at(s, 0, 0.5, 1)].map(Math.abs)).toEqual([0, 0, 0]);
+        // (none on a straight, whatever the heading)
+        let straights = 0;
+        for (let m = trail.from + 20; m < trail.to - 20; m += 7) {
+            if (trail.ruts.some(r => m > r.s0 - 6 && m < r.s1 + 6)) continue;
+            straights++;
+            expect([trail.dugAt(m), Math.abs(at(m, 0.4, 0.3))]).toEqual([0, 0]);
+        }
+        expect(straights).toBeGreaterThan(400);
+    });
+
+    test('no rut is worn into timber or a jump', () => {
+        for (const f of trail.list) if (f.kind !== 'berm' || f.wooden) for (let s = f.s0; s <= f.s1; s += 1) expect(trail.dugAt(s)).toBe(0);
     });
 
     test('timber stops a wheel at its side and its end, and never one on top of it', () => {

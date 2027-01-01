@@ -8,6 +8,8 @@ class TrailWorks {
         return TrailWorks.rule || (TrailWorks.rule = Object.freeze({
             wide: 2.6, clearM: 9, strandM: 3.4, chunkM: 160, seenM: 420,
             bend: { radius: 24, turnDeg: 35, woodDeg: 95 },
+            // the corners where tyres have worn a rut: it starts and ends within rampM of the bend
+            dug: { radius: 32, turnDeg: 20, rampM: 5 },
             // the berm's section: it rises from q0 to its crest qc, and falls at `back` behind it
             berm: { q0: 0.35, qc: 2.5, top: 0.4, high: 1.05, back: 0.9, taper: 5, out: 3 },
             wood: { q0: 0.45, qc: 2.9, top: 0.05, high: 1.75, back: 0, taper: 4, out: 3.5 },
@@ -55,6 +57,7 @@ class TrailWorks {
         this.to = env.endS;
         this.bends = TrailWorks.bendsOf(this.route.points);
         this.list = this.plan();
+        this.ruts = TrailWorks.bendsOf(this.route.points, TrailWorks.RULE.dug);
         // (by the 8 m of the trail each lies on)
         this.cells = new Map();
         this.list.forEach(f => { for (let c = Math.floor(f.s0 / 8); c <= Math.floor(f.s1 / 8); c++) (this.cells.get(c) || this.cells.set(c, []).get(c)).push(f); });
@@ -67,8 +70,8 @@ class TrailWorks {
     }
 
     // The bends that take a berm: {s0, s1, turn (radians, + to the rider's left), radius}
-    static bendsOf(points) {
-        const B = TrailWorks.RULE.bend, out = [];
+    static bendsOf(points, B = TrailWorks.RULE.bend) {
+        const out = [];
         const step = i => { const d = points[i + 1].heading - points[i].heading; return Math.atan2(Math.sin(d), Math.cos(d)); };
         for (let i = 0; i + 1 < points.length; i++) {
             const tight = k => k + 1 < points.length && Math.abs(step(k)) * B.radius > points[k + 1].s - points[k].s;
@@ -184,6 +187,26 @@ class TrailWorks {
         return up === 0 ? y : y === null ? loc.roadY + up : Math.max(y, loc.roadY + up);
     }
 
+    // How deep the rut is at s, 0 to 1: tyres wear one into the earth of a corner. None on a straight, on timber, on a jump or
+    // where the trail is a road. The shader draws it (RoadSurface) and `draws` holds a tyre by it: what is not seen does not help
+    dugAt(s) {
+        const ramp = TrailWorks.RULE.dug.rampM, p = this.route.points[this.route.indexAt(s)];
+        if (!p || !p.trail || p.bits & 7 || s < this.from || s > this.to) return 0;
+        let deep = 0;
+        for (const b of this.ruts) {
+            if (b.s0 - ramp > s) break;
+            if (s < b.s1 + ramp) deep = Math.max(deep, Math.min(1, (s - b.s0 + ramp) / ramp, (b.s1 + ramp - s) / ramp));
+        }
+        const near = deep > 0 && this.cells.get(Math.floor(s / 8));
+        return near && near.some(f => s >= f.s0 && s <= f.s1 && (f.kind !== 'berm' || f.wooden)) ? 0 : deep;
+    }
+
+    // The rut the trail's own ribbon draws at s: [how deep, how far across]. Out on a bank the bank's earth has it (berm)
+    rutAt(s) {
+        const line = this.lineAt(s);
+        return [this.dugAt(s) * (1 - Math.min(1, Math.abs(line) / 0.6)), line];
+    }
+
     // The worn line draws a tyre in, as a shallow rut does: the steering (-1 to 1, + to the rider's left) the trail itself
     // gives a bicycle at `loc` {s, lateral} of the ride. It follows the line on ahead, up on the bank where a bend has one,
     // and takes the rider only part of the way back to its middle. Whole within `inM` of the line, none past `outM`, none
@@ -194,8 +217,8 @@ class TrailWorks {
         // (a berm's bank holds a tyre more than the flat does, and farther out)
         const here = this.lineAt(s), bank = Math.abs(here) / D.bermM, off = Math.abs(loc.lateral - here) - D.bankM * bank;
         const on = Math.max(0, Math.min(1, (D.outM - off) / (D.outM - D.inM))), held = D.most + D.bank * bank;
-        const p = this.route.points[loc.index];
-        if (!(on > 0) || !p || !p.trail) return 0;
+        const deep = on > 0 ? this.dugAt(s) : 0;
+        if (!(deep > 0)) return 0;
         const ahead = Math.min(this.to, s + Math.max(D.aheadM, v * D.aheadS));
         const at = this.place(ahead, this.lineAt(ahead) + (loc.lateral - here) * D.keeps);
         const dx = at.x - vehicle.position.x, dz = at.z - vehicle.position.z;
@@ -203,13 +226,17 @@ class TrailWorks {
         if (Math.abs(err) > D.crossDeg * Math.PI / 180) return 0;
         const curve = 2 * Math.sin(err) / Math.max(1.5, Math.hypot(dx, dz)), most = D.leanDeg * Math.PI / 180;
         const lean = Math.max(-most, Math.min(most, -Math.atan(v * v * curve / 9.81)));
-        return Math.max(-held, Math.min(held, (vehicle.leanAngle - lean) * D.gain)) * on;
+        return Math.max(-held, Math.min(held, (vehicle.leanAngle - lean) * D.gain)) * on * deep;
     }
 
     // Where the worn line runs at s, m from the middle: out on the bank of a berm
     lineAt(s) {
         const near = this.cells.get(Math.floor(s / 8)), f = near && near.find(f => f.kind === 'berm' && s >= f.s0 && s <= f.s1);
-        return f ? f.outer * TrailWorks.RULE.draw.bermM * Math.max(0, Math.min(1, (s - f.s0) / f.S.taper, (f.s1 - s) / f.S.taper)) : 0;
+        if (!f) return 0;
+        // (the trail's points are 4 m apart: between two of them the line goes round the bend, not straight across it)
+        const pts = this.route.points, i = Math.min(pts.length - 2, this.route.indexAt(s)), a = pts[i], b = pts[i + 1], long = b.s - a.s;
+        const k = Math.max(0, Math.min(1, (s - a.s) / long)), turn = Math.abs(Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading)));
+        return f.outer * (TrailWorks.RULE.draw.bermM + long * turn / 2 * k * (1 - k)) * Math.max(0, Math.min(1, (s - f.s0) / f.S.taper, (f.s1 - s) / f.S.taper));
     }
 
     // How far the ground leans into the bend under a rider at (s, u): radians, + where its left side is the higher
@@ -325,7 +352,7 @@ class TrailWorks {
     }
 
     sheet(out, s0, s1, step, row) {
-        const n = Math.max(1, Math.ceil((s1 - s0) / step)), tone = p => TrailWorks.tone(TrailWorks.EARTH, Math.round(p[0] * 2), Math.round(p[2] * 2));
+        const n = Math.max(1, Math.ceil((s1 - s0) / step)), tone = p => TrailWorks.tone(TrailWorks.EARTH, Math.round(p[0] * 2), Math.round(p[2] * 2)).map(v => v * (p[3] ?? 1));
         let last = row(s0);
         for (let i = 1; i <= n; i++) {
             const next = row(s0 + (s1 - s0) * i / n);
@@ -342,15 +369,19 @@ class TrailWorks {
     berm(earth, wood, f) {
         const S = f.S, up = (s, q) => { const y = this.over(f, s, q * f.outer, 0); return y === null ? 0 : y; };
         if (!f.wooden) {
-            const qs = [S.q0, 0.8, 1.2, 1.6, 2, 2.3, S.qc, S.qc + S.top, 3.4, 4, 4.8, 5.8, 7, 9];
-            this.sheet(earth, f.s0, f.s1, 1, s => {
+            const qs = [1.6, 2, 2.3, S.qc, S.qc + S.top, 3.4, 4, 4.8, 5.8, 7, 9];
+            this.sheet(earth, f.s0, f.s1, 0.7, s => {
                 // (drawn in to its foot at either end, with its height)
                 let under = false;
                 const t = Math.sqrt(Math.max(0.0025, Math.min(1, (s - f.s0) / S.taper, (f.s1 - s) / S.taper)));
-                return qs.map(full => {
-                    const q = S.q0 + (full - S.q0) * t;
+                // (the rut along the worn line: dark and smooth at its bottom, a pale lip of thrown earth at either side)
+                const line = Math.abs(this.lineAt(s)) + 0.05 * Math.sin(s * 1.9), deep = this.dugAt(s) * (0.85 + 0.15 * Math.sin(s * 2.7));
+                const cols = [S.q0, ...[-0.34, -0.2, -0.08, 0.08, 0.2, 0.34].map(d => line + d), ...qs.map(full => S.q0 + (full - S.q0) * t)];
+                for (let k = 1; k < cols.length; k++) cols[k] = Math.max(cols[k], cols[k - 1]);
+                return cols.map(q => {
+                    const off = Math.abs(q - line), shade = 1 + deep * (off < 0.1 ? -0.36 : off < 0.22 ? 0.12 : 0);
                     const p = this.point(s, q * f.outer, 0), y = p[1] + up(s, Math.min(q, S.qc + S.top + 6.9)) + 0.02;
-                    if (q <= S.qc + S.top) return [p[0], y, p[2]];
+                    if (q <= S.qc + S.top) return [p[0], y, p[2], shade];
                     // (behind the crest down to the land and a hand into it, and no further out than that)
                     const land = this.land(p[0], p[2], p[1] - 6);
                     if (under) return under;

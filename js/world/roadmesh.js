@@ -578,7 +578,8 @@ class RoadMesh {
                 plane.set([p.x - origin[0], p.z - origin[1]], at * 2);
                 road.set([h, sett[k], row.centre ?? C.none, built[k]], at * 4);
                 pad.set([row.padN || 0, row.padP || 0, padKind], at * 3);
-                if (worn) kind.set([row.way ? -2 : worn[k], gravel[k]], at * 2);
+                // (a trail's rut: how deep, and where across it: RoadSurface `roadDug`)
+                if (worn) kind.set(row.way ? [-2 - (row.rut ? row.rut[0] : 0), 3 + (row.rut ? row.rut[1] : 0)] : [worn[k], gravel[k]], at * 2);
                 // Across a side road's mouth a continuous edge line is broken (RoadSurface.MARKINGS.mouth). The ride's
                 // verge is left out where a junction's paving lies beside the row (`pavedL`, `pavedR`) and where a side
                 // road crosses it (`cutL`, `cutR`: the ride's metres it covers, WorldEnvironment.rowsOf, in this ribbon's
