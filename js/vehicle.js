@@ -4413,6 +4413,19 @@ class Vehicle {
         const roll = this.rider.rotation.z = lean.roll + (off ? off.roll - lean.roll : 0) * at;
         this.rider.position.x = (this.riderBasePos ? this.riderBasePos.x : 0) + lean.shift + (off ? off.shift - lean.shift : 0) * at;
         this.landBow = off ? off.bow * at : 0;
+        // (and a rider up on the pegs bends at the hips until both hands reach the bar)
+        if (this.riderStandFactor > 1e-3) {
+            const body = { roll, shift: this.rider.position.x - (this.riderBasePos ? this.riderBasePos.x : 0), bow: this.landBow };
+            if (!this.reachesBar(body)) {
+                let least = body.bow, most = Vehicle.BODY.land.bowMost;
+                for (let i = 0; i < 8; i++) {
+                    body.bow = (least + most) / 2;
+                    if (this.reachesBar(body)) most = body.bow;
+                    else least = body.bow;
+                }
+                this.landBow = most;
+            }
+        }
         // The head goes most of the rest of the way to level
         const scratch = this.postureScratch, head = scratch && scratch.headOf === this.rider ? scratch.head : null;
         if (head) head.rotation.z = -(tilt + roll) * Vehicle.BODY.land.head * at;
@@ -4446,14 +4459,16 @@ class Vehicle {
     reachesBar({ roll, shift, bow }) {
         const { arms } = this, most = Vehicle.POSTURE.reachMost, legs = this.legs;
         if (!arms) return true;
-        const c = Math.cos(roll), s = Math.sin(roll), cb = Math.cos(bow), sb = Math.sin(bow);
-        // (the hips, which the bend turns about: Vehicle.postureRider)
-        const hy = legs && legs[1] ? legs[1].root.y : -0.17, hz = legs && legs[1] ? legs[1].root.z : 0;
+        const c = Math.cos(roll), s = Math.sin(roll), stand = this.riderStandFactor || 0, back = -stand * 0.4;
+        // (the hips, which the bend turns about: Vehicle.postureRider; on the pegs the rider is up by the stand, and unbent)
+        const hip = legs && legs[1] ? legs[1].root : null, hy = hip ? hip.y : -0.17, hz = hip ? hip.z : 0;
+        const c0 = Math.cos(back), s0 = Math.sin(back), cb = Math.cos(back + bow), sb = Math.sin(back + bow);
+        const hipY = stand * this.riderStandHeight + hy * c * c0 - hz * s0, hipZ = -stand * 0.05 + hy * c * s0 + hz * c0;
         return [-1, 1].every((side) => {
             const arm = arms[side];
             if (!arm) return true;
             const { root, end } = arm, x = root.x * c - root.y * s + shift, up = root.x * s + root.y * c - hy * c, on = root.z - hz;
-            const now = Math.hypot(x - end.x, hy * c + up * cb - on * sb - end.y, hz + up * sb + on * cb - end.z);
+            const now = Math.hypot(x - end.x, hipY + up * cb - on * sb - end.y, hipZ + up * sb + on * cb - end.z);
             return now <= Math.max(most * arm.reach, Math.hypot(root.x - end.x, root.y - end.y, root.z - end.z)) + 1e-9;
         });
     }
@@ -7730,11 +7745,11 @@ Vehicle.AXLE = new THREE.Vector3(1, 0, 0);
 // for each rad of the bike's lean, and `shift` m across the seat at a lean of `full` rad and over. `usual` is the
 // bodyLean of a rider who names none (0.57 x 0.35 is the 0.2 every rider had)
 // Off the road (`land`): the body rolls back up by `up` of the bike's lean, at most `most` rad; at a lean of `full` rad it
-// is bent `bow` rad forward at the hips and they are `out` m to the outside; the head takes `head` of what lean is left.
+// is bent `bow` rad forward at the hips (on the pegs as much as the hands need, to `bowMost`) and they are `out` m to the outside; the head takes `head` of what lean is left.
 // `rate` (1/s) is how fast a rider changes from one to the other
 Vehicle.BODY = Object.freeze({
     roll: 0.35, shift: 0.16, full: 0.87, usual: 0.57,
-    land: Object.freeze({ up: 0.7, most: 0.5, full: 0.6, bow: 0.4, seat: 0.17, out: 0.05, head: 0.7, rate: 4 })
+    land: Object.freeze({ up: 0.7, most: 0.5, full: 0.6, bow: 0.4, bowMost: 1, seat: 0.17, out: 0.05, head: 0.7, rate: 4 })
 });
 // The rider's posture from the bike's own state (.agent/system/handling.md, "The rider's posture"). Drawn only. Three
 // shares, each 0 to 1 and each eased by a critically damped spring of `hz` (no step): `pull`, the bike's felt

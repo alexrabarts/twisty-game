@@ -168,3 +168,19 @@ describe('off the road', () => {
         }
     });
 });
+
+test('a rider up on the pegs off the road bends at the hips until both hands reach the bar', () => {
+    const v = bike(who('guy'));
+    v.shownBar = () => 0;
+    v.currentDeltaTime = DT;
+    v.runoff = { drag: 0.35, grip: 0.5, floorSpeed: 6 };
+    v.offroad = 1;
+    v.riderStandHeight = 0.3;
+    for (const lean of [0, 0.3, -0.3]) {
+        v.leanAngle = lean;
+        for (let i = 0; i < 120; i++) { v.postureDue = true; v.updateMesh(); }
+        expect(v.riderStandFactor).toBeGreaterThan(0.5);
+        expect(v.landBow).toBeGreaterThan(0.1);
+        for (const side of [-1, 1]) expect(v.arms[side].at().distanceTo(v.arms[side].root)).toBeLessThan(v.arms[side].reach * 1.01);
+    }
+});
