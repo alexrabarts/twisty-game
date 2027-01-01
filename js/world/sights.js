@@ -110,7 +110,7 @@ class WorldSights {
             }),
             // The terrace over Grindelwald: three bikes on grid pavers, and a table under a parasol at the rail
             terraceBikes: Object.freeze({
-                stages: ['lauterbrunnen-grindelwald', 'grindelwald-scheidegg'], asset: 'assets/places/oberland.glb', x: -43992.2, z: 1888.2, yaw: -2.543, reachM: 6,
+                stages: ['lauterbrunnen-grindelwald', 'grindelwald-scheidegg'], asset: 'assets/places/oberland.glb', x: -43991.2, z: 1887.5, yaw: -2.543, reachM: 6,
                 pieces: [['grid_pad', 0, 0, 0]],
                 bikes: [{ id: 'bike07_mt09_black', x: -1.6, z: 0, turn: 0.1, up: 0.03 }, { id: 'bike02_speed_triple', x: 0.1, z: 0.1, turn: -0.12, up: 0.03 }, { id: 'bike01_z650', x: 1.7, z: 0, turn: -0.2, up: 0.03 }]
             }),
@@ -471,10 +471,23 @@ class WorldSights {
         return mesh;
     }
 
-    // Paint on the ground lies as the ground does: the turn of a piece whose up is the slope of the 4 m round it
+    // Paint on the ground lies as the ground does: the turn of a piece whose up is the slope of the 4 m round it. (Read
+    // from the ground as drawn: beside a road the land alone lies a third of a metre under the asphalt, and the pavers of
+    // Grindelwald's terrace, tilted to that, stood in the air on one side)
     layFlat(p, turn) {
-        const h = 4, y = (x, z) => this.groundAt(x, z) ?? p.y, n = new THREE.Vector3(y(p.x - h, p.z) - y(p.x + h, p.z), 2 * h, y(p.x, p.z - h) - y(p.x, p.z + h)).normalize();
+        const h = 2, y = (x, z) => this.drawnAt(x, z) ?? p.y, n = new THREE.Vector3(y(p.x - h, p.z) - y(p.x + h, p.z), 2 * h, y(p.x, p.z - h) - y(p.x, p.z + h)).normalize();
         return turn.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw));
+    }
+
+    drawnAt(x, z) {
+        const ground = this.env.ground, y = ground.groundY ? ground.groundY(x, z, null) : null;
+        return Number.isFinite(y) ? y : this.groundAt(x, z);
+    }
+
+    // The pitch of a standing bike, both its wheels on the ground (0.7 m before and behind its middle)
+    pitchAt(x, z, yaw) {
+        const at = m => this.drawnAt(x + Math.sin(yaw) * m, z + Math.cos(yaw) * m), front = at(0.7), back = at(-0.7);
+        return front === null || back === null ? 0 : -Math.max(-0.25, Math.min(0.25, Math.atan2(front - back, 1.4)));
     }
 
     // A site's bikes with nobody on them, one mesh each once its file is in: on the side stand, or where `down` lying on
@@ -486,7 +499,7 @@ class WorldSights {
                 const p = WorldSights.at(site, b.x, b.z), y = this.groundAt(p.x, p.z);
                 const mesh = new THREE.Mesh(geometry, CarModels.mergedFinish());
                 mesh.name = 'parked-bike';
-                mesh.rotation.set(0, site.yaw + b.turn, b.down ? -WorldSights.DOWN * Vehicle.LEFT : 0, 'YXZ');
+                mesh.rotation.set(b.down ? 0 : this.pitchAt(p.x, p.z, site.yaw + b.turn), site.yaw + b.turn, b.down ? -WorldSights.DOWN * Vehicle.LEFT : 0, 'YXZ');
                 mesh.updateMatrix();
                 const low = b.down ? new THREE.Box3().setFromBufferAttribute(geometry.attributes.position.clone().applyMatrix4(mesh.matrix)).min.y : 0;
                 mesh.position.set(p.x - site.x, (y === null ? base : y) + (b.up || 0) - base - low, p.z - site.z);

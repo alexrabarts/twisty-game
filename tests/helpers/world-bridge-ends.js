@@ -17,8 +17,8 @@ const { Math, Number } = globalThis;
 //           `steepY` (its normal's y): the texture is laid on the ground plane, so on such a face it runs down in
 //           streaks, and lit as the land is it reads as a strip of another colour
 //   seams   a vertex of that ground within `nearM` of a bridge's end where the light it is drawn with (its normal)
-//           turns more than `seamDeg` from the land's own (the normal of the land drawn under it, read from the
-//           land's slope there) at its foot, or from the slope it lies on down the slope (not at the verge's edge,
+//           turns more than `seamDeg` from the land's own (the normal the land's mesh is drawn with there, evened
+//           between its nodes; the land's slope within 2 m where no land is drawn) at its foot, or from the slope it lies on down the slope (not at the verge's edge,
 //           a crease the flat ground under the verge and the slope share): a band of another light along the
 //           bridge's end
 // bridgeEndsReport(store) gives {voids, faces, seams, ends} (the places once each, by 10 m of ride s and side, and
@@ -160,6 +160,39 @@ export function bridgeEndsWindow(game, env, store, s0, s1, rules = BRIDGE_END_RU
         const n = new THREE.Vector3(a - b, 2 * h, c - d).normalize();
         return n;
     };
+    // The light of the land as its mesh carries it between its nodes: the highest land triangle over the point
+    const lit = new Map();
+    for (const built of env.tileMeshes.values()) {
+        const mesh = built.mesh || built, g = mesh && mesh.geometry, normal = g && g.attributes.normal;
+        if (!normal) continue;
+        const count = g.index ? g.index.count : g.attributes.position.count;
+        for (const { t, i } of triangles(mesh, 0, count)) {
+            if (!ends.some(e => Math.hypot(t[0] - e.x, t[2] - e.z) < rules.nearM + 16)) continue;
+            const n = new Float64Array(9);
+            for (let k = 0; k < 3; k++) { const q = g.index ? g.index.getX(i + k) : i + k; n[k * 3] = normal.getX(q); n[k * 3 + 1] = normal.getY(q); n[k * 3 + 2] = normal.getZ(q); }
+            for (let cx = Math.floor(Math.min(t[0], t[3], t[6]) / 8); cx <= Math.floor(Math.max(t[0], t[3], t[6]) / 8); cx++) {
+                for (let cz = Math.floor(Math.min(t[2], t[5], t[8]) / 8); cz <= Math.floor(Math.max(t[2], t[5], t[8]) / 8); cz++) {
+                    const key = `${cx},${cz}`;
+                    if (!lit.has(key)) lit.set(key, []);
+                    lit.get(key).push({ t, n });
+                }
+            }
+        }
+    }
+    const landLight = (x, z) => {
+        let best = null, top = -Infinity;
+        for (const { t, n } of lit.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`) || []) {
+            const d = (t[3] - t[0]) * (t[8] - t[2]) - (t[6] - t[0]) * (t[5] - t[2]);
+            if (Math.abs(d) < 1e-6) continue;
+            const b = ((x - t[0]) * (t[8] - t[2]) - (t[6] - t[0]) * (z - t[2])) / d, c = ((t[3] - t[0]) * (z - t[2]) - (x - t[0]) * (t[5] - t[2])) / d;
+            if (b < -1e-6 || c < -1e-6 || b + c > 1 + 1e-6) continue;
+            const y = t[1] + b * (t[4] - t[1]) + c * (t[7] - t[1]);
+            if (y <= top) continue;
+            top = y;
+            best = new THREE.Vector3(...[0, 1, 2].map(k => n[k] * (1 - b - c) + n[3 + k] * b + n[6 + k] * c)).normalize();
+        }
+        return best || landNormal(x, z);
+    };
     for (const mesh of works) {
         const g = mesh.geometry, group = g.groups.find(q => q.materialIndex === 0);
         if (!group || !group.count) continue;
@@ -196,7 +229,7 @@ export function bridgeEndsWindow(game, env, store, s0, s1, rules = BRIDGE_END_RU
                 // (the verge's edge, where the ground under the verge meets the slope, is a crease both share: its
                 // light is between the two)
                 if (!foot && Math.abs(py - route.project(px, pz, null).y) < 0.15) continue;
-                const want = foot ? landNormal(px, pz) : n;
+                const want = foot ? landLight(px, pz) : n;
                 if (!want) continue;
                 const deg = Math.acos(Math.max(-1, Math.min(1, drawn.dot(want)))) * 180 / Math.PI;
                 if (deg <= rules.seamDeg) continue;

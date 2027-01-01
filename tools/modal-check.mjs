@@ -60,7 +60,16 @@ const worldCrash = { eval: () => { game.vehicle.crashed = true; game.showCrashNo
 // P on a keyboard; a touch screen has only its pause button to tap
 const pause = { eval: () => game.pauseRace(), touch: '.virtual-button-pause', top: 'world-pause' };
 // (a leg that ends at a stop plays its scene first: skipped to its card, as any key does)
-const finish = { eval: () => { game.finishRun(); if (game.stopScene) game.skipStopScene(); }, top: 'finishBanner' };
+// (past the line the bike rides on to the turn-in of the stop, Game.stepRunIn: the tool takes that stretch as ridden)
+const finish = { eval: () => {
+    game.finishRun();
+    if (game.runIn) {
+        game.runIn = null;
+        game.vehicle.finished = true;
+        if (!game.startStopScene()) game.showFinishScreen();
+    }
+    if (game.stopScene) game.skipStopScene();
+}, top: 'finishBanner' };
 // A world ride is up: the world's environment, the bike and the run
 const WORLD_READY = 'window.game && window.game.environment && window.game.environment.isWorld && window.game.vehicle && window.game.worldRun';
 // The world chosen on the menu is the leg picked on the map (js/world/tourmap.js): leg 1 of the tour, Airolo up the pass road to the lookout (js/world/tour.js)
@@ -306,7 +315,7 @@ const SEQUENCES = [
     { name: 'menu-rider-mode', page: 'menu', steps: [
         { top: MENU, check: modeCheck('road') },
         { click: '#riderModeRow [data-mode="track"]', top: MENU, focus: '#riderContinueBtn', check: modeCheck('track') },
-        { key: 'KeyH', tap: '#riderModeRow [data-mode="rain"]', top: MENU, check: modeCheck('rain') },
+        { key: 'KeyH', tap: '#riderModeRow [data-mode="easy"]', top: MENU, check: modeCheck('easy') },
         { click: '#riderModeRow [data-mode="road"]', top: MENU, check: modeCheck('road') }
     ] },
     // The plain page: a rider chosen with real clicks rides the world, as ?world=tremola does, to its finish card

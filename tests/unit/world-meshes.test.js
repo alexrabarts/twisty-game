@@ -1549,8 +1549,9 @@ describe('FarLand', () => {
         expect(LandShade.DROP_PER_M2 * 40000 * 40000).toBeCloseTo(109, 0);
         expect(Horizon.material().customProgramCacheKey()).toBe('land4-110');
         expect(TerrainMesh.material().customProgramCacheKey()).toBe('land4-010e-town|clump');
-        // Retaining walls: the land's lighting and the stone courses, flat (no curvature, no ground noise)
-        expect(RoadMesh.stoneMaterial().customProgramCacheKey()).toBe('land4-003');
+        // Retaining walls: the land's lighting and the stone courses, flat (no curvature, no ground noise), with the
+        // paving's shade (LandShade.pavedShade: a wall in shadow was blue beside a grey road)
+        expect(RoadMesh.stoneMaterial().customProgramCacheKey()).toBe('land4-003-paved');
     });
 });
 

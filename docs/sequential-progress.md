@@ -5435,3 +5435,12 @@ of them 40 to 230 m off the ride (`world-verge-ground`, a few places over its ta
 - `home-check` took leg 15 for the last one in its stand-in boards; it is leg 18. All four sizes pass.
 - `tools/play-through.js` waits 15 s past the line for the stop scene, not 5: the game itself takes over up to 10 s after
   it, and a bike behind slow traffic was written down as "no stop scene".
+
+## The sweep of 2027-01-01, twentieth batch: black tunnel walls, pale patches, torn sidewalk ends
+
+- **Black walls in an unlit tunnel.** The lining worked its share of the tube's own light from the metres in from the portal alone, so the day an unlit tunnel keeps (`TubeLining.LIGHTING.dark`) and the day a gallery brings to its joint (`jointM`) never reached the walls: they were black beside a grey road, up to a hard line where the gallery began (innertkirchen-guttannen km 7.28). The row's own most (`tubeInfo().cap`) now scales it per pixel (`vTubeCap`). Seen in WebGL and WebGPU; a slight step is left at the joint.
+- **Pale patches in the grass.** A land node marked `wall` or `drop` was painted the colour of stone, and about 2,300 of them stand alone: each was a pale star 16 m across beside the road. The walls are meshes of their own, so such a node is now land like the land round it, rock where its slope makes it so. In a village the nodes under the road are lawn too: their bare earth reached 8 m, into the bank beside a house (grindelwald-scheidegg km 3.50).
+- **Torn sidewalk ends.** The end ran straight from the kerb down to the land, and so under the road's verge. It now lies on the ground as it is drawn, with a corner at the verge's edge, and ends in one straight line.
+- **The three bikes at the Grindelwald terrace** stood on a slab that hung over the slope: `WorldSights` read the land under the asphalt. Slabs and standing bikes now read the drawn ground (`drawnAt`, `pitchAt`), and the bay stands clear of the carriageway.
+- **Tools and tests.** `tools/modal-check.mjs` allows for the run-in at a leg's end and the rider modes' new order. `world-bridge-ends` reads the light of the ground beside a road from the drawn land. It had counted seams that nobody sees since PR 261. `world-meshes` expects the stone walls' paved shade. `world-land-seams`: gotthard-north 10 to 4, tremola 14 to 5, and the first counts of legs 7 to 11.
+- Red before and after: `world-structures` 3, `world-meshes` 1 (house count), `world-land-seams` andermatt-goeschenen 15 (9) and guttannen-grimsel 16 (15). Frame time not measured.

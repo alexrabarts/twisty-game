@@ -35,8 +35,8 @@ import { stagesFor } from '../helpers/world-stages.js';
 // cover (a strip of grass between two woods). Down by two thirds on 2026-12-29 (TerrainMesh.COVER_SPREAD, a wood's edge
 // twice as wide: 1 401 lines on the twelve stages to 491)
 const KNOWN = {
-    'gotthard-north': 10,
-    'tremola': 14,
+    'gotthard-north': 4,
+    'tremola': 5,
     'airolo-lookout': 32,
     'lookout-andermatt': 9,
     'andermatt-goeschenen': 9,
@@ -48,7 +48,13 @@ const KNOWN = {
     // legs 14 and 15 (worlds/furka), their first count (2026-11-30)
     // legs 16 and 18 (worlds/medel), their first count (2026-12-30): the longest of leg 16 on a mountainside 1.2 km off the ride
     'hospental-oberalp': 1,
-    'disentis-bunker': 1
+    'disentis-bunker': 1,
+    // legs 7 to 11, their first count (2027-01-01): the woods of the Brienz and Lauterbrunnen valleys, as on legs 5 and 6
+    'innertkirchen-iseltwald': 302,
+    'iseltwald-lauterbrunnen': 365,
+    'lauterbrunnen-grindelwald': 310,
+    'grindelwald-scheidegg': 14,
+    'scheidegg-innertkirchen': 176
 };
 
 const STEP = 32;

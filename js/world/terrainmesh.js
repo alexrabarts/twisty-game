@@ -407,21 +407,22 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         const zones = WorldData.ZONE;
         const set = c => { out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return out; };
         TerrainMesh.mixed = false;
-        if (zone === zones.wall || zone === zones.drop) return set(TerrainMesh.ROCK);
         if (zone === zones.water) return set(TerrainMesh.COVER_COLORS[7]);
         near = near || TerrainMesh.around(tile, cover);
         const step = WorldData.TILE_M / WorldData.COVER_N, cell = WorldData.CELL_M;
         // The node's own cell: the one whose corner it stands on or the nearest to the north-west (water is drawn only
         // where it is mapped)
-        const own = cover || near.tiles.some((t, k) => k !== 4 && t) ? TerrainMesh.coverClass(near, Math.floor((tile.tx * WorldData.TILE_M + i * cell) / step), Math.floor((tile.tz * WorldData.TILE_M + j * cell) / step)) : 5;
+        let own = cover || near.tiles.some((t, k) => k !== 4 && t) ? TerrainMesh.coverClass(near, Math.floor((tile.tx * WorldData.TILE_M + i * cell) / step), Math.floor((tile.tz * WorldData.TILE_M + j * cell) / step)) : 5;
         // The road's own cells show only past the ribbon's edge, and a bench is the cut and fill beside it: both are
         // grassed verges with worn ground, not a bare band wider than the road. A bench weathers into the land it
         // meets (BENCH_WEATHER): a cut bank greens over at its top
         if (zone === zones.road || zone === zones.bench) {
             // (between the houses of a village what the road's cut left is gardens and banks of grass: worn as a verge is, they
             // lay as bare earth between the pieces of paving, all the way up a street)
-            const lawn = zone === zones.bench ? TerrainMesh.townShare(tile.world, x, z) : 0;
-            LandShade.mix(LandShade.grass(x, z, y, out), TerrainMesh.BARE, zone === zones.road ? 0.6 : 0.35 * (1 - lawn), out);
+            // (and under the road: a node's colour reaches 8 m, past the verge, and where the ground is too steep for the
+            // paving the bank beside a house was a sand-coloured patch in the setts)
+            const lawn = TerrainMesh.townShare(tile.world, x, z);
+            LandShade.mix(LandShade.grass(x, z, y, out), TerrainMesh.BARE, (zone === zones.road ? 0.6 : 0.35) * (1 - lawn), out);
             if (lawn > 0) LandShade.mix(out, LandShade.PALETTE.meadow, 0.6 * lawn, out);
             if (zone === zones.road) return out;
             let reach = 0;
@@ -434,6 +435,10 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
             TerrainMesh.mixed = true;
             return LandShade.mix(out, land, TerrainMesh.BENCH_WEATHER[reach - 1], out);
         }
+        // (a wall's or a drop's node is land like the land round it, rock where its slope makes it so: the wall is a mesh of
+        // its own. In the colour of stone one such node, and most of them stand alone, was a pale star 16 m across in the
+        // grass beside the road)
+        if (own === 7 && (zone === zones.wall || zone === zones.drop)) own = 5;
         if (own === 7) return set(TerrainMesh.COVER_COLORS[7]);
         const weights = TerrainMesh.coverWeights(near, i, j, TerrainMesh.weightScratch || (TerrainMesh.weightScratch = new Float64Array(TerrainMesh.COVER_COLORS.length)));
         if (weights) TerrainMesh.mixed = !weights.some(w => w > 1 - 1e-9);
