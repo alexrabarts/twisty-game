@@ -408,7 +408,8 @@ async function openPage(browser, port, kind, variant, errors, noWorld = false) {
     page.on('pageerror', error => errors.push(error.message));
     // (debug: the world in debug mode)
     const url = kind === 'world' ? '/?world=tremola' : kind === 'debug' ? '/?world=tremola&debug' : '/';
-    await page.goto(`http://127.0.0.1:${port}${url}`, { waitUntil: 'load', timeout: 600000 });
+    // (the software renderer is WebGL's)
+    await page.goto(`http://127.0.0.1:${port}${url}${gpu ? '' : `${url.includes('?') ? '&' : '?'}webgl`}`, { waitUntil: 'load', timeout: 600000 });
     if (kind === 'world' || kind === 'debug') {
         await page.waitForFunction('window.game && window.game.environment && window.game.environment.isWorld && window.game.vehicle && window.game.worldRun', { timeout: 600000, polling: 500 });
     } else {

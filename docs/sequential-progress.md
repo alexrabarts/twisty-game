@@ -5507,3 +5507,14 @@ The owner: "make sure the auto graphics mode is suitably debounced so we don't f
   a metre over the bicycle. It has it now (`bonesOf` in `js/gpu/materials.js`), and a skinned mesh is sent at every draw.
 - A rider up on the pegs off the road had arms 21 % too long since the change before this one. The body bends at the hips until
   both hands reach (`Vehicle.BODY.land.bowMost`): 0.97 of the arm on the mountain bike.
+
+## WebGPU is the game's renderer (1 January 2027)
+
+The owner: "we should be using WebGPU wherever possible, not behind a flag".
+
+- `js/renderchoice.js` chooses before three.js loads: WebGPU where the browser has it, WebGL elsewhere. `?webgl` and `?gpu` ask for one of them, and the address keeps the word from leg to leg. Before, the menu dropped `?gpu` when a leg was chosen, so most rides from the front page were on WebGL.
+- No adapter, a refused device, an adapter that draws on the processor and a card lost in a ride each load the page once more, on WebGL, and the visit stays there. A card taken from a page in the background only loads that page again when it is looked at. A headset's own browser stays on WebGL: a VR ride needs it.
+- All 20 legs were drawn in both at five places each: no errors, the same load time (18 to 24 s with four pages at once), and no difference but what was still loading after the jumps. The cut scene of leg 1, the front page check and a crash were looked at on WebGPU.
+- A ride of 26 s at Ultra (gadmen-innertkirchen, 2880 x 1800, laptop with other work on it): the middle frame 21.0 ms against 18.6 on WebGL, p95 34.8 against 26.9. WebGPU draws more grass and every tree. Not measured on a phone.
+- The download of three.js is 1.38 MB in place of 0.76 (before compression).
+- `tools/terrain-check.mjs` and the tools that draw on the processor ask for WebGL: the baselines and the timers are its.

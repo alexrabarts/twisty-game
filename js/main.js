@@ -6722,7 +6722,7 @@ window.addEventListener('load', async () => {
         if (window.TWISTY_GPU) {
             window.gpuRenderer = await GpuRenderer.create();
             // (no WebGPU after all: the page again, on WebGL)
-            if (!window.gpuRenderer) { location.replace(location.href.replace(/([?&])gpu\b=?[^&#]*&?/, '$1')); return; }
+            if (!window.gpuRenderer) { RenderChoice.give('no adapter'); return; }
         }
         console.log('Window loaded, creating game...');
         window.game = new Game();

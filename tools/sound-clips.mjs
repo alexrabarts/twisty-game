@@ -343,7 +343,7 @@ async function main() {
             response.end(file === '/js/audio/enginemodel.js' ? readFileSync(join(root, file)) : '<!doctype html>');
         });
         await new Promise(done => server.listen(0, '127.0.0.1', done));
-        await page.goto(`http://127.0.0.1:${server.address().port}/`);
+        await page.goto(`http://127.0.0.1:${server.address().port}/?webgl`);
         const vehicle = readFileSync(join(root, 'js/vehicle.js'), 'utf8');
         const cut = (start, end) => { const from = vehicle.indexOf(start); return vehicle.slice(from, vehicle.indexOf(end, from) + end.length); };
         await page.addScriptTag({ content: `${cut('const BIKE_MODELS = {', '\n};')}\nconst Vehicle = {};\n${cut('Vehicle.BIKES = {', '\n};')}` });

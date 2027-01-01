@@ -120,6 +120,8 @@ const state = { blocked: [], notFound: [], pageErrors: [], lastError: '' };
 
 // `prepare(page)`, when given, runs before the page loads (a probe's evaluateOnNewDocument)
 async function openPage(browser, port, url = '/', seed = 1, prepare = null) {
+    // (the baselines and the timers are WebGL's: `--query gpu` asks for the other renderer)
+    if (!/[?&](gpu|webgl)\b/.test(url)) url += `${url.includes('?') ? '&' : '?'}webgl`;
     const page = await browser.newPage();
     await page.setViewport({ width: 960, height: 540, deviceScaleFactor: 1 });
     await page.setRequestInterception(true);

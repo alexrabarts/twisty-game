@@ -32,7 +32,7 @@ try {
     await page.setRequestInterception(true);
     // (nothing but this folder: never the production functions)
     page.on('request', request => (new URL(request.url()).hostname === '127.0.0.1' || /^(data|blob):/.test(request.url()) ? request.continue() : request.abort()));
-    await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
+    await page.goto(`http://127.0.0.1:${server.address().port}/?webgl`, { waitUntil: 'load' });
     await page.waitForFunction('window.game && window.game.showcaseBikes && window.game.graphics.environmentTarget', { polling: 250 });
     const list = await page.evaluate(() => CHARACTERS.flatMap(c => c.bikes.map(bike => ({ rider: c.id, bike }))));
     for (const { rider, bike } of list) {
