@@ -192,9 +192,9 @@ def front():
     # The walls either side, and the earth held up behind them
     rubble(sh, [(-7.1, 0.2, 5.9), (-9.6, -2.4, 5.0), (-12.2, -6.0, 3.6), (-14.4, -10.2, 2.2), (-16.4, -14.4, 1.0)])
     rubble(sh, [(20.4, -1.5, 3.6), (23.2, -3.2, 2.3), (26.0, -4.6, 1.1)])
-    # The turf over it, up into the slope: rough ground with stones showing at its edge
-    rows = [(1.0, -0.15), (2.6, 0.5), (5.0, 1.3), (8.0, 2.3), (12.0, 3.6)]
-    us = [-9 + 1.5 * k for k in range(23)]
+    # The stones at the edge of the earth over it. The earth itself is laid in the game, in the land's own material and
+    # colours and down into the slope round it (WorldSights.mound, its front edge by the same rule as this one)
+    rows = [(1.0, -0.15)]
 
     def ground(u, k):
         w, up = rows[k]
@@ -204,13 +204,6 @@ def front():
         shake = (sh.noise((u, 3.0, w), 2.2) - 0.5) * (0.9 if k else 0.1)
         return P(u, base + shake, w)
 
-    for k in range(len(rows) - 1):
-        for u0, u1 in zip(us, us[1:]):
-            q = [ground(u0, k), ground(u1, k), ground(u1, k + 1), ground(u0, k + 1)]
-            # (one ground, its tone running on from cell to cell, as dark as the grass of the hill round it)
-            tones = [scale(mix(hexc(0x4A5230), hexc(0x6F6A3C), sh.noise((p.x, 7.0, p.z), 3.1)), 0.42 + 0.22 * sh.noise((p.x, 1.0, p.z), 1.3)) for p in q]
-            sh.face(q[:3], tones[:3], (0, 1, 0))
-            sh.face([q[0], q[2], q[3]], [tones[0], tones[2], tones[3]], (0, 1, 0))
     for n in range(46):
         u = sh.rng.uniform(-7, 19)
         q = ground(u, 0)
