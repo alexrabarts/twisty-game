@@ -32,6 +32,10 @@ class WorldRun {
     // Metres past the road edge that still count as on the road for a station
     static get STATION_REACH_M() { return 8; }
 
+    // Metres over or under the road a free ride may be and still be at a station: a road on its bridge is not reached
+    // from the valley under it
+    static get ROAM_LEVEL_M() { return 4; }
+
     // Metres the cut rule and the restart speed measure the road's curvature over
     static get CURVATURE_SPAN_M() { return 4; }
 
@@ -187,6 +191,18 @@ class WorldRun {
             if (this.pendingCutMs >= physics.cutConfirmMs) result.cut = true;
         } else this.pendingCutMs = 0;
         return result;
+    }
+
+    // One frame of a ride that goes where it likes (Game.roaming: the trail bicycle). Nothing is a cut: a way across the
+    // land is the ride. The timing lines it left out are passed with the next piece of road it comes to, and the finish
+    // is the only line it has to reach, on the road and at its height, from any side. `frame`: {s, off (metres past the
+    // carriageway's edge, in plan), up (metres over the road's surface)}. Returns the stations passed, in order
+    roam(frame) {
+        const passed = [];
+        if (!(frame.off <= WorldRun.STATION_REACH_M) || Math.abs(frame.up) > WorldRun.ROAM_LEVEL_M) return passed;
+        this.roadS = this.lastS = frame.s;
+        for (let next = this.nextStation; next && frame.s >= Math.min(next.s, this.route.length); next = this.nextStation) passed.push(++this.stationIndex);
+        return passed;
     }
 
     // The next station is passed once accepted progress is beyond it, the bike faces along the road and is on it.

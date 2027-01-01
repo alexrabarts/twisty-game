@@ -42,7 +42,7 @@
         // the bike, how near the first sample is to the start line (a bay lies beside the ride past it), how near the
         // bike is to a timing line at the time it was passed there (the road's half width and the station's reach,
         // WorldRun.STATION_REACH_M, and a frame at speed), and how far the trace's clock may be from the run's
-        RULE: Object.freeze({ maxSpeed: 85, stepSlackM: 0.5, restartMostM: 3000, startReachM: 250, gateReachM: 30, clockMs: 50 }),
+        RULE: Object.freeze({ maxSpeed: 85, stepSlackM: 0.5, restartMostM: 3000, startReachM: 250, gateReachM: 30, roamReachM: 120, clockMs: 50 }),
 
         // A new trace: `meta` {boardId, rider, bike}
         create(meta = {}) {
@@ -379,14 +379,16 @@
                 if (d > rule.maxSpeed * dt + rule.stepSlackM) return `the bike moves ${d.toFixed(1)} m in ${dt.toFixed(2)} s at ${(GhostTrace.sampleMs(trace, i) / 1000).toFixed(1)} s`;
             }
             const at = {};
-            for (let k = 0; k < times.length; k++) {
+            // (a bike that goes where it likes, `run.roams`, may have left a timing line out: only its finish has a place, and
+            // that is the line or the road past it)
+            for (let k = 0; k < times.length && !run.roams; k++) {
                 const ms = GhostTrace.rideMs(trace, times[k], penalty);
                 GhostTrace.pose(trace, ms, at);
                 const gate = course.gates[k];
                 const d = Math.hypot(at.x - gate[0], at.z - gate[2]);
                 if (d > rule.gateReachM) return `at gate ${k + 1}'s time the bike is ${d.toFixed(0)} m from it`;
             }
-            if (far(n - 1, course.finish) > rule.gateReachM) return `the trace ends ${far(n - 1, course.finish).toFixed(0)} m from the finish`;
+            if (far(n - 1, course.finish) > (run.roams ? rule.roamReachM : rule.gateReachM)) return `the trace ends ${far(n - 1, course.finish).toFixed(0)} m from the finish`;
             return null;
         },
 

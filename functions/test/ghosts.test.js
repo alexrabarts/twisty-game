@@ -144,3 +144,22 @@ test('a board that keeps no ghosts drops a trace', async () => {
     const result = await handlers.submitRun({ sessionId: session.sessionId, playerName: 'ZED', checkpointTimes: times, proofChain, trace: ride().text, bike: 'cb500' });
     assert.equal(result.ghost.state, 'dropped');
 });
+
+test('a bike that goes where it likes may leave timing lines out, and is held to the straight way; no other bike is', async () => {
+    const { submit } = setup();
+    // Both lines passed at once, with the last piece of road: the times of the lines are one time
+    const skip = made => { made.checkpointTimes = [made.checkpointTimes[1], made.checkpointTimes[1]]; return made; };
+    const free = speed => skip(ride({ speed, bike: 'bike21_trail', change: trace => { trace.gates = [trace.gates[1], trace.gates[1]]; } }));
+    assert.deepEqual((await submit(free(20), 'STEVE', 'bike21_trail')).ghost, { state: 'stored' });
+    // 3000 m at 40 m/s is under the floor of 24 m/s and a fifth
+    await assert.rejects(submit(free(40), 'STEVE', 'bike21_trail'), /Finish too fast/);
+    await assert.rejects(submit(skip(ride({ speed: 20 })), 'ANNA', 'cb500'), /Checkpoint 1 too fast/);
+});
+
+test('every world board knows the straight way of a bike that goes where it likes', () => {
+    for (const id of Object.keys(boards.worlds).filter(id => boards.isWorld(id))) {
+        const rule = boards.roamRule(id, 'bike21_trail');
+        assert.ok(rule.minTotalMs > 60000 && rule.roams, `${id} ${rule.minTotalMs}`);
+        assert.ok(rule.gateFloorsMs.every(ms => ms === 0), id);
+    }
+});

@@ -20,6 +20,7 @@
 const courses = require('../courses.json');
 const hills = require('../hill-courses.json');
 const worlds = require('../world-courses.json');
+const lines = require('../world-gates.json');
 
 const LEGACY = Object.freeze({
     protocol: 1,
@@ -95,6 +96,23 @@ function worldRule(row) {
     };
 }
 
+// The bikes that go where they like on a world stage (js/main.js, Game.roaming): they may leave timing lines out, so a
+// line has no least time of its own, and the whole may be no faster than the straight way from start to finish at a
+// fifth over the bike's top speed (js/vehicle.js topMs). tests/unit/board-contract.test.js holds the two to the game
+const ROAMS = Object.freeze({ bike21_trail: 24 });
+
+function roams(boardId, bike, worldTable = worlds) {
+    return isWorld(boardId, worldTable) && typeof bike === 'string' && has(ROAMS, bike);
+}
+
+// The rules of such a ride on a world stage's board
+function roamRule(boardId, bike, worldTable = worlds, lineTable = lines) {
+    const rule = worldRule(worldTable[boardId]), line = has(lineTable, boardId) ? lineTable[boardId] : null;
+    if (!line) return rule;
+    const metres = Math.hypot(...line.finish.map((v, i) => v - line.start[i]));
+    return { ...rule, roams: true, gateFloorsMs: rule.gateFloorsMs.map(() => 0), minTotalMs: Math.ceil(metres / (ROAMS[bike] * 1.2) * 1000) };
+}
+
 // The rules of a hill ride's row: a floor and a ceiling for each part, and for the whole
 function hillRule(row) {
     return {
@@ -129,4 +147,4 @@ function storePath(boardId, table = courses, hillTable = hills, worldTable = wor
     return `${isTable(boardId, table, hillTable, worldTable) ? 'courseBoards' : 'leaderboards'}/${boardId}`;
 }
 
-module.exports = { LEGACY, LONG, HILL, WORLD, SEGMENT_M, FLOOR_SPEED, courses, hills, worlds, isBoardId, isTable, isWorld, ruleFor, storePath };
+module.exports = { LEGACY, LONG, HILL, WORLD, SEGMENT_M, FLOOR_SPEED, courses, hills, worlds, lines, ROAMS, roams, roamRule, isBoardId, isTable, isWorld, ruleFor, storePath };

@@ -17,6 +17,14 @@ describe('the limits come from what the game can do', () => {
         expect(boards.FLOOR_SPEED).toBeGreaterThanOrEqual(1.1 * fastest - 1e-9);
     });
 
+    // The server lets a bike leave timing lines out only where the game lets it ride across the land (Game.roaming)
+    test('the bikes that go where they like are the game\'s, at their top speed', () => {
+        const source = readFileSync(new URL('../../js/vehicle.js', import.meta.url), 'utf8');
+        const rows = [...source.matchAll(/^\s+(bike\w+): \{.*pedal: 'trail'.*topMs: ([0-9.]+)/gm)].map(m => [m[1], Number(m[2])]);
+        expect(rows.length).toBeGreaterThan(0);
+        expect(Object.fromEntries(rows)).toEqual({ ...boards.ROAMS });
+    });
+
     test('an honest ride over the smallest allowed gate gap is never under the gate floor', () => {
         expect(boards.LONG.minGateMs).toBeLessThanOrEqual(500 / boards.FLOOR_SPEED * 1000);
     });

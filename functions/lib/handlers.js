@@ -233,6 +233,10 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
 
         const lastProof = validateProofChain(session.legId, r.gates, checkpointTimes, proofChain, session.token);
 
+        // The bike the run was ridden on (a world board keeps the best ghost of each bike): a bike id, else none
+        const bike = typeof data.bike === 'string' && BIKE_ID.test(data.bike) ? data.bike : null;
+        const roaming = boards.roams(session.legId, bike, worlds);
+
         let totalTime;
         let extra = {};
         if (long) {
@@ -246,7 +250,8 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
             if (finishProof !== hmac(session.token, `${session.legId}:F:${finishTime}:${restarts}:${lastProof}`)) {
                 throw new HttpsError('permission-denied', 'Invalid finish proof');
             }
-            validateLongPhysics(r, checkpointTimes, finishTime, restarts);
+            // (a bike that goes where it likes is held to its own rules: boards.roamRule)
+            validateLongPhysics(roaming ? boards.roamRule(session.legId, bike, worlds, courses || boards.lines) : r, checkpointTimes, finishTime, restarts);
             totalTime = finishTime;
             extra = { protocol: 2, finishTime, restarts };
         } else {
@@ -254,8 +259,6 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
             totalTime = checkpointTimes[checkpointTimes.length - 1];
         }
 
-        // The bike the run was ridden on (a world board keeps the best ghost of each bike): a bike id, else none
-        const bike = typeof data.bike === 'string' && BIKE_ID.test(data.bike) ? data.bike : null;
         if (bike) extra.bike = bike;
 
         const flagged = await checkAnomalies(session.legId, totalTime);
@@ -267,7 +270,8 @@ function createHandlers({ db, now = Date.now, randomBytes = crypto.randomBytes, 
             finishTime: totalTime,
             restarts: extra.restarts || 0,
             checkpointTimes,
-            bike: bike || undefined
+            bike: bike || undefined,
+            roams: roaming
         });
         if (ghost.state === 'valid' && flagged) ghost = { state: 'dropped', reason: 'the run is flagged' };
         if (ghost.state === 'rejected') console.warn(`Ghost rejected for leg ${session.legId}: ${ghost.reason}`);
