@@ -49,7 +49,8 @@ class StructureStyles {
         return {
             box: { profile: 'box', portal: 'board' },
             round: { profile: 'round', portal: 'stone' },
-            gallery: { profile: 'box', portal: 'cast' }
+            gallery: { profile: 'box', portal: 'cast' },
+            raw: { profile: 'round', portal: 'cast', raw: true }
         };
     }
 
@@ -138,6 +139,16 @@ class StructureStyles {
 
     // The style of a tube run that starts at (x, z): a gallery keeps the box (its valley side opens between pillars);
     // a tunnel is rounded or a box by its place
+    // Which of a ride's tunnels are bare rock from end to end, with no concrete portal (RockMouth): the short ones of the
+    // passes, where a spur of rock stands in the road's way. `longM` the longest, `fromY` from how high up, and from
+    // `rimM` long on some keep a thin concrete ring in the arch
+    static get RAW() { return { longM: 120, fromY: 1000, rimM: 60, rimShare: 0.25 }; }
+    static raw({ x = 0, length = Infinity, y = 0 } = {}) {
+        const R = StructureStyles.RAW;
+        if (!(length <= R.longM && y >= R.fromY)) return null;
+        return { name: 'raw', ...StructureStyles.TUBE.raw, rim: length >= R.rimM && StructureStyles.hash(x, 0, 9) < R.rimShare };
+    }
+
     static tube({ x = 0, z = 0, gallery = false } = {}) {
         const name = gallery ? 'gallery' : StructureStyles.hash(x, z, 5) < 0.5 ? 'round' : 'box';
         return { name, ...StructureStyles.TUBE[name] };

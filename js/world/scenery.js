@@ -2759,6 +2759,8 @@ void main() {`)
                 const chance = cls === 1 ? 0.55 : cls === 2 ? 0.2 : cls === 5 ? 0.025 : 0;
                 if (!chance) continue;
                 const ix = tile.tx * n + ci, iz = tile.tz * n + cj;
+                // (a place read from the aerial picture has its own plants: Grove)
+                if (typeof Grove !== 'undefined' && this.data && Grove.holds(this.data.groves, (tile.tx * n + ci + 0.5) * cell, (tile.tz * n + cj + 0.5) * cell)) continue;
                 // (a wood's cell may hold a second, younger tree: one tree to 465 m2 was a park, not a wood)
                 for (let second = 0; second < (cls === 1 ? 2 : 1); second++) {
                     const h = k => Scenery.hash(ix, iz, second ? 350 + k : k);
@@ -2909,6 +2911,7 @@ void main() {`)
     // Boulder sites of a tile: [{x, y, z, size, turn}] on rock and scree cells clear of the roads
     boulderSites(tile, cover) {
         const sites = this.waterStones(tile);
+        if (typeof Grove !== 'undefined') sites.push(...Grove.stones(this, tile));
         if (!cover) return sites;
         const n = WorldData.COVER_N;
         const cell = WorldData.TILE_M / n;
@@ -3241,6 +3244,7 @@ void main() {`)
         // tiles of the last window still held the caps never had a tree)
         const taken = yield* this.treeSitesSteps(tile, cover);
         taken.push(...yield* this.gardenSitesSteps(tile, cover));
+        if (typeof Grove !== 'undefined') taken.push(...yield* Grove.sites(this, tile));
         for (const site of taken) {
             rotation.setFromAxisAngle(up, site.turn);
             position.set(site.x, site.y - 0.2, site.z);

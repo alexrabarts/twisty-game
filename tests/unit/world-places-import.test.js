@@ -240,7 +240,7 @@ describe('the places laid by hand: carved by the importer', () => {
     test('the importer reads the runtime\'s one table, for the stages it builds only, without the runtime\'s fallback', () => {
         const rows = handRows(['susten-gadmen']);
         expect(rows.map(p => p.id)).toEqual(['hand-0']);
-        expect(rows[0]).toMatchObject({ source: 'hand', kind: 'carpark', side: 1, surface: SURFACE.carpark, egg: 'drone' });
+        expect(rows[0]).toMatchObject({ source: 'hand', kind: 'carpark', side: 1, surface: null, area: 'susten-hairpin-park', egg: 'drone' });
         expect(rows[0].stage).toBeUndefined();
         expect(rows[0].uncarved).toBeUndefined();
         expect(handRows(['tremola', 'gotthard-north'])).toEqual([]);

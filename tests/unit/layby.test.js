@@ -19,10 +19,10 @@ beforeAll(async () => {
 }, 120000);
 
 describe('the lay-by under the Susten', () => {
-    test('it is on its own leg alone', () => {
+    test('it is beside the Susten\'s ride, and every wayside area is a filled one', () => {
         expect(area).toBeDefined();
-        expect(StopArea.wayside(env.route, null).map(a => a.stop.id)).toEqual(['susten-layby']);
-        expect(StopArea.WAYSIDE.every(stop => stop.fill && stop.stage === 'goeschenen-susten')).toBe(true);
+        expect(StopArea.wayside(env.route, null).map(a => a.stop.id)).toContain('susten-layby');
+        expect(StopArea.WAYSIDE.every(stop => stop.fill)).toBe(true);
     });
 
     test('a bike rides off the road onto it with no step, and stays on it', () => {

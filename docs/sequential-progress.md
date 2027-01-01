@@ -5619,3 +5619,16 @@ The fourth leg told in shots, signed off by the owner: out of the last gallery, 
 - Played with the group behind, late, three ahead and all ahead, in WebGL and WebGPU, and on a ride. One run with three ahead and four browsers at once left out the visor (no clear place between the bikes) and then the lay-by (its land was not there yet); a second run of the same had all seven.
 - A skip in each shot is proven by the unit tests; in the browser every shot but the thumbs was skipped.
 - Not measured: frame time, a phone. Nobody has listened to it.
+
+## The Susten hairpin from the drone pictures, and rock arches (2027-01-01)
+
+Asked for by the owner: the details of an aerial picture of the hairpin on the Susten's west side, with the lay-by outside the bend and the rocky arch, as real as possible, and patterns such as the arch made general. Then a white classic sports car for its car park.
+
+- The car park has its true outline, a grass bank to the lower road in place of a retaining wall, granite blocks, and a path between two standing stones. The lay-by outside the bend has its granite wall, a kerb of setts and the broken edge line. Outlines are from the aerial picture, the wall and the stones from a still of the 2023 drone video.
+- Four bikes stand along the wall with helmets and jackets on the ground, and people stand about: generic figures on a real body, not the jointed ones of the earlier scenes. The video with the classic car was not among the reference files; the still shows the car park's edge without it.
+- The arch is bare rock without a concrete lining. The same rule gives rock mouths to the other short tunnels high on the passes: nineteen in all, thirteen on this leg, two on the leg before, two on the way to the bunker, one on the Grimsel road and one on the way to Andermatt.
+- 3,459 pines, 722 red shrubs and 598 pale blocks stand where the aerial picture has them.
+- The new car (13,401 triangles) also drives in the traffic, rarely. With it the later cars were 145 KB over their download limit; the limit stayed. The traced cars' files no longer carry padding bytes the loader throws away, so the twenty of them are smaller than before with the same data (compared byte for byte).
+- Looked at from the drone picture's own eye, from above, below and inside, on four legs, in both renderers, and on a ride through the arch and the bend.
+- The tests of the old strip car park and of "no wayside area but the lay-by" changed with the behaviour.
+- Not measured: frame time, a phone.

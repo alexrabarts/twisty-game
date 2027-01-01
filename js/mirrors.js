@@ -36,6 +36,7 @@ class Mirrors {
             highrev: Object.freeze({ x: [0.87, 0.93], y: [0.88, 0.98], z: [0.02, 0.08] }),
             flatsix: Object.freeze({ x: [0.9, 0.95], y: [0.93, 1.0], z: [0.22, 0.28] }),
             flatsix96: Object.freeze({ x: [0.88, 0.95], y: [0.91, 1.02], z: [0.22, 0.28] }),
+            flatsix84: Object.freeze({ x: [0.82, 0.9], y: [0.91, 1.0], z: [0.22, 0.28] }),
             midlight: Object.freeze({ x: [0.86, 0.93], y: [0.75, 0.85], z: [0.25, 0.31] }),
             tiny: Object.freeze({ x: [0.69, 0.74], y: [0.89, 0.97], z: [0.31, 0.37] }),
             bubble: Object.freeze({ x: [0.82, 0.92], y: [1.01, 1.13], z: [0.47, 0.59] }),

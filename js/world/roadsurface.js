@@ -58,7 +58,8 @@ class RoadSurface {
 
     // Values of a row's centre and edge styles (vertex attributes; neighbouring kinds differ by one)
     static get CENTRE() { return { none: 0, broken: 1, warning: 2, solid: 3 }; }
-    static get EDGE() { return { none: 0, solid: 1, broken: 2 }; }
+    // (`open`: broken as at a mouth, along a stopping place's open side, where no side road's carriageway cuts it)
+    static get EDGE() { return { none: 0, solid: 1, broken: 2, open: 3 }; }
 
     // Metres one copy of each texture covers, and the period every pattern of the road shares: the ribbon's along-road
     // UV restarts at a multiple of it, so every pattern meets itself across a section joint
@@ -1091,7 +1092,7 @@ if (roadSett < 0.999) {
     // metres along it covers there, WorldEnvironment.mouthCut): the side road's give-way line lies at the edge there,
     // and the edge line ends square at either side of the mouth
     vec4 lineCut = roadSide < 0.0 ? vRoadCutL : vRoadCutR;
-    edgeLine *= 1.0 - (1.0 - divert) * step(lineCut.x, lineCut.z - 0.001) * step(lineCut.x - ${f(m.giveWay.widthM)}, roadAlong) * step(roadAlong, lineCut.z + ${f(m.giveWay.widthM)});
+    edgeLine *= 1.0 - (1.0 - divert) * step(edgeKind, 2.5) * step(lineCut.x, lineCut.z - 0.001) * step(lineCut.x - ${f(m.giveWay.widthM)}, roadAlong) * step(roadAlong, lineCut.z + ${f(m.giveWay.widthM)});
     float centreKind = floor(vRoad.z + 0.5);
     if (divert > 0.5) centreKind = 3.0;
     float centreAcross = roadLine(roadLat + uneven, 0.0, ${f(m.lineWidthM)}, roadFwLat);

@@ -49,6 +49,7 @@ const GpuForest = {
             for (let ci = 0; ci < n; ci++) {
                 const cls = cover[cj * n + ci];
                 if (cls !== 1 && cls !== 2) continue;
+                if (typeof Grove !== 'undefined' && scenery.data && Grove.holds(scenery.data.groves, (tile.tx * n + ci + 0.5) * cell, (tile.tz * n + cj + 0.5) * cell)) continue;
                 for (let k = 0; k < G.SPLIT * G.SPLIT; k++) {
                     const ix = (tile.tx * n + ci) * G.SPLIT + k % G.SPLIT, iz = (tile.tz * n + cj) * G.SPLIT + Math.floor(k / G.SPLIT);
                     const x = (ix + H(ix, iz, 72)) * step, z = (iz + H(ix, iz, 73)) * step;

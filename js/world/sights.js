@@ -237,6 +237,19 @@ class WorldSights {
                 stages: ['andermatt-goeschenen'], asset: 'assets/places/finds.glb', x: -230, z: -1938, yaw: -0.708, reachM: 6,
                 plots: [{ x: 0, z: -1, along: 38, across: 10 }], pieces: [['airshaft', 0, 0, 0]]
             }),
+            // The halt outside the hairpin on the Susten's west side: four bikes along the granite wall, helmets and jackets on
+            // the ground beside them, people who stand about (tools/blender/rest.py); and three more at the blocks of the
+            // car park inside the bend
+            hairpinRim: Object.freeze({
+                stages: ['susten-gadmen'], asset: 'assets/places/rest.glb', x: -13545, z: -11225, yaw: 0, reachM: 14,
+                pieces: [['percher', -6.05, 1.5, -1.83], ['talker', -4.4, 2.1, 1.19], ['looker', -5.7, 5.7, 1.47], ['pale', -5.4, 8.9, 1.88], ['phone', -3.1, 6.3, 0.56], ['kit_dark', 1.6, -2.7, 0.7], ['kit_pale', -0.7, -0.9, -0.5]],
+                bikes: [{ id: 'bike05_g310gs', x: 6, z: -6.8, turn: -1.95 }, { id: 'bike07_mt09_black', x: 2.5, z: -5.3, turn: -1.85 }, { id: 'bike02_speed_triple', x: -0.1, z: -3.7, turn: -1.9 }, { id: 'bike09_duke890', x: -2.3, z: -1.3, turn: -1.6 }]
+            }),
+            hairpinPark: Object.freeze({
+                stages: ['susten-gadmen'], asset: 'assets/places/rest.glb', x: -13510, z: -11205, yaw: 0, reachM: 10,
+                pieces: [['percher', 2.1, 3.1, -0.37], ['looker', 0.4, 0.2, -2.61], ['kit_dark', 4.4, 1, 0.4]],
+                bikes: [{ id: 'bike08_xsr900', x: -7.4, z: -2.6, turn: 0.3 }, { id: 'bike10_tiger900', x: -5.2, z: -1.8, turn: 0.2 }]
+            }),
             // The old lane of Andermatt (WorldSurfaces.STREETS): the houses at its edge, which the import left out for the
             // width it gave the road. The inn with its arcade stands on its own outline of the map, the others where the
             // lane has room between the folders' houses
@@ -271,13 +284,13 @@ class WorldSights {
             frame: [0.24, 1.42, 'sign'], faun: null, statue: null, faun_wall: [0.4, 1.9, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'], casemate: [8, 26.4, 'wall'], casemate_low: [5, 9.4, 'wall'], slabs: null,
             kneeler: [1, 0.7, 'rider'], sleeper: [1, 2.6, 'bench'], hiker: [1.2, 1.2, 'stone'], sitter: [0.8, 0.8, 'stone'], whaleback: [2.3, 5.8, 'stone'], marker: [0.3, 0.3, 'stone'], cyclist: [1.7, 0.5, 'cyclist'], crane_mast: [5.2, 5.2, 'crane'], crane_top: null, site_fence: [0.7, 10.8, 'fence'], stock_fence: [0.4, 10.9, 'fence'], mast_cross: [0.2, 0.2, 'flag mast'], mast_stars: [0.2, 0.2, 'flag mast'], mast_bull: [0.2, 0.2, 'flag mast'],
             gunpit: null, outlook: null, heather: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], cairn: [1.1, 1.1, 'cairn'], post: [0.3, 0.3, 'signpost'], picnic: [1.6, 1.8, 'table'], beer: null, beer_set: null, firewood: [0.5, 2.4, 'firewood'],
-            garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
+            looker: [0.5, 0.6, 'rider'], pale: [0.5, 0.6, 'rider'], phone: [0.5, 0.6, 'rider'], talker: [0.5, 0.6, 'rider'], percher: [0.9, 0.6, 'rider'], kit_dark: null, kit_pale: null, garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
             parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null, timber_house: null,
             swan: null, boat_bench: [1.1, 2.6, 'bench'], shore: null, walnut: [0.6, 0.6, 'tree'], napper: [0.6, 2, 'rider'], street_flags: null, grid_pad: null,
             front: null, leaf: null, pad: null, net: null, chalet: null, steel_post: [1.24, 1.24, 'post'], shot_sign: [0.2, 0.2, 'sign']
         });
     }
-    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'rose', 'frame', 'faun', 'statue', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'beer_set', 'firewood', 'sign', 'lamp', 'board', 'steel_post', 'shot_sign', 'swan', 'boat_bench', 'napper']); }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'rose', 'frame', 'faun', 'statue', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'beer_set', 'firewood', 'sign', 'lamp', 'board', 'steel_post', 'shot_sign', 'swan', 'boat_bench', 'napper', 'looker', 'pale', 'phone', 'talker', 'percher', 'kit_dark', 'kit_pale']); }
 
     // How far before its front (its -z) a house is set on the ground: it is as wide as the slope it stands on
     static get FOOT() { return Object.freeze({ front: 1.5, chalet: 1.2, hotel: 3.4, lodge: 2.8, arcade: 0.8, shingled: 0.8, planked: 0.8, rusted: 0.8, airshaft: 14, timber_house: 1.5 }); }

@@ -8,7 +8,7 @@
 #   popup, roadster        small open two-seaters of about 1990 (its lamps up) and 2015
 #   longnose               an open two-seater with a long bonnet
 #   highrev                a wedge of a two-seater under its hard top
-#   flatsix, flatsix96               coupes of about 2005 and 1998 with the engine behind the rear wheels
+#   flatsix, flatsix96, flatsix84    coupes of about 2005, 1998 and 1984 with the engine behind the rear wheels
 #   midlight               a very low coupe with its engine amidships and a wing
 #   tiny, bubble           city cars of about 1975 and 2008
 #   crossover              a sloping five-door between a hatchback and a four-wheel drive, of about 2014
@@ -702,6 +702,89 @@ class Flatsix96(Flatsix):
     tails = [(-0.5, 0.29), (0.5, 0.29)]
 
 
+class Flatsix84(Flatsix):
+    """The first shape of the same car, of about 1984: upright round lamps on the wings with the bonnet low between them,
+    rubber bellows beside the bumpers, a red strip across the tail. From a maker's sheet with its measures on it."""
+    name, paint = "flatsix84", 0xEFEDE6
+    tyre, rim, width, track, axles, arch = 0.313, 0.205, 0.205, 0.686, (1.136, -1.136), 0.348
+    rear_track = 0.69
+    spokes, broad, pairs, fine = 5, 0.056, False, False
+    tall, long = (1.0, 0.0), [(-3, -3), (3, 3)]
+    body = dict(
+        top=[(-2.19, 0.43), (-2.18, 0.49), (-2.13, 0.505), (-2.1, 0.53), (-2.085, 0.62), (-2.05, 0.68), (-2.0, 0.728), (-1.9, 0.79), (-1.78, 0.848), (-1.5, 0.972), (-1.2, 1.108), (-0.85, 1.255), (-0.6, 1.298), (-0.2, 1.32), (0.0, 1.313), (0.11, 1.29),
+             (0.25, 1.195), (0.45, 1.06), (0.63, 0.944), (0.8, 0.908), (1.0, 0.876), (1.3, 0.855), (1.55, 0.837), (1.66, 0.822), (1.71, 0.785), (1.76, 0.712), (1.82, 0.64), (1.9, 0.595), (1.965, 0.562), (2.04, 0.552), (2.065, 0.53), (2.072, 0.47)],
+        belt=[(-2.18, 0.45), (-2.08, 0.56), (-2.0, 0.64), (-1.8, 0.75), (-1.5, 0.83), (-1.1, 0.87), (0.0, 0.868), (0.7, 0.862), (1.2, 0.83), (1.55, 0.785), (1.7, 0.68), (1.85, 0.56), (2.06, 0.48)],
+        lo=[(-2.19, 0.37), (-2.15, 0.33), (-2.05, 0.28), (-1.5, 0.24), (-0.8, 0.22), (0.8, 0.215), (1.6, 0.235), (1.9, 0.265), (1.96, 0.38), (2.07, 0.41)],
+        width=[(-2.18, 0.6), (-2.08, 0.685), (-1.95, 0.735), (-1.75, 0.78), (-1.5, 0.815), (-1.25, 0.826), (-1.0, 0.824), (-0.75, 0.802), (-0.5, 0.782), (0.0, 0.775), (0.5, 0.778), (0.8, 0.79), (1.1, 0.806), (1.35, 0.803), (1.55, 0.788), (1.7, 0.765), (1.8, 0.74), (1.9, 0.69), (2.05, 0.56)],
+        bow=[(-2.19, 0.2), (-2.0, 0.19), (-1.5, 0.12), (-0.95, 0.05), (-0.6, 0.0), (-0.1, 0.0), (0.11, 0.05), (0.63, 0.24), (1.0, 0.16), (1.5, 0.1), (1.66, 0.1), (1.82, 0.2), (2.072, 0.27)],
+        roof_half=0.53, round=0.085, power=2.3, waist=0.965, lean=0.93, dips=[(0.72, 1.97, 0.6, 0.085), (-2.05, -1.5, 0.6, 0.02)],
+        hips=[(-2.3, 0.0), (-2.05, 0.1), (-1.75, 0.55), (-1.4, 0.85), (-0.95, 0.7), (-0.6, 0.25), (-0.3, 0.0), (0.1, 0.0)])
+    cuts = [
+        ("side", [(0.37, 0.886), (0.22, 1.05), (0.03, 1.222), (-0.2, 1.238), (-0.65, 1.182), (-1.0, 1.077), (-1.15, 0.998), (-1.2, 0.94), (-1.15, 0.896), (-1.0, 0.883)], "trim"),
+        ("side", [(0.3, 0.904), (0.17, 1.06), (0.1, 1.12), (0.02, 1.196), (-0.2, 1.21), (-0.655, 1.155), (-0.545, 0.9)], "glass"),
+        ("side", [(-0.695, 1.143), (-1.0, 1.05), (-1.13, 0.98), (-1.165, 0.94), (-1.12, 0.912), (-0.59, 0.9)], "glass"),
+        ("top", [(0, 0.6), (0.3, 0.575), (0.52, 0.49), (0.655, 0.35), (0.5, 0.045), (0.3, 0.085), (0, 0.105)], "glass", dict(half=True, frame=(0.02, "trim"), pick=over(0.88))),
+        ("top", [(0, -1.47), (0.35, -1.455), (0.44, -1.41), (0.485, -0.95), (0.42, -0.885), (0, -0.87)], "glass", dict(half=True, frame=(0.02, "trim"), pick=over(0.93))),
+        ("top", [(0, -1.8), (0.36, -1.785), (0.4, -1.75), (0.41, -1.58), (0.37, -1.555), (0, -1.57)], "vent", dict(half=True, pick=over(0.75))),
+        # Bumpers: the black strip between the indicators, the bellows at the sides, the fog lamps under it
+        ("front", [(0, 0.457), (0.55, 0.457), (0.55, 0.51), (0, 0.51)], "trim", dict(half=True, round=0)),
+        ("front", [(0.56, 0.457), (0.56, 0.51), (0.685, 0.51), (0.685, 0.457)], "indicator", dict(frame=(0.006, "trim"), round=0)),
+        ("front", [(0.365, 0.315), (0.365, 0.392), (0.545, 0.392), (0.545, 0.315)], "lens", dict(frame=(0.01, "trim"))),
+        ("side", [(1.555, 0.395), (1.555, 0.55), (1.69, 0.55), (1.69, 0.395)], "trim", dict(round=0)),
+        ("side", [(-1.8, 0.35), (-1.8, 0.49), (-1.925, 0.49), (-1.925, 0.35)], "trim", dict(round=0)),
+        ("rear", [(0, 0.515), (0.435, 0.515), (0.435, 0.592), (0, 0.592)], "taillight", dict(half=True, frame=(0.006, "trim"), round=0)),
+        ("rear", [(0.44, 0.512), (0.44, 0.595), (0.7, 0.592), (0.7, 0.512)], "taillight", dict(frame=(0.007, "trim"), round=0)),
+        ("rear", [(0.585, 0.52), (0.585, 0.585), (0.69, 0.583), (0.69, 0.52)], "indicator", dict(round=0)),
+        ("rear", [(0.44, 0.405), (0.44, 0.465), (0.74, 0.465), (0.74, 0.405)], "trim", dict(round=0)),
+        ("side", [(0.74, 0.3), (0.74, 0.34), (-0.74, 0.34), (-0.74, 0.3)], "trim", dict(round=0)),
+    ]
+    lines = [
+        ("side", [(0.62, 0.345), (0.645, 0.6), (0.62, 0.76), (0.5, 0.865)], 0.007, "vent"),
+        ("side", [(-0.575, 0.885), (-0.57, 0.72), (-0.47, 0.5), (-0.37, 0.345)], 0.007, "vent"),
+        ("top", [(0.6, 0.66), (0.5, 1.2), (0.43, 1.6)], 0.006, "vent"),
+        ("top", [(0.5, -1.53), (0.47, -1.75), (0.435, -2.03)], 0.006, "vent"), ("top", [(-0.5, -1.51), (0, -1.53), (0.5, -1.51)], 0.006, "vent"),
+        ("front", [(-0.74, 0.553), (0, 0.553), (0.74, 0.553)], 0.008, "vent"), ("front", [(-0.74, 0.41), (0, 0.41), (0.74, 0.41)], 0.007, "vent"),
+        ("rear", [(-0.74, 0.503), (0, 0.503), (0.74, 0.503)], 0.007, "vent"), ("rear", [(-0.72, 0.352), (0, 0.352), (0.72, 0.352)], 0.006, "vent"),
+        ("side", [(1.45, 0.553), (1.95, 0.553)], 0.007, "vent"), ("side", [(-1.5, 0.495), (-2.1, 0.495)], 0.007, "vent"),
+    ]
+    seats = dict(z0=-1.0, z1=0.5, floor=0.24, seats=[(0.34, 0.4, -0.3, 0.5), (-0.34, 0.4, -0.3, 0.5)], dash=(0.16, 0.82), shelf=0.88, wheel=(0.34, 0.76, -0.02))
+    tails = [(-0.55, 0.285)]
+
+    def details(self, k, body, far):
+        body.plate("front", (0, 0.36), (0.5, 0.1))
+        body.plate("rear", (0, 0.43), (0.5, 0.11))
+        self.lamps(k, body, far)
+        # The bumper's two rubber blocks behind
+        for s in (-1, 1):
+            at, _ = body.on("rear", (s * 0.38, 0.42))
+            if at is not None:
+                k.box((0.1, 0.165, 0.09), (s * 0.38, 0.418, at.z - 0.015), "rubber", bevel=0 if far else 0.012)
+        if far:
+            return
+        # The bonnet's sides over the nose, from where the plan leaves them
+        y = body.on("top", (0.43, 1.6))[0].y
+        body.line("front", [(0.43, y), (0.424, 0.7), (0.41, 0.62), (0.4, 0.556)], 0.006, "vent")
+        # The bellows' folds and the air grille's bars, before the screen and in the engine's lid
+        for n in range(5):
+            z = 1.57 + n * 0.026
+            body.line("side", [(z, 0.4), (z, 0.546)], 0.008, "vent", lift=0.004)
+            z = -1.815 - n * 0.024
+            body.line("side", [(z, 0.356), (z, 0.486)], 0.008, "vent", lift=0.004)
+        for n in range(6):
+            body.line("top", [(-0.37, -1.592 - n * 0.036), (0, -1.6 - n * 0.036), (0.37, -1.592 - n * 0.036)], 0.011, "trim", lift=0.005)
+        body.line("top", [(-0.27, 0.69), (0, 0.705), (0.27, 0.69)], 0.05, "vent", lift=0.002)
+        body.line("side", [(0.93 + 0.088 * math.cos(math.pi * n / 8), 0.79 + 0.045 * math.sin(math.pi * n / 8)) for n in range(16)], 0.005, "vent", sides=(1,), closed=True)
+        for s in (-1, 1):
+            k.tube([(s * 0.06, 0.93, 0.62), (s * 0.28, 0.95, 0.56), (s * 0.5, 0.96, 0.43)], 0.006, "trim", seg=4, smooth=2)
+        body.line("side", [(-0.5, 0.775), (-0.36, 0.775)], 0.022, "chrome", lift=0.016)
+        mirrors(k, body, (0.27, 0.95), 0.9, size=(0.15, 0.1))
+        exhausts(k, self.tails, -2.12, 0.036)
+
+    def lamps(self, k, body, far):
+        if not far:
+            body.round_lamp("front", (0.628, 0.717), 0.098, "headlight", "headlights", to=(0.05, 0.42, 1), ring=(0.014, "paint"), dome=0.022, seg=28)
+
+
 class Midlight:
     name, paint = "midlight", 0xD9A514
     tyre, rim, width, track, axles, arch = 0.3, 0.215, 0.22, 0.735, (1.1, -1.2), 0.348
@@ -1104,6 +1187,6 @@ class Crossover:
         exhausts(k, [(-0.62, 0.385), (-0.52, 0.385), (0.52, 0.385), (0.62, 0.385)], -2.29, 0.04)
 
 
-CARS = {car.name: car for car in (Coupe90, Coupe00, Saloon00, Saloon05, Tourer05, Saloon12, Tourer12, Hatch05, Popup, Roadster, Longnose, Highrev, Flatsix, Flatsix96, Midlight, Tiny, Bubble, Crossover, Offroader)}
+CARS = {car.name: car for car in (Coupe90, Coupe00, Saloon00, Saloon05, Tourer05, Saloon12, Tourer12, Hatch05, Popup, Roadster, Longnose, Highrev, Flatsix, Flatsix96, Flatsix84, Midlight, Tiny, Bubble, Crossover, Offroader)}
 if "none" not in sys.argv and not all([build(CARS[name]()) for name in (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else CARS)]):
     raise SystemExit("a car is over its budget")

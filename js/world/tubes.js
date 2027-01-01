@@ -101,12 +101,12 @@ class TubeLining {
     }
 
     // The kind of each surface, in `tube`.z
-    static get KIND() { return { concrete: 0, rock: 1, roof: 2, walk: 3, lens: 4, metal: 5, sign: 6, door: 7, pillar: 8, shotcrete: 9, fan: 10 }; }
+    static get KIND() { return { concrete: 0, rock: 1, roof: 2, walk: 3, lens: 4, metal: 5, sign: 6, door: 7, pillar: 8, shotcrete: 9, fan: 10, bare: 11 }; }
 
     // Albedo of each kind (sRGB, as every vertex colour of a world)
     static get COLORS() {
         return {
-            concrete: [0.46, 0.46, 0.46], rock: [0.38, 0.38, 0.38], roof: [0.40, 0.40, 0.40], walk: [0.45, 0.45, 0.45],
+            concrete: [0.46, 0.46, 0.46], rock: [0.38, 0.38, 0.38], bare: [0.5, 0.5, 0.49], roof: [0.40, 0.40, 0.40], walk: [0.45, 0.45, 0.45],
             lens: [0.95, 0.92, 0.86], metal: [0.46, 0.47, 0.48], sign: [0.06, 0.42, 0.22], door: [0.58, 0.58, 0.58],
             pillar: [0.49, 0.49, 0.49], shotcrete: [0.44, 0.44, 0.44], fan: [0.38, 0.39, 0.40]
         };
@@ -267,6 +267,8 @@ class TubeLining {
             const seg = { ...opts, openMemo, gallery: a.gallery ?? opts.gallery, rock: a.rock ?? opts.rock, open: a.open ?? opts.open, shotcrete: a.shotcrete ?? opts.shotcrete, lampsAt: s => (s - a.s <= (b.s - a.s) / 2 ? lampsOf(a) : lampsOf(b)) };
             // A rounded tube (StructureStyles.ROUND): its walls stop riseM under the roof and curve in to it over the
             // walkways; the roof is flat over the carriageway as a box's
+            // (bare rock from end to end: RockMouth's own bore, with no concrete, no walkway and no fittings)
+            if (a.raw) { RockMouth.bore(lining, k, rows, attr, across, share); continue; }
             const round = (a.profile ?? opts.profile) === 'round' && !seg.gallery && Math.min(ra, rb) >= StructureStyles.ROUND.minRoofM;
             const R = StructureStyles.ROUND, cut = round ? R.inM : 0;
             seg.wallCap = round ? R.riseM : 0;
@@ -1102,6 +1104,9 @@ float tubeRelief(float kind, vec2 p) {
 }`)
                 .replace('#include <color_fragment>', `#include <color_fragment>
 float tubeKind = floor(vTube.z + 0.5);
+// (bare rock is the rock of a tunnel's wall down to the road: no plinth, no marker lights)
+bool tubeBare = tubeKind == ${f(K.bare)};
+if (tubeBare) tubeKind = ${f(K.rock)};
 float tubeS = vTube.x, tubeH = vTube.y;
 vec3 tubeEmit = vec3(0.0);
 {
@@ -1110,7 +1115,7 @@ vec3 tubeEmit = vec3(0.0);
     vec2 bay = tubeBay(tubeS);
     float bayTone = 1.0 + 0.008 * (tubeHash(vec2(bay.x, 5.0)) - 0.5);
     vec3 c = diffuseColor.rgb;
-    if (tubeKind == ${f(K.concrete)} || tubeKind == ${f(K.roof)} || tubeKind == ${f(K.pillar)} || ((tubeKind == ${f(K.rock)} || tubeKind == ${f(K.shotcrete)}) && tubeH < ${f(T.plinthM)})) {
+    if (tubeKind == ${f(K.concrete)} || tubeKind == ${f(K.roof)} || tubeKind == ${f(K.pillar)} || ((tubeKind == ${f(K.rock)} || tubeKind == ${f(K.shotcrete)}) && !tubeBare && tubeH < ${f(T.plinthM)})) {
         bool roof = tubeKind == ${f(K.roof)};
         vec2 p = roof ? vec2(tubeS, vTubeAux.z) : vec2(tubeS, tubeH);
         c *= bayTone;
@@ -1163,6 +1168,16 @@ vec3 tubeEmit = vec3(0.0);
             float wet = smoothstep(0.62, 0.85, tubeNoise(vec2(rockS * 1.4, tubeH * 0.1)));
             c *= 1.0 - 0.25 * wet;
         }
+        if (tubeBare) {
+            // blown, not bored: split along its joints, in two directions, with the pale grain of a fresh break
+            vec2 q = vec2(rockS, tubeH + vTubeAux.z * 0.8);
+            float splitA = tubeNoise(vec2(q.x * 0.7 + q.y * 0.5, q.y * 5.0 - q.x * 1.6)), splitB = tubeNoise(vec2(q.x * 3.4 + q.y * 1.1, q.y * 0.6 - q.x * 0.3) + 9.0);
+            c *= 1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.09, abs(splitA - 0.5))) * fine;
+            c *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.06, abs(splitB - 0.5))) * fine;
+            c *= 0.84 + 0.32 * tubeNoise(q * 3.1 + 2.0) + 0.16 * (tubeNoise(q * 26.0) - 0.5) * fine;
+            // broken stone lies on the floor beside the road
+            if (vTubeNormal.y > 0.7) c = vec3(0.3, 0.29, 0.27) * (0.45 + 0.75 * tubeNoise(vec2(rockS, vTubeAux.z) * 13.0) + 0.35 * tubeNoise(vec2(rockS, vTubeAux.z) * 31.0));
+        }
         // the traffic's dirt on the rock's foot too
         c = mix(c, vec3(0.12, 0.11, 0.10), (1.0 - smoothstep(1.0, 2.2, tubeH)) * 0.4);
     } else if (tubeKind == ${f(K.walk)}) {
@@ -1214,7 +1229,7 @@ vec3 tubeEmit = vec3(0.0);
     }
     // Marker lights on both walls at a hand under a metre, every 25 m, amber; and the reflectors between them. A tube
     // with no lamps has reflectors only, a gallery's and a short tunnel's as the reflector posts of the open road
-    if (tubeKind == ${f(K.concrete)} || tubeKind == ${f(K.rock)} || tubeKind == ${f(K.shotcrete)} || tubeKind == ${f(K.pillar)}) {
+    if (!tubeBare && (tubeKind == ${f(K.concrete)} || tubeKind == ${f(K.rock)} || tubeKind == ${f(K.shotcrete)} || tubeKind == ${f(K.pillar)})) {
         float m = abs(fract(tubeS / 25.0 + 0.5) - 0.5) * 25.0;
         float r = abs(fract(tubeS / 12.5) - 0.5) * 12.5;
         if (vTubeDay.x < 0.5) r = min(r, m);
@@ -1236,7 +1251,7 @@ vec3 tubeEmit = vec3(0.0);
     bool rough = tubeKind == ${f(K.rock)} || tubeKind == ${f(K.shotcrete)};
     if (rough) near = uTubeDetail * (1.0 - smoothstep(60.0, 220.0, dist));
     bool plain = tubeKind == ${f(K.lens)} || tubeKind == ${f(K.sign)} || tubeKind == ${f(K.door)} || tubeKind == ${f(K.metal)} || tubeKind == ${f(K.fan)} || tubeKind == ${f(K.walk)};
-    if (near > 0.0 && !plain && !(rough && tubeH < ${f(T.plinthM)})) {
+    if (near > 0.0 && !plain && !(rough && !tubeBare && tubeH < ${f(T.plinthM)})) {
         vec3 along = normalize(vec3(vTubeAux.x, 0.0, vTubeAux.y));
         vec3 nWorld = normalize(vTubeNormal);
         bool level = abs(nWorld.y) > 0.7;
@@ -1298,7 +1313,7 @@ totalEmissiveRadiance += tubeEmit;`)
 }`);
             LandShade.injectHaze(shader);
         };
-        material.customProgramCacheKey = () => 'world-tube-8';
+        material.customProgramCacheKey = () => 'world-tube-9';
         TubeShade.lining = material;
         return material;
     }

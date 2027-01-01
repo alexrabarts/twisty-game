@@ -64,6 +64,11 @@ class CarPark {
             },
             // The lay-by under the Susten: worn asphalt with an open edge, no bay, no bin, no railing
             'susten-layby': { yard: true },
+            // The hairpin on the Susten's west side: cars nose to the grass, a camper van, and riders' bikes between them
+            'susten-hairpin-park': {
+                yard: true, parked: [{ kind: 'crossover', x: -13522.3, z: -11211.4, bearing: 196, color: 0x17191c }, { kind: 'camper', x: -13501.6, z: -11204.6, bearing: 207, color: 0xf2f0ea }, { kind: 'flatsix84', x: -13497.4, z: -11203, bearing: 204, color: 0xefede6 }, { kind: 'hatch05', x: -13487.9, z: -11198.3, bearing: 207, color: 0xc0c4c8 }]
+            },
+            'susten-hairpin-rim': { yard: true },
             // The helicopters' yard before the old bunker: bare concrete with no bay, no bin and no railing on it
             'disentis-bunker-end': { yard: true, surface: 'concrete' }
         };
@@ -898,7 +903,7 @@ class ParkedCars {
     // Each kind's file (assets/cars)
     static get FILES() { return { hatchback: 'assets/cars/hatchback.glb', estate: 'assets/cars/estate.glb', van: 'assets/cars/van.glb', sports: 'assets/cars/sports.glb', coach: 'assets/cars/coach.glb', camper: 'assets/cars/camper.glb', sidecar: 'assets/lookout/sidecar.glb', ...ParkedCars.SHAPES }; }
     // The traffic's cars of known shapes that are parked too, each with its far level in its own file
-    static get SHAPES() { return { hatch05: 'assets/cars/hatch05.glb', saloon00: 'assets/cars/saloon00.glb', tourer05: 'assets/cars/tourer05.glb', saloon12: 'assets/cars/saloon12.glb', coupe00: 'assets/cars/coupe00.glb', crossover: 'assets/cars/crossover.glb', offroader: 'assets/cars/offroader.glb', popup: 'assets/cars/popup.glb', flatsix: 'assets/cars/flatsix.glb' }; }
+    static get SHAPES() { return { hatch05: 'assets/cars/hatch05.glb', saloon00: 'assets/cars/saloon00.glb', tourer05: 'assets/cars/tourer05.glb', saloon12: 'assets/cars/saloon12.glb', coupe00: 'assets/cars/coupe00.glb', crossover: 'assets/cars/crossover.glb', offroader: 'assets/cars/offroader.glb', popup: 'assets/cars/popup.glb', flatsix: 'assets/cars/flatsix.glb', flatsix84: 'assets/cars/flatsix84.glb' }; }
     // Each kind's light model (the sports car's is in its own file: body_far, wheel_far)
     static get LIGHT_FILES() { return { hatchback: 'assets/cars/hatchback_far.glb', estate: 'assets/cars/estate_far.glb', van: 'assets/cars/van_far.glb', sports: 'assets/cars/sports.glb', coach: 'assets/cars/coach_far.glb', camper: 'assets/cars/camper_far.glb', sidecar: 'assets/lookout/sidecar.glb', ...ParkedCars.SHAPES }; }
     // Body colours, sRGB (the traffic's colours and a few more of the parked kind: silver, white, black, dark blue)
@@ -1000,7 +1005,7 @@ class ParkedCars {
     // A kind's size: [width, height, length] in m
     static size(kind) {
         return { hatchback: [1.82, 1.5, 4.28], estate: [1.82, 1.51, 4.7], sports: [1.85, 1.25, 4.4], van: [1.86, 1.95, 4.3], camper: [2.1, 2.75, 6.4], coach: [2.55, 3.6, 12.6], sidecar: [2, 1.2, 2.3],
-            hatch05: [1.76, 1.49, 4.23], saloon00: [1.7, 1.43, 4.36], tourer05: [1.78, 1.44, 4.54], saloon12: [1.8, 1.42, 4.62], coupe00: [1.75, 1.4, 4.51], crossover: [1.92, 1.61, 4.68], offroader: [1.79, 1.94, 4.51], popup: [1.68, 1.15, 3.99], flatsix: [1.8, 1.3, 4.46] }[kind] || [1.8, 1.5, 4.3];
+            hatch05: [1.76, 1.49, 4.23], saloon00: [1.7, 1.43, 4.36], tourer05: [1.78, 1.44, 4.54], saloon12: [1.8, 1.42, 4.62], coupe00: [1.75, 1.4, 4.51], crossover: [1.92, 1.61, 4.68], offroader: [1.79, 1.94, 4.51], popup: [1.68, 1.15, 3.99], flatsix: [1.8, 1.3, 4.46], flatsix84: [1.65, 1.32, 4.29] }[kind] || [1.8, 1.5, 4.3];
     }
 
     // A kind's low model: boxes and a tapered cabin, its body white (the instance's colour tints it), glass and tyres
@@ -1033,7 +1038,7 @@ class ParkedCars {
             RoadMesh.box(out, 0, 0.9, -l / 2 - 0.01, w * 0.85, 0.15, 0.02, 0, tail);
             return out;
         }
-        const sill = 0.3, low = kind === 'sports' || kind === 'flatsix' || kind === 'popup', belt = low ? 0.72 : kind === 'offroader' ? 1.2 : kind === 'crossover' ? 1.05 : kind === 'camper' ? 1.1 : 0.85;
+        const sill = 0.3, low = kind === 'sports' || kind === 'flatsix' || kind === 'flatsix84' || kind === 'popup', belt = low ? 0.72 : kind === 'offroader' ? 1.2 : kind === 'crossover' ? 1.05 : kind === 'camper' ? 1.1 : 0.85;
         box(sill, belt, -l / 2, l / 2, w, body);
         if (kind === 'van' || kind === 'camper') {
             const roof = kind === 'camper' ? h * 0.8 : h * 0.86, cab = kind === 'camper' ? l / 2 - 1.3 : l / 2 - 0.85;
