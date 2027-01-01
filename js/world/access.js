@@ -292,6 +292,7 @@ class AccessWorld {
         // (the land is laid to the paths by `shapeLand`, which the environment calls once the railway has shaped its own:
         // a bed's batter near a path would else lift the land the path cut)
         if (env.ground) env.ground.access = access;
+        if (env.town) env.town.leaveOut(access);
         const list = env.data.buildings || [];
         list.forEach((b, place) => {
             const rec = access.house(b.index === undefined ? place : b.index);

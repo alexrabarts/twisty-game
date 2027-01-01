@@ -418,7 +418,11 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         // grassed verges with worn ground, not a bare band wider than the road. A bench weathers into the land it
         // meets (BENCH_WEATHER): a cut bank greens over at its top
         if (zone === zones.road || zone === zones.bench) {
-            LandShade.mix(LandShade.grass(x, z, y, out), TerrainMesh.BARE, zone === zones.road ? 0.6 : 0.35, out);
+            // (between the houses of a village what the road's cut left is gardens and banks of grass: worn as a verge is, they
+            // lay as bare earth between the pieces of paving, all the way up a street)
+            const lawn = zone === zones.bench ? TerrainMesh.townShare(tile.world, x, z) : 0;
+            LandShade.mix(LandShade.grass(x, z, y, out), TerrainMesh.BARE, zone === zones.road ? 0.6 : 0.35 * (1 - lawn), out);
+            if (lawn > 0) LandShade.mix(out, LandShade.PALETTE.meadow, 0.6 * lawn, out);
             if (zone === zones.road) return out;
             let reach = 0;
             for (let d = 1; d <= TerrainMesh.BENCH_WEATHER.length && !reach; d++) {
@@ -434,6 +438,14 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         const weights = TerrainMesh.coverWeights(near, i, j, TerrainMesh.weightScratch || (TerrainMesh.weightScratch = new Float64Array(TerrainMesh.COVER_COLORS.length)));
         if (weights) TerrainMesh.mixed = !weights.some(w => w > 1 - 1e-9);
         return TerrainMesh.landColour(near, own, weights, x, z, y, slope, north, out);
+    }
+
+    // How far (x, z) lies in a village, 0 to 1, by the density of its houses (TownGround.RULE: all of it from its edge's)
+    static townShare(data, x, z) {
+        const list = data && data.buildings;
+        if (!list || !list.length || typeof TownGround === 'undefined') return 0;
+        const edge = TownGround.RULE.levels.edge, t = Math.max(0, Math.min(1, TownGround.densityAt(list, x, z) / edge * 2 - 1));
+        return t * t * (3 - 2 * t);
     }
 
     // sRGB to linear through a table: a tile decodes 13 000 values

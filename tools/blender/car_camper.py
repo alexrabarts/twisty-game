@@ -418,6 +418,10 @@ def build(far=False):
 
     # The body's back: bumper, lamps' housing, a blank plate, the ladder
     k.box((2.2, 0.22, 0.1), (0, 0.52, TAIL - 0.03), "trim", bevel=0.03 if not far else 0)
+    # The back window, beside the ladder, in its dark frame (the back was one bare white panel, as a wall is)
+    # and the side's grey sweep carried across under it
+    for x0, x1, y0, y1, off, mat in ((-1.0, 1.0, 1.06, 1.28, 0.004, "graphic"), (-0.01, 0.85, 1.51, 2.13, 0.008, "trim"), (0.03, 0.81, 1.55, 2.09, 0.014, "glass_far")):
+        k.emit([(x1, y0, TAIL - off), (x0, y0, TAIL - off), (x0, y1, TAIL - off), (x1, y1, TAIL - off)], [(0, 1, 2, 3)], mat, flat=True)
     if not far:
         k.lay(k.box((0.52, 0.11, 0.012), (0, 0.52, TAIL - 0.085), "plate", bevel=0))
         # A third brake lamp under the roof edge (lit with the rear indicators' brake)

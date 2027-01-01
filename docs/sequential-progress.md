@@ -5331,3 +5331,16 @@ Measured over the twelve stops ridden in the three group states: worst turn 0.82
 - **Information boards were blank**, and steel, timber and paint in the car parks had stone joints drawn on them: a part can say it is no stone (`StructureShade.KIND.bare`).
 - **A put-back** comes out of black every time.
 - Frame time not measured. WebGL not looked at for the scree.
+
+## Sweep of 2027-01-01: twelfth batch (rocks, campers, village ground)
+
+Causes found and fixed:
+
+- **Pictures that load after their shader (WebGPU only).** three.js binds one texture once for all uniforms that start with it, and decides by that first texture whether a shader blends between texels. Our blank texture was shared and had the nearest filter. So the second town mask read the first one (cobbles were drawn as brown gravel), and each mask or texture that came later was drawn in steps without mipmaps. `standIn` and `mergeable = false` in `js/gpu/materials.js`, the same in `js/gpu/grass.js`. WebGL was right before and is unchanged by this.
+- **Town yards (both renderers).** The mask's share and kind are now the mean over a texel's neighbours (1 2 1 each way), so a yard's edge is a line and not stairs of 2 m. The heading of the setts goes in steps of 11.25 degrees: before, rows lay in waves. A building that the game leaves out has no yard and no damp foot (`TownGround.leaveOut`). Land benched for a road in a village is lawn, not bare earth.
+- **Rocks.** Boulders on the hills were upright six-sided boxes with one flat tone. They are broken blocks of 28 triangles that lie with the slope and have the stone of the crags. Far crag blocks have a broken corner, a tone of their own and more turn.
+- **Campers** have a back window and a stripe along the side (three flat quads, inside the file limits).
+
+Tests changed with the behaviour: `stonework.test.js` (the boulder has the crags' stone now, so it left the list of stonework materials, and has a test of its own with at most 30 triangles); `world-town-ground.test.js` (the mask's share is compared with the rule's mean over the texel and its neighbours, and where the rule paves the texel itself the mask must still be a half or more).
+
+Not measured: frame time of the blended reads in WebGPU, and the near and far triangle counts of the crags.

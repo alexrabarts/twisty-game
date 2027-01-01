@@ -2926,48 +2926,37 @@ void main() {`)
                 if (!this.clear(x, z, size * Math.hypot(1.3, 1), Scenery.CLEAR_M.boulder)) continue;
                 const y = this.ground.tileHeight(x, z);
                 if (y === null) continue;
-                sites.push({ x, y: y - 0.3, z, size, turn: Scenery.hash(ix, iz, 35) * Math.PI * 2 });
+                // (it lies with the slope, not upright on it, and as deep as its foot downhill needs)
+                const gx = ((this.ground.tileHeight(x + 1, z) ?? y) - (this.ground.tileHeight(x - 1, z) ?? y)) / 2, gz = ((this.ground.tileHeight(x, z + 1) ?? y) - (this.ground.tileHeight(x, z - 1) ?? y)) / 2;
+                const lean = { x: gx * 0.8 + 0.5 * (Scenery.hash(ix, iz, 37) - 0.5), z: gz * 0.8 + 0.5 * (Scenery.hash(ix, iz, 38) - 0.5) };
+                sites.push({ x, y: y - 0.3 - 0.32 * size, z, size, lean, flat: 0.65 + 0.5 * Scenery.hash(ix, iz, 39), turn: Scenery.hash(ix, iz, 35) * Math.PI * 2 });
             }
         }
         return sites;
     }
 
-    // A boulder: a block of granite with a break. Each of BOULDER_SHAPES shapes is a six-sided block, wider at its foot,
-    // each corner at its own reach and height and the top turned on the foot, with BOULDER_PLANES fractures across a
-    // shoulder (Scenery.clipSolid), then stood in the box the icosahedron it replaces had (a metre across, y -0.55 to
+    // A boulder: a broken block of granite. Each of BOULDER_SHAPES shapes is cut (Scenery.clipSolid) by three pairs of
+    // cracks near square to each other and BOULDER_PLANES across its corners, then stood in the box the icosahedron it replaces had (a metre across, y -0.55 to
     // 1.45). So the stone is flat faces meeting in sharp edges, as a broken block is, not a ball. Each face is its own
-    // grey: lighter where it looks up at the sky and the weather has bleached it, darker under, with spots of lichen on
-    // the tops. Flat shaded, in vertex colours; 28 to 30 triangles, and BOULDER_CAP draws as many triangles of them as of
+    // grey: lighter where it looks up at the sky and the weather has bleached it, darker under. Flat shaded, in vertex colours; 28 to 30 triangles, and BOULDER_CAP draws as many triangles of them as of
     // the icosahedra of 20, so the trees keep their share of the cap (a block cut by thirteen planes was 48 to 60
     // triangles, and with a lower cap cost the Tremola about 100 far trees at km 4)
     static get BOULDER_SHAPES() { return 3; }
-    static get BOULDER_PLANES() { return 1; }
+    static get BOULDER_PLANES() { return 4; }
     static boulderPart(shape = 0) {
         Scenery.boulders = Scenery.boulders || [];
         if (!Scenery.boulders[shape]) {
             const h = k => Scenery.hash(shape + 1, k, 97);
             const V = (x, y, z) => new THREE.Vector3(x, y, z);
-            // A six-sided block, wider at its foot, each corner at its own reach and the top turned on the foot
-            const foot = [], top = [];
-            const turn = 0.5 * (h(70) - 0.5);
-            for (let k = 0; k < 6; k++) {
-                const a = (k / 6) * Math.PI * 2 + 0.35 * (h(60 + k) - 0.5);
-                const r0 = 0.85 + 0.3 * h(80 + k), r1 = r0 * (0.5 + 0.25 * h(90 + k));
-                foot.push(V(Math.cos(a) * r0, -1, Math.sin(a) * r0));
-                top.push(V(Math.cos(a + turn) * r1, 0.6 + 0.4 * h(100 + k), Math.sin(a + turn) * r1));
-            }
-            let faces = [foot.slice(), top.slice().reverse()];
-            for (let k = 0; k < 6; k++) {
-                const j = (k + 1) % 6;
-                faces.push([foot[k], top[k], top[j], foot[j]]);
-            }
-            // The side faces are not flat (each top corner at its own height): each is two triangles, and one
-            // fracture across a shoulder cuts the block as a break does
-            faces = faces.flatMap(f => (f.length === 4 ? [[f[0], f[1], f[2]], [f[0], f[2], f[3]]] : [f]));
+            // A block between three pairs of cracks near square to each other, each face off square by its own few degrees
+            // and at its own reach, with BOULDER_PLANES corners broken off
+            let faces = Scenery.cube(3);
             const planes = [];
+            const ways = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+            ways.forEach(([x, y, z], k) => planes.push({ n: V(x + 0.55 * (h(60 + k) - 0.5), y + 0.5 * (h(70 + k) - 0.5), z + 0.55 * (h(80 + k) - 0.5)).normalize(), d: 0.62 + 0.38 * h(90 + k) }));
             for (let k = 0; k < Scenery.BOULDER_PLANES; k++) {
-                const u = h(k * 3) * Math.PI * 2, v = Math.acos(1 - 2 * (0.1 + 0.4 * h(k * 3 + 1)));
-                planes.push({ n: V(Math.sin(v) * Math.cos(u), Math.cos(v), Math.sin(v) * Math.sin(u)), d: 0.45 + 0.2 * h(k * 3 + 2) });
+                const u = (k + 0.7 * h(k * 3)) / Scenery.BOULDER_PLANES * Math.PI * 2, v = Math.acos(0.75 - 0.9 * h(k * 3 + 1));
+                planes.push({ n: V(Math.sin(v) * Math.cos(u), Math.cos(v), Math.sin(v) * Math.sin(u)), d: 0.72 + 0.16 * h(k * 3 + 2) });
             }
             for (const plane of planes) faces = Scenery.clipSolid(faces, plane.n, plane.d);
             // Into the icosahedron's box: a metre in radius across, from y -0.55 to 1.45
@@ -2989,11 +2978,8 @@ void main() {`)
                 a.fromArray(ps[0]); b.fromArray(ps[1]); c.fromArray(ps[2]);
                 const up = b.clone().sub(a).cross(c.clone().sub(a)).normalize().y;
                 // A grey for each face by the way it looks, as sRGB (Graphics.fixColorSpaces decodes float colours)
-                const grey = 0.37 + 0.08 * Math.max(0, up) - 0.08 * Math.max(0, -up) + 0.06 * (h(100 + k) - 0.5);
-                let rgb = [grey * 1.01, grey, grey * 0.97];
-                // Lichen on a few faces that look up: a dull yellow green, or the rust of the high crusts
-                const lichen = h(300 + k);
-                if (up > 0.35 && lichen < 0.3) rgb = lichen < 0.1 ? [grey * 1.12, grey * 0.92, grey * 0.72] : [grey * 0.98, grey * 1.04, grey * 0.8];
+                const grey = 0.41 + 0.08 * Math.max(0, up) - 0.08 * Math.max(0, -up) + 0.06 * (h(100 + k) - 0.5);
+                const rgb = [grey * 1.01, grey, grey * 0.97];
                 for (let i = 1; i + 1 < ps.length; i++) for (const p of [ps[0], ps[i], ps[i + 1]]) { positions.push(...p); colours.push(...rgb); }
             });
             const geometry = new THREE.BufferGeometry();
@@ -3004,6 +2990,16 @@ void main() {`)
             Scenery.boulders[shape] = { geometry, material: Scenery.boulderMaterial(), triangles: positions.length / 9 };
         }
         return Scenery.boulders[shape];
+    }
+
+    // A cube of half width w as clipSolid's faces
+    static cube(w) {
+        const p = (x, y, z) => new THREE.Vector3(x * w, y * w, z * w);
+        return [
+            [p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1)], [p(1, -1, -1), p(-1, -1, -1), p(-1, 1, -1), p(1, 1, -1)],
+            [p(1, -1, 1), p(1, -1, -1), p(1, 1, -1), p(1, 1, 1)], [p(-1, -1, -1), p(-1, -1, 1), p(-1, 1, 1), p(-1, 1, -1)],
+            [p(-1, 1, 1), p(1, 1, 1), p(1, 1, -1), p(-1, 1, -1)], [p(-1, -1, -1), p(1, -1, -1), p(1, -1, 1), p(-1, -1, 1)]
+        ];
     }
 
     // A convex solid (faces: lists of points, each wound anticlockwise seen from outside) cut by the plane n . p = d,
@@ -3036,7 +3032,11 @@ void main() {`)
     }
 
     static boulderMaterial() {
-        if (!Scenery.boulderLit) Scenery.boulderLit = Stonework.hewn();
+        // (the stone of the crags by the road: with a hewn stone's even face each side of a boulder was a sheet of card)
+        if (!Scenery.boulderLit) {
+            Scenery.boulderLit = typeof Roadside !== 'undefined' && Roadside.rockMaterial ? Roadside.rockMaterial({ reach: 1e5, seen: 1e5, whole: 2000 }, false, true) : Stonework.hewn();
+            Scenery.boulderLit.vertexColors = true;
+        }
         return Scenery.boulderLit;
     }
 
@@ -3262,8 +3262,10 @@ void main() {`)
         // shapes, by a hash of the tile (one instanced mesh for the tile: a mesh for each shape put the window over its
         // meshes' margin). Which stand is the window's to choose (rankCaps)
         const boulderShape = Math.floor(Scenery.hash(tile.tx, tile.tz, 36) * Scenery.BOULDER_SHAPES);
+        const tilt = new THREE.Quaternion(), slope = new THREE.Vector3();
         const boulders = this.boulderSites(tile, cover).map((b) => {
             rotation.setFromAxisAngle(up, b.turn);
+            if (b.lean) rotation.premultiply(tilt.setFromUnitVectors(up, slope.set(-b.lean.x, 1, -b.lean.z).normalize()));
             position.set(b.x, b.y, b.z);
             scale.set(b.size * 1.3 * (b.long || 1), b.size * 0.8 * (b.flat || 1), b.size);
             return { x: b.x, z: b.z, matrix: new THREE.Matrix4().compose(position, rotation, scale) };

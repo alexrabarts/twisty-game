@@ -7,7 +7,8 @@
 //     ribbon's own lift over the physics), the kerb is a step of its height at the carriageway's edge, and the
 //     sidewalk is ridden as a road;
 //   - no grass in a core: every point of a core's paving within 30 m of the ride is paved in the mask the land's and
-//     the verge's shaders read (its texel 0.9 or more, or, at a core's edge, the rule's share at the texel's centre), and
+//     the verge's shaders read (its texel 0.9 or more, or, at a core's edge, the rule's share over the texel and its neighbours, and there a half or
+//     more where the rule paves the texel itself), and
 //     no tree or bush stands on paving.
 // MIN holds the sidewalk segments drawn on 2026-11-30 in each stage's towns (a floor: fewer means a rule lost them).
 import { describe, test, expect, beforeAll } from '@jest/globals';
@@ -114,9 +115,12 @@ describe.each(STAGES)('the %s stage: the towns\' ground', (stage) => {
                             // (the texel holds the rule's share at its own centre, 2 m a side)
                             const share = town.maskShare(x, z), t = TownGround.RULE.window.texelM;
                             const cx = town.maskBox.x + (Math.floor((x - town.maskBox.x) / t) + 0.5) * t, cz = town.maskBox.z + (Math.floor((z - town.maskBox.z) / t) + 0.5) * t;
-                            // (sharpened about a half, as the mask is made: TownGround.STRETCH)
-                            const rule = Math.max(0, Math.min(1, (town.surfaceAt(cx, cz, {}).share - 0.5) * TownGround.STRETCH + 0.5));
-                            if (!(share >= 0.9 || (rule < 0.9 && Math.abs(share - rule) <= 1 / 255))) found.unpaved.push({ s: Math.round(at), sign, d, share, rule });
+                            // (sharpened about a half, as the mask is made: TownGround.STRETCH, and the mean over the texel's
+                            // neighbours, 1 2 1 each way)
+                            const sharp = (a, b) => { const z = env.ground.tileZone(a, b); return z === 3 || z === 4 || z === 5 ? 0 : Math.max(0, Math.min(1, (town.surfaceAt(a, b, {}).share - 0.5) * TownGround.STRETCH + 0.5)); };
+                            let rule = 0;
+                            for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) rule += sharp(cx + i * t, cz + j * t) * (2 - Math.abs(i)) * (2 - Math.abs(j)) / 16;
+                            if (!(share >= 0.9 || (rule < 0.9 && Math.abs(share - rule) <= 2 / 255 && (share >= 0.5 || sharp(cx, cz) < 0.9)))) found.unpaved.push({ s: Math.round(at), sign, d, share, rule });
                         }
                     }
                 }
