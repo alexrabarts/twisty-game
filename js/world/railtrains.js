@@ -11,6 +11,8 @@ class RailTrains {
     // The models within NEAR_M of the camera; a box a car past it. A train is 70 to 160 m long, so at 120 m one that passed
     // was already whole models: the longer reach draws the same train for longer, not more of them
     static get NEAR_M() { return 260; }
+    // The same while a stop's held shot is up, which has less room in the window
+    static get SHOT_NEAR_M() { return 130; }
     // The one goes over to the other from this share of NEAR_M under it to as much past it
     static get NEAR_BAND() { return 0.15; }
     // The boxes thin out over the last of VIEW_M
@@ -79,7 +81,7 @@ class RailTrains {
         this.group = group;
         this.kinds = new Map();
         this.models = null;
-        // How much of the models is in: they come in over the boxes when their file has loaded, and go for a held shot
+        // How much of the models is in: they come in over the boxes when their file has loaded
         this.fine = 0;
         this.clock = null;
         this.share = { near: 0, far: 0 };
@@ -158,9 +160,9 @@ class RailTrains {
     // What of a car's pixels each level draws at `d` m, into `out`: the model `near` and the box `far`, together all of
     // them until the box thins out at the edge of the view. `fine`: how much of the models is in at all; `whole`: how much
     // of the car is
-    static shares(d, fine, whole, out) {
+    static shares(d, fine, whole, out, nearM = RailTrains.NEAR_M) {
         const edge = Math.min(1, Math.max(0, (RailTrains.VIEW_M - d) / RailTrains.EDGE_M)) * whole;
-        const near = (1 - ModelFade.ramp(d, RailTrains.NEAR_M, RailTrains.NEAR_BAND)) * fine;
+        const near = (1 - ModelFade.ramp(d, nearM, RailTrains.NEAR_BAND)) * fine;
         out.near = near * edge;
         out.far = (1 - near) * edge;
         return out;
@@ -190,8 +192,8 @@ class RailTrains {
 
     // The models' share moves toward what is wanted by the clock's own time (a frame's step; a jump of the clock, a probe's
     // or a test's, and a stopped one put it there)
-    stepFine(time, coarse) {
-        const by = this.clock === null || !ModelFade.live ? Infinity : Math.abs(time - this.clock) / ModelFade.FADE_S, want = this.models && !coarse ? 1 : 0;
+    stepFine(time) {
+        const by = this.clock === null || !ModelFade.live ? Infinity : Math.abs(time - this.clock) / ModelFade.FADE_S, want = this.models ? 1 : 0;
         this.clock = time;
         this.fine = want > this.fine ? Math.min(want, this.fine + by) : Math.max(want, this.fine - by);
     }
@@ -207,7 +209,10 @@ class RailTrains {
     // (shares). A mesh with no car shown leaves the window (an empty mesh still counts as one)
     update(time, x, z, coarse = false) {
         const { matrix, quat, euler, pos, one } = this.scratch || (this.scratch = { matrix: new THREE.Matrix4(), quat: new THREE.Quaternion(), euler: new THREE.Euler(0, 0, 0, 'YXZ'), pos: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1) });
-        this.stepFine(time, coarse);
+        this.stepFine(time);
+        // (the reach goes in by metres, so no car changes in one frame)
+        const wanted = coarse ? RailTrains.SHOT_NEAR_M : RailTrains.NEAR_M;
+        this.reachM = this.reachM === undefined || !ModelFade.live ? wanted : this.reachM + Math.max(-4, Math.min(4, wanted - this.reachM));
         this.drawn = this.triangles = 0;
         for (const entry of this.kinds.values()) entry.count = 0;
         for (const train of this.rail.trainsAt(time)) {
@@ -218,7 +223,7 @@ class RailTrains {
                 const d = Math.hypot(car.x - x, car.z - z);
                 if (d >= RailTrains.VIEW_M || (car.tunnel && this.rail.buried(train.route, train.dir, car.mid))) continue;
                 const paint = RailTrains.paintOf(line, car.kind), parts = this.models && this.models.get(car.kind);
-                const { near, far } = RailTrains.shares(d, parts ? this.fine : 0, whole, this.share);
+                const { near, far } = RailTrains.shares(d, parts ? this.fine : 0, whole, this.share, this.reachM);
                 euler.set(car.back ? car.pitch : -car.pitch, car.heading + (car.back ? Math.PI : 0), 0, 'YXZ');
                 quat.setFromEuler(euler);
                 pos.set(car.x, car.y, car.z);

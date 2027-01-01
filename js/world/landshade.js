@@ -891,6 +891,19 @@ vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standT
         stoneRough = wallCast > 0.5 ? 0.86 : mix(0.74, 0.97, max(worn, 0.6 - 0.6 * skin.w));
     } else stoneRough = 0.42;
     diffuseColor.rgb *= railPanel ? steel.z * vec3(0.98, 1.0, 1.0) * (0.86 + 0.26 * landNoise(vec2(vWallFace.x * 3.0, vWallFace.y * 60.0))) : mix(face, vec3(0.84 + 0.2 * (stain - 0.5)) * mix(vec3(1.0), base.rgb / max(0.4, dot(base.rgb, vec3(0.333))) * 0.9, base.a * 0.5), far);
+    // What a tall wall shows from across a valley, where its courses are finer than a pixel: patches of other stone two or
+    // three metres across, dark runs of water down from its top, and moss where they keep it damp. The same at every
+    // distance, so nothing changes as the courses fade in. Without it a wall 20 m high stood on the slope as one blank
+    // sheet, grey or tan (the play-through of 2027-01-01: on eight legs)
+    if (!railPanel && !barrel && wallDown > 0.0) {
+        float tall = smoothstep(1.0, 6.0, wallDown), wu = vWallFace.x, wy = vLandPos.y;
+        float patches = landNoise(vec2(wu * 0.42, wy * 0.7)) * 0.6 + landNoise(vec2(wu * 1.1 + 7.0, wy * 1.7)) * 0.4;
+        float courses = landNoise(vec2(wu * 0.05 + 3.0, wy * 1.25));
+        float runs = smoothstep(0.5, 0.85, landNoise(vec2(wu * 0.45 + 11.0, wy * 0.045)) * 0.75 + landNoise(vec2(wu * 1.7, wy * 0.09 + 5.0)) * 0.25);
+        float moss = smoothstep(0.5, 0.75, landNoise(vec2(wu * 0.16 + 2.0, wy * 0.22)) * 0.7 + runs * 0.3);
+        vec3 worn = vec3(1.0 + 0.5 * (patches - 0.5) + 0.3 * (courses - 0.5)) * (1.0 - 0.26 * runs);
+        diffuseColor.rgb *= mix(vec3(1.0), worn * mix(vec3(1.0), vec3(0.68, 0.8, 0.5), 0.75 * moss), tall);
+    }
     ${Stonework.WET_GLSL}
 }` : '#include <color_fragment>')
                 // The land is lit by its own normals from either side. A skirt (TerrainMesh.build) carries the normal of

@@ -179,7 +179,8 @@ def street_flags():
 
 def grid_pad():
     sh = Shape("grid_pad", SEED + 7)
-    PALE, TURF = hexc(0x6E6A61), hexc(0x3E4A22)
+    # (darker than the stones are: it lies in full sun beside asphalt, where the true tone read as white and lime)
+    PALE, TURF = hexc(0x42403C), hexc(0x262915)
     w, d, cell = 5.4, 3.0, 0.3
     nx, nz, rib = round(w / cell), round(d / cell), 0.045
     # Ribs and turf lie in one plane and share no ground, so the pad is flush and nothing on it flickers

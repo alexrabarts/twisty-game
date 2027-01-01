@@ -140,8 +140,8 @@ class RailWorld {
     // track's mesh is made again in steps once the bike is REBUILD_M from where it was made
     update(position, dtSec = 0, budgetMs = 2) {
         if (Number.isFinite(dtSec) && dtSec > 0) this.clock += dtSec;
-        // (a stop's held shot raises the land's detail with no room left in the window: the railway draws its far level
-        // and the trains their boxes while it holds)
+        // (a stop's held shot raises the land's detail with little room left in the window: the railway draws its near level
+        // and the trains their models less far out while it holds)
         const coarse = !!(this.env.scenery && this.env.scenery.shot);
         this.trains.update(this.clock, position.x, position.z, coarse);
         this.at = { x: position.x, z: position.z };
@@ -155,7 +155,7 @@ class RailWorld {
             const draw = new RailMesh(this.rail, { ...this.reads(), coarse });
             this.building = { at: { x: position.x, z: position.z }, steps: draw.buildSteps(position.x, position.z) };
         }
-        this.updateDetail(position, coarse);
+        this.updateDetail(position);
         if (this.building) {
             const until = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + budgetMs;
             for (;;) {
@@ -167,17 +167,15 @@ class RailWorld {
     }
 
     // The track in relief round the bike (RailMesh.detail), made again whole as the bike moves DETAIL_STEP_M: a few hundred
-    // triangles. None while a stop's held shot draws the far level
-    updateDetail(position, coarse = false) {
+    // triangles
+    updateDetail(position) {
         const at = this.detailAt;
-        if (at && at.coarse === coarse && Math.hypot(position.x - at.x, position.z - at.z) < RailMesh.DETAIL_STEP_M) return;
-        this.detailAt = { x: position.x, z: position.z, coarse };
-        const built = coarse ? null : new RailMesh(this.rail).detail(position.x, position.z);
+        if (at && Math.hypot(position.x - at.x, position.z - at.z) < RailMesh.DETAIL_STEP_M) return;
+        this.detailAt = { x: position.x, z: position.z };
+        const built = new RailMesh(this.rail).detail(position.x, position.z);
         // (the relief thins out over its last metres by the distance from the eye, RailMesh.reliefMaterial, so a mesh made
-        // again shows no edge; for a held shot it goes as a whole)
-        const old = this.detailMesh, whole = !!at && at.coarse !== coarse;
-        if (old && whole) ModelFade.exchange(this.group, [old], []);
-        else if (old) { this.group.remove(old); old.geometry.dispose(); }
+        // again shows no edge)
+        if (this.detailMesh) { this.group.remove(this.detailMesh); this.detailMesh.geometry.dispose(); }
         this.detailMesh = null;
         if (!built || !built.positions.length) return;
         this.detailMesh = RailMesh.mesh(built, null, 'rail-detail');
@@ -186,7 +184,6 @@ class RailWorld {
         this.detailMesh.castShadow = false;
         this.detailMesh.userData.skipCulling = true;
         this.group.add(this.detailMesh);
-        if (whole) ModelFade.appear(this.detailMesh);
     }
 
     // Builds the mesh round (x, z) at once (a probe, a test, the first frame)
