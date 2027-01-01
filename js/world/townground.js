@@ -1144,7 +1144,10 @@ vec3 townPaving(vec2 p, vec4 t, vec4 r, vec4 gx, vec4 gz, vec4 x, vec4 dp) {
         Object.assign(shader.uniforms, TownGround.uniforms);
         shader.fragmentShader = shader.fragmentShader
             .replace('void main() {', `${TownGround.GLSL}\nvoid main() {`)
-            .replace('#include <emissivemap_fragment>', `{
+            .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+${LandShade.pavedShade('townPaved')}`)
+            .replace('#include <emissivemap_fragment>', `float townPaved = 0.0;
+{
     vec4 townT = townAt(vLandPos.xz);
     vec2 townW = fwidth(vLandPos.xz);
     vec4 townD = vec4(dFdx(vLandPos.xz), dFdy(vLandPos.xz));
@@ -1155,6 +1158,7 @@ vec3 townPaving(vec2 p, vec4 t, vec4 r, vec4 gx, vec4 gz, vec4 x, vec4 dp) {
         if (townS > 0.0) {
             diffuseColor.rgb = mix(diffuseColor.rgb, townPaving(vLandPos.xz, townT, townR, townGX, townGZ, townXAt(vLandPos.xz), townD), townS);
             normal = normalize(mix(normal, nonPerturbedNormal, townS));
+            townPaved = townS;
         }
     }
 }
@@ -1168,6 +1172,7 @@ vec3 townPaving(vec2 p, vec4 t, vec4 r, vec4 gx, vec4 gz, vec4 x, vec4 dp) {
         TownGround.uniforms.tTownPattern.value = TownGround.patternTexture();
         Object.assign(shader.uniforms, TownGround.uniforms);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, 'void main() {', `${TownGround.GLSL}\nvoid main() {`);
+        shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, LandShade.pavedShade('(1.0 - roadVerge)'), LandShade.pavedShade('(1.0 - roadVerge * (1.0 - roadTown))'));
         // In a town the carriageway's edge is straight and its last gutterM a gutter of granite slabs half a metre long,
         // damp toward the edge, in place of the open road's ragged edge and pale worn rim: the critics read that rim
         // round every side road in a village as a verge's halo

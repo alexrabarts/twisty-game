@@ -539,7 +539,7 @@ class RoadSurface {
     // The far ribbon (LOD1) and side roads: flat vertex colours, lit like the near ribbon so the change of level hides
     static farMaterial() {
         if (!RoadSurface.far) {
-            RoadSurface.far = LandShade.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: RoadSurface.WET.farRough, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+            RoadSurface.far = LandShade.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: RoadSurface.WET.farRough, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { paved: true });
             if (RoadSurface.wetness) RoadSurface.writeFarWet(RoadSurface.far, RoadSurface.wetness);
         }
         return RoadSurface.far;
@@ -550,7 +550,7 @@ class RoadSurface {
     static pavingMaterial() {
         if (!RoadSurface.paving) {
             const t = RoadSurface.textures();
-            RoadSurface.paving = LandShade.patch(new THREE.MeshStandardMaterial({ map: t.asphalt.map, normalMap: t.asphalt.normal, vertexColors: true, roughness: RoadSurface.WET.farRough, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }));
+            RoadSurface.paving = LandShade.patch(new THREE.MeshStandardMaterial({ map: t.asphalt.map, normalMap: t.asphalt.normal, vertexColors: true, roughness: RoadSurface.WET.farRough, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }), { paved: true });
             if (RoadSurface.wetness) RoadSurface.writeFarWet(RoadSurface.paving, RoadSurface.wetness);
         }
         return RoadSurface.paving;
@@ -609,7 +609,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-18${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-19${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         if (RoadSurface.divert) RoadSurface.setDivert(RoadSurface.divert);
@@ -1272,6 +1272,8 @@ varying vec4 vRoadDay;
 ${TubeShade.LAMPS_GLSL}`);
         shader.fragmentShader = TubeShade.splitLights(shader.fragmentShader);
         shader.fragmentShader = RoadSurface.swap(shader.fragmentShader, '#include <aomap_fragment>', `#include <aomap_fragment>
+${LandShade.pavedShade('(1.0 - roadVerge)')}
+${LandShade.PAVED_SHEEN}
 if (vRoadTube.y > -59.0) {
     float tubeShare = vRoadTube.x;
     vec3 tubeLight = vRoadDay.x > 0.001 ? tubeLamps(roadAlong, roadLat, 0.0, vec3(0.0, 0.0, 1.0), vRoadTube.y) * vRoadDay.x : vec3(0.0);

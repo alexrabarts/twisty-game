@@ -1067,7 +1067,7 @@ class StopScene {
         const t = typeof RoadSurface !== 'undefined' ? RoadSurface.textures() : null;
         const material = new THREE.MeshStandardMaterial({ map: t ? t.asphalt.map : null, normalMap: t ? t.asphalt.normal : null, vertexColors: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
         material.name = 'stop-area';
-        StopScene.asphalt = typeof LandShade !== 'undefined' ? LandShade.patch(material) : material;
+        StopScene.asphalt = typeof LandShade !== 'undefined' ? LandShade.patch(material, { paved: true }) : material;
         return StopScene.asphalt;
     }
 

@@ -1007,7 +1007,7 @@ vec3 tubeBeam(vec3 world, vec3 nW) {
 // grey, not the sky's blue (a dark tunnel's paint read blue)
 vec3 tubeDayLeft(vec3 indirect, float share) {
     float grey = dot(indirect, vec3(0.2126, 0.7152, 0.0722));
-    return mix(indirect, vec3(grey), share) * (1.0 - share);
+    return mix(indirect, vec3(grey), max(share, 0.7)) * (1.0 - share);
 }
 // How near a tunnel's metres are to a gallery that opens into it, 1 where they meet: its roof holds the sun out there but its
 // share of the day is the gallery's (WorldEnvironment.tubeInfo: joint)
@@ -1017,7 +1017,7 @@ float tubeJoint(float hold, float share) { return clamp((hold * 0.88 - share) / 
 vec3 tubeGalleryFill(vec3 indirect, float share, float hold, float up, float toward, float lit) {
     float grey = dot(indirect, vec3(0.2126, 0.7152, 0.0722));
     vec3 fill = grey * vec3(1.0) * mix(0.4, 0.75, 0.5 + 0.5 * up) * (0.675 + 0.325 * clamp(toward, -1.0, 1.0)) * (1.0 - 0.35 * lit);
-    return mix(indirect * (1.0 - share), fill, hold);
+    return mix(mix(indirect, vec3(grey), 0.7) * (1.0 - share), fill, hold);
 }`;
     }
 
