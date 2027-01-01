@@ -1228,14 +1228,18 @@ class SoundManager {
     // The small sounds of a bike put away (StopFilm): `stand` the side stand's knock on the ground, `visor` the click of
     // a visor turned up, `tick` the exhaust as it cools. Each short strokes of a ringing tone with a touch of noise
     playStopSound(kind) {
-        const rule = { stand: [[190, 0.1, 0.045, 0], [1250, 0.035, 0.03, 0]], visor: [[1700, 0.05, 0.012, 0], [1150, 0.04, 0.016, 0.11]], tick: [[3100, 0.016, 0.01, 0]] }[kind];
+        const rule = { stand: [[190, 0.1, 0.045, 0], [1250, 0.035, 0.03, 0]], visor: [[1700, 0.05, 0.012, 0], [1150, 0.04, 0.016, 0.11]], tick: [[3100, 0.016, 0.01, 0]],
+            // (Andermatt's: two glasses, the church's bell)
+            clink: [[2380, 0.035, 0.1, 0, 1], [3910, 0.022, 0.07, 0, 1], [5630, 0.01, 0.045, 0, 1]],
+            church: [[165, 0.03, 0.9, 0, 1], [330, 0.05, 0.75, 0, 1], [392, 0.03, 0.5, 0, 1], [495, 0.018, 0.4, 0, 1], [661, 0.03, 0.35, 0, 1], [990, 0.012, 0.16, 0, 1]] }[kind];
         if (!rule || !this.enabled || !this.wake()) return;
         const ctx = this.audioContext, g = this.graph;
-        for (const [hz, level, ring, after] of rule) {
+        // (a knock's tone falls as it dies; a bell's or a glass's does not)
+        for (const [hz, level, ring, after, fall = 0.82] of rule) {
             const t = ctx.currentTime + 0.01 + after, osc = ctx.createOscillator(), env = ctx.createGain();
             osc.type = 'triangle';
             osc.frequency.setValueAtTime(hz, t);
-            osc.frequency.exponentialRampToValueAtTime(hz * 0.82, t + ring * 3);
+            if (fall !== 1) osc.frequency.exponentialRampToValueAtTime(hz * fall, t + ring * 3);
             env.gain.setValueAtTime(0, t);
             env.gain.linearRampToValueAtTime(level, t + 0.0015);
             env.gain.setTargetAtTime(0, t + 0.002, ring);
@@ -1245,6 +1249,52 @@ class SoundManager {
             osc.stop(t + ring * 8);
             osc.onended = () => { osc.disconnect(); env.disconnect(); };
         }
+    }
+
+    // A few notes on a flute, out of doors (StopFilm): soft tones with a little breath in them and a late vibrato. The
+    // tune's notes from `first` up to `last`
+    playFlute(first = 0, last = 6) {
+        if (!this.enabled || !this.wake()) return;
+        const ctx = this.audioContext, start = ctx.currentTime + 0.05, out = ctx.createGain(), breath = ctx.createBufferSource(), band = ctx.createBiquadFilter(), air = ctx.createGain(), tune = [[587, 0, 0.34], [740, 0.34, 0.3], [880, 0.64, 0.62], [784, 1.28, 0.28], [740, 1.56, 0.28], [587, 1.84, 0.9]];
+        const notes = tune.slice(first, last).map(([hz, at, s]) => [hz, at - tune[first][1], s]);
+        out.gain.value = 0.05;
+        out.connect(this.graph.fxBus);
+        breath.buffer = this.noiseBuffer();
+        breath.loop = true;
+        band.type = 'bandpass';
+        band.frequency.value = 1900;
+        band.Q.value = 1.2;
+        air.gain.value = 0;
+        breath.connect(band);
+        band.connect(air);
+        air.connect(out);
+        breath.start(start);
+        breath.stop(start + 3);
+        for (const [hz, at, s] of notes) {
+            const t = start + at;
+            air.gain.setTargetAtTime(0.3, t, 0.015);
+            air.gain.setTargetAtTime(0.1, t + 0.06, 0.05);
+            air.gain.setTargetAtTime(0, t + s - 0.04, 0.05);
+            for (const [ratio, share] of [[1, 1], [2, 0.22], [3, 0.05]]) {
+                const osc = ctx.createOscillator(), env = ctx.createGain(), sway = ctx.createOscillator(), deep = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(hz * ratio * 0.985, t);
+                osc.frequency.linearRampToValueAtTime(hz * ratio, t + 0.05);
+                sway.frequency.value = 5.2;
+                deep.gain.setValueAtTime(0, t);
+                deep.gain.linearRampToValueAtTime(hz * ratio * 0.006, t + 0.35);
+                sway.connect(deep);
+                deep.connect(osc.frequency);
+                env.gain.setValueAtTime(0, t);
+                env.gain.linearRampToValueAtTime(share, t + 0.05);
+                env.gain.setTargetAtTime(0, t + s - 0.05, 0.05);
+                osc.connect(env);
+                env.connect(out);
+                for (const o of [osc, sway]) { o.start(t); o.stop(t + s + 0.35); }
+                osc.onended = () => { osc.disconnect(); sway.disconnect(); deep.disconnect(); env.disconnect(); };
+            }
+        }
+        breath.onended = () => { breath.disconnect(); band.disconnect(); air.disconnect(); out.disconnect(); };
     }
 
     // The air over an open place, 0 to 1, heard once the engines are off (StopFilm): dulled noise that comes and goes

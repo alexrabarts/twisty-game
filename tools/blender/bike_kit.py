@@ -583,7 +583,7 @@ class Kit:
 #
 # `thin` (metres) leaves out the triangles narrower than that: the leftovers of a cut, which nobody sees and which lie in
 # their neighbour's plane once the positions are whole units
-def pack_colours(path, unit=None, thin=0.0):
+def pack_colours(path, unit=None, thin=0.0, srgb=False):
     data = open(path, "rb").read()
     length = struct.unpack_from("<I", data, 12)[0]
     doc = json.loads(data[20:20 + length])
@@ -698,6 +698,9 @@ def pack_colours(path, unit=None, thin=0.0):
     if normals or positions:
         for key in ("extensionsUsed", "extensionsRequired"):
             doc[key] = sorted(set(doc.get(key, [])) | {"KHR_mesh_quantization"})
+    # (a file with normals of its own whose colours are the village kit's, as written in the scripts: js/sceneassets.js decodes them)
+    if srgb:
+        doc["asset"]["extras"] = {"colours": "srgb"}
     doc["buffers"] = [{"byteLength": offset}]
     text = json.dumps(doc, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)

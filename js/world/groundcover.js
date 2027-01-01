@@ -381,6 +381,12 @@ reflectedLight.indirectDiffuse *= uIndirect;
         return env.stopBoxes.some(b => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]);
     },
 
+    // Whether (x, z) is on the kept lawn of a place from the photos (WorldSights.lawnsOf)
+    mown(env, x, z) {
+        if (env.lawns === undefined) env.lawns = typeof WorldSights === 'undefined' || !env.config ? [] : WorldSights.lawnsOf(env.config.id);
+        return env.lawns.some(r => Scenery.inRect(r, x, z));
+    },
+
     // Whether a wall is drawn through the land's triangles round (x, z): the 8 m cell there is one the walls cut
     // (TerrainMesh.drawnAt reads the same records)
     walled(mesh, x, z) {
@@ -400,6 +406,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // (nor on the bare gravel of a stand by the road)
         if (typeof Stands !== 'undefined' && Stands.now.length && Stands.share(x, z) > 0.35) return null;
         if (typeof Airbase !== 'undefined' && Airbase.covers(x, z)) return null;
+        // (nor on a lawn that is kept mown)
+        if (GroundCover.mown(env, x, z)) return null;
         // (none on a town's paving: TownGround)
         if (env.town && !(bank && bank.wild) && env.town.pavedShare(x, z) > 0.3) return null;
         const m = WorldData.TILE_M, n = WorldData.TILE_N, cell = WorldData.CELL_M;

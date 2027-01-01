@@ -5,7 +5,7 @@
 #   pavilion    the white flat-roofed building past the garden: three plain blocks, a band of blinds, a slate pier
 #   church      the village church, white under a grey roof;  tower   its tower, four clocks;  belfry   the bells and
 #               the red dome over them
-#   pingpong    the steel table on the lawn;  fondue   a garden table laid with a pot of cheese and bread
+#   pingpong    the steel table on the lawn
 #   rose        the shrub by the steps
 #
 # Every node stands on its own origin, its front toward -z, the ground at y = 0. No name and no maker's mark.
@@ -353,49 +353,6 @@ def pingpong():
         for z in (-0.5, 0.5):
             sh.beam((x, 0, z), (x, 0.735, z), (0.05, 0.05), TRIM, ends=False)
         sh.beam((x, 0.12, -0.5), (x, 0.12, 0.5), (0.035, 0.035), TRIM, ends=False)
-    # Two bats and a ball left on it
-    for x, z, tint in ((-0.7, 0.3, hexc(0xB3302A)), (0.55, -0.35, hexc(0x25282C))):
-        ends.disc(sh, x, 0.79, z, 0.08, tint, 10)
-        sh.box((x + 0.07, 0.778, z - 0.014), (x + 0.17, 0.798, z + 0.014), BREAD, skip=("-y",))
-    sh.tube((-0.4, 0.762, 0.12), (-0.4, 0.8, 0.12), 0.018, 0.012, hexc(0xF2F0E8), sides=6)
-    return sh
-
-
-def fondue():
-    """A slatted garden table with a red pot of cheese over its burner, bread in a basket, forks and two glasses."""
-    sh = Shape("fondue", SEED + 10)
-    wood = hexc(0x8A6B48)
-    for n in range(6):
-        z = -0.42 + 0.145 * n
-        sh.box((-0.75, 0.7, z), (0.75, 0.735, z + 0.12), sh.jitter(wood, 0.12, 0.03))
-    for x in (-0.6, 0.6):
-        for z in (-0.36, 0.36):
-            sh.beam((x, 0, z), (x, 0.7, z), (0.06, 0.06), scale(wood, 0.8), ends=False)
-    y = 0.737
-    sh.tube((0, y, 0), (0, y + 0.02, 0), 0.13, 0.13, TRIM, sides=12)
-    ends.disc(sh, 0, y + 0.02, 0, 0.13, TRIM, 12)
-    for n in range(3):
-        a = n * 2.094
-        sh.beam((0.11 * math.cos(a), y + 0.02, 0.11 * math.sin(a)), (0.09 * math.cos(a), y + 0.12, 0.09 * math.sin(a)), (0.012, 0.012), TRIM, ends=False)
-    sh.tube((0, y + 0.03, 0), (0, y + 0.07, 0), 0.035, 0.03, vh.LAMP, sides=8, tag="lamp")
-    sh.tube((0, y + 0.12, 0), (0, y + 0.22, 0), 0.105, 0.135, POT, sides=14)
-    ends.disc(sh, 0, y + 0.205, 0, 0.128, FONDUE, 14)
-    sh.beam((0.13, y + 0.19, 0), (0.3, y + 0.21, 0), (0.03, 0.022), POT)
-    for a in (0.8, 2.3, 4.4):
-        c, s = math.cos(a), math.sin(a)
-        sh.beam((0.03 * c, y + 0.21, 0.03 * s), (0.27 * c, y + 0.36, 0.27 * s), (0.007, 0.007), hexc(0xBFC3C6), ends=False)
-        sh.beam((0.2 * c, y + 0.316, 0.2 * s), (0.28 * c, y + 0.366, 0.28 * s), (0.018, 0.018), hexc(0x2B2B2D))
-    sh.tube((-0.46, y, 0.1), (-0.46, y + 0.08, 0.1), 0.1, 0.14, hexc(0x9B7A4E), sides=10)
-    for n in range(9):
-        a, r = n * 2.4, 0.03 + 0.09 * (n % 3) / 2
-        x, z = -0.46 + r * math.cos(a), 0.1 + r * math.sin(a)
-        sh.box((x - 0.025, y + 0.05, z - 0.025), (x + 0.025, y + 0.1 + 0.008 * (n % 4), z + 0.025), sh.jitter(BREAD, 0.2), skip=("-y",))
-    for x, z in ((0.42, -0.2), (-0.2, -0.3)):
-        sh.tube((x, y, z), (x, y + 0.01, z), 0.032, 0.03, hexc(0xC9D3D4), sides=8)
-        sh.tube((x, y + 0.01, z), (x, y + 0.09, z), 0.006, 0.006, hexc(0xC9D3D4), sides=5)
-        sh.tube((x, y + 0.09, z), (x, y + 0.18, z), 0.02, 0.036, hexc(0xD9D3A0), sides=8)
-    for x, z, turn in ((-0.35, -0.85, 0.1), (0.4, -0.9, -0.1), (-0.3, 0.88, math.pi), (0.42, 0.85, math.pi + 0.15)):
-        ends.chair(sh, x, z, turn)
     return sh
 
 
@@ -412,13 +369,13 @@ if __name__ == "__main__":
     common.reset(SEED)
     out = os.path.join(common.ASSETS, "places")
     os.makedirs(out, exist_ok=True)
-    shapes = [lodge(), lodge(far=True), pavilion(), church(), tower(), belfry(), pingpong(), fondue(), rose()]
+    shapes = [lodge(), lodge(far=True), pavilion(), church(), tower(), belfry(), pingpong(), rose()]
     finish(os.path.join(out, "andermatt.glb"), shapes, SEED, BUDGET, reach=0.7)
     preview = os.environ.get("TWISTY_PREVIEW")
     if preview:
         from bike_kit import render
         views = {"lodge": ((-1.0, 3.0, 24.5), (6.0, 3.4, 13.0)), "lodge_far": ((-9.0, 2.5, -20.0), (2.0, 4.5, 0)), "pavilion": ((-9.0, 2.4, -12.0), (3.0, 2.0, 5.0)), "church": ((-30.0, 3.0, -30.0), (2.0, 7.0, 0)), "tower": ((-9.0, 14.0, -22.0), (0, 14.0, 0)), "belfry": ((-6.0, 3.0, -20.0), (0, 8.0, 0)),
-                 "pingpong": ((1.8, 1.7, -2.4), (0, 0.6, 0)), "fondue": ((0.8, 1.5, -1.4), (0, 0.8, 0)), "rose": ((1.2, 1.4, -2.4), (0, 0.7, 0))}
+                 "pingpong": ((1.8, 1.7, -2.4), (0, 0.6, 0)), "rose": ((1.2, 1.4, -2.4), (0, 0.7, 0))}
         objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
         for obj in objects:
             if obj.name not in views:

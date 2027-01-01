@@ -186,7 +186,7 @@ const SceneAssets = (() => {
           geometry.setAttribute("skinWeight", accessor(primitive.attributes.WEIGHTS_0));
         }
         if (primitive.indices !== undefined) geometry.setIndex(accessor(primitive.indices));
-        if (!geometry.attributes.normal) kitSurface(geometry, materials[primitive.material].name);
+        if (!geometry.attributes.normal || (json.asset.extras && json.asset.extras.colours === "srgb")) kitSurface(geometry, materials[primitive.material].name);
         geometry.computeBoundingSphere();
         geometry.computeBoundingBox();
         return { geometry, material: materials[primitive.material] };
@@ -205,9 +205,10 @@ const SceneAssets = (() => {
   // colours become linear 16-bit shares (a float colour would be decoded again,
   // js/graphics.js fixColorSpaces), window glass dark by day. The stored sRGB
   // bytes stay on userData.srgb, where a window's number can be read.
+  // (a round thing of the kit, piper.py's, keeps its own normals and says in its asset that its colours are sRGB)
   function kitSurface(geometry, kind) {
     // Faces of a kit model share no corner across a crease, so these are their own normals
-    geometry.computeVertexNormals();
+    if (!geometry.attributes.normal) geometry.computeVertexNormals();
     // A corner only a zero-area face uses (lamp_post has 8) gets no direction from it; it draws nothing, but
     // a zero normal is NaN once the shader normalises it
     const normal = geometry.attributes.normal;

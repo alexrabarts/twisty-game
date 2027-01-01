@@ -23,6 +23,19 @@ class StopFilm {
                 { kind: 'rail', s: 4, hfov: 46 },
                 { kind: 'valley', s: 4, hfov: 60 },
                 { kind: 'hold', s: Infinity }
+            ].map(Object.freeze)),
+            // Andermatt: the flute player at the bridge hears them first, and the village takes them in. What the photos
+            // of the place hold is the second half: someone beside him on the wall who argues, and then only listens
+            // (`eye` and `aim`: of a sight's own plan [x, z, up] where the row names a `site`, else of the world [x, up, z])
+            'lookout-andermatt': Object.freeze([
+                { kind: 'piper', s: 2.5, hfov: 44, site: 'faun', eye: [1.7, -1.75, 1.72], to: [1.15, -2.15, 1.7], aim: [-0.3, 0.1, 1.36] },
+                { kind: 'road', s: 3.5, hfov: 32 },
+                { kind: 'window', s: 3, hfov: 64, eye: [629, 5, -505], aim: [645, 1.5, -490], to: [643, 1.5, -490], leftM: 30 },
+                { kind: 'yard', s: 3.5, hfov: 54, eyes: [[641, 0.75, -498.5], [637, 0.8, -497]], aim: [621, 1.5, -488], leftM: 10.5 },
+                { kind: 'church', s: 3.5, hfov: 62, site: 'church' },
+                { kind: 'chat', s: 3.5, hfov: 44, site: 'faun', eye: [-0.15, -2.4, 1.7], to: [-0.6, -2.3, 1.66], aim: [-0.4, 0.1, 1.48], seat: [-0.72, 0.2, 1] },
+                { kind: 'beers', s: 4, hfov: 58, site: 'andermatt', eye: [-5.6, 14.6, 1.45], to: [-7.3, 15.6, 1.32], glance: [-6.3, 17.3, 0.95], aim: [-6.35, 18.1, 1.3], stand: [[-6.82, 18.2], [-5.88, 18.17]] },
+                { kind: 'hold', s: Infinity }
             ].map(Object.freeze))
         });
     }
@@ -41,7 +54,7 @@ class StopFilm {
             // The walk to the rail (m), and its pace against a full walk
             walkM: 2.6, pace: 0.85,
             // The drawn road's height over the ground that bikes ride (m)
-            roadM: 0.021,
+            roadM: 0.021, towerM: [24, 33, 120], towerShare: 0.55,
             // No rider but the one in the shot nearer than this to the line from the lens to it
             clearM: 0.7
         }));
@@ -85,7 +98,8 @@ class StopFilm {
         this.t += dt;
         this.clock += dt;
         // (a quick rider is in its bay before the shot of it is over: the engine is not missed)
-        const late = ['road', 'beside', 'bay'].includes(this.row && this.row.kind) && this.clock >= this.clockAt('engine');
+        const stops = this.list.findIndex(row => row.kind === 'engine' || row.kind === 'church');
+        const late = this.k >= 0 && this.k < stops && this.clock >= this.clockAt(this.list[stops]);
         if (this.k < 0 || this.t >= this.row.s || this.missed || late) this.cut();
         return this.clock;
     }
@@ -95,16 +109,17 @@ class StopFilm {
         this.k = Math.min(this.k + 1, this.list.length - 1);
         this.t = 0;
         this.missed = false;
-        this.clock = Math.max(this.clock, this.clockAt(this.row.kind));
+        this.clock = Math.max(this.clock, this.clockAt(this.row));
     }
 
     // Where a cut takes the ride's clock: to the moment the shot is about
-    clockAt(kind) {
+    clockAt({ kind, leftM }) {
         const { scene } = this, R = StopFilm.RULE, parked = scene.playerParkedS;
         if (kind === 'bay') return this.whenLeft(R.bayM);
         if (kind === 'engine') return parked - R.stopS;
-        if (kind === 'visor') return parked + R.offS;
-        if (kind === 'rail' || kind === 'valley' || kind === 'hold') return scene.allParkedS + StopScene.GET_OFF_S + 0.05;
+        if (kind === 'window' || kind === 'yard') return this.whenLeft(leftM);
+        if (kind === 'visor' || kind === 'church') return parked + R.offS;
+        if (['rail', 'valley', 'chat', 'beers', 'hold'].includes(kind)) return scene.allParkedS + StopScene.GET_OFF_S + 0.05;
         return 0;
     }
 
@@ -129,7 +144,7 @@ class StopFilm {
             if (!this.shot) {
                 this.clear();
                 this.missed = true;
-                if (this.row.kind === 'visor') this.me.waits = false;
+                if (this.row.kind === 'visor' || this.row.kind === 'church') this.me.waits = false;
             }
         }
         this.stepStand(dt);
@@ -151,7 +166,7 @@ class StopFilm {
         if (shot && shot.end) shot.end();
         this.acts.clear();
         if (shot && shot.stay && !all) return;
-        if (!all && this.k + 1 < this.list.length && this.row && this.list.findIndex(row => row.kind === 'rail') < this.k) return;
+        if (!all && this.k + 1 < this.list.length && this.row && this.walkers.length && this.list.findIndex(row => row.kind === 'rail') < this.k) return;
         for (const w of this.walkers) this.stopWalk(w);
         this.walkers = [];
     }
@@ -286,7 +301,7 @@ class StopFilm {
     // The player off the bike: the leg comes over the seat, a hand turns the visor up, and it looks out past the lens,
     // the way the view lies. The others park behind
     visor(row) {
-        const { scene, me, acts } = this, { bike } = me, R = StopFilm.RULE, bay = this.bayPlace(), view = this.viewHeading;
+        const { scene, me } = this, { bike } = me, R = StopFilm.RULE, bay = this.bayPlace(), view = this.viewHeading;
         const side = [1, -1].find(a => !this.crowded(a, scene.rideT + row.s));
         if (!side) return this.seated(row);
         // (mountPlace gives the step aside without its sign)
@@ -299,9 +314,25 @@ class StopFilm {
         const spot = open(R.clearM) || open(0.5) || open(0.35);
         if (!spot) return null;
         const [turn, far] = spot;
+        const off = this.getOff(side, stands, view);
+        return {
+            at: (t, share, dt) => {
+                off.step(dt);
+                const k = Moments.ease(share);
+                return this.aim(eyeAt(turn, far - 0.19 * far * k, 1.45), { ...look, y: look.y + 0.06 * k }, row.hfov);
+            },
+            // (cut away before it was off: it stands beside the bike as the others do)
+            end: () => off.end()
+        };
+    }
+
+    // The player gets off on a side (1 left, -1 right) and turns to `view`, a hand turning the visor up: `step` each
+    // frame, `end` at the cut (it stands beside the bike as the others do, off or not)
+    getOff(side, stands, view) {
         // (the way it faces as it comes off is measured from the drawn rider, so nothing turns on the frame it lets go)
+        const { me, acts } = this, { bike } = me, R = StopFilm.RULE;
         let act = null, from = 0, since = 0;
-        const off = () => {
+        const measure = () => {
             const { rider } = bike, hips = bike.legs[-1].root.clone().add(bike.legs[1].root).multiplyScalar(0.5);
             rider.updateMatrixWorld(true);
             const ahead = rider.getWorldDirection(new THREE.Vector3()), place = rider.localToWorld(hips);
@@ -325,21 +356,19 @@ class StopFilm {
             if (me.stood) act = acts.move(me, place ? place.x : stands.x, place ? place.z : stands.z, place ? from : view, 'lift');
         };
         return {
-            at: (t, share, dt) => {
+            get act() { return act; },
+            get since() { return since; },
+            step: (dt) => {
                 if (bike.pickup) {
-                    place = off();
+                    place = measure();
                     if (bike.stepMount(bike.pickup, dt)) stand();
                 } else if (!me.stood) stand();
-                if (act) {
-                    since += dt;
-                    act.heading = from + EndShot.turn(from, view) * Moments.ease(Math.min(1, since / 0.9));
-                    acts.pose(act, since);
-                    this.turnVisor(act, Math.max(0, since - R.visorS));
-                }
-                const k = Moments.ease(share);
-                return this.aim(eyeAt(turn, far - 0.19 * far * k, 1.45), { ...look, y: look.y + 0.06 * k }, row.hfov);
+                if (!act) return;
+                since += dt;
+                act.heading = from + EndShot.turn(from, view) * Moments.ease(Math.min(1, since / 0.9));
+                acts.pose(act, since);
+                this.turnVisor(act, Math.max(0, since - R.visorS));
             },
-            // (cut away before it was off: it stands beside the bike as the others do)
             end: () => { if (!me.stood) stand(); this.visorOpen(act); }
         };
     }
@@ -461,6 +490,176 @@ class StopFilm {
         };
     }
 
+    // ---- the shots of a place: a row's own eyes, on the sights that stand there ----
+
+    // A place of a sight's own plan, [x, z, up over the ground there], in the world
+    spot(site, [x, z, up]) {
+        const p = WorldSights.at(site, x, z);
+        return { ...p, y: (Number.isFinite(site.y) ? site.y : this.groundY(p.x, p.z)) + up };
+    }
+
+    // The drawn group of a sight, or null while it is not there
+    sight(site) {
+        const { sights } = this.acts, k = sights ? sights.sites.findIndex(q => q.x === site.x && q.z === site.z && q.asset === site.asset) : -1;
+        return (k >= 0 && sights.groups[k]) || null;
+    }
+
+    // Pieces of a sight out of the picture for a shot, since a rider has them in its hand. Returns what shows them again
+    without(site, piece) {
+        const gone = this.sight(site).children.filter(m => m.name === `sight:${piece}`), group = this.sight(site);
+        for (const mesh of gone) group.remove(mesh);
+        return () => { for (const mesh of gone) group.add(mesh); };
+    }
+
+    static between(a, b, k) { return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k }; }
+
+    // Close to the bronze flute player on the river's wall, a slow step round him: nobody is here yet
+    piper(row) {
+        const site = WorldSights.SITES[row.site];
+        if (!this.sight(site)) return null;
+        const [from, to, at] = [row.eye, row.to, row.aim].map(p => this.spot(site, p));
+        this.once('flute', () => this.sound('flute'));
+        return { at: (t, share) => this.aim(StopFilm.between(from, to, share), at, row.hfov) };
+    }
+
+    // From an upper window over its box of flowers: the group goes by below and turns in
+    window(row) {
+        const [x, up, z] = row.eye, y = this.groundY(x, z), eye = { x, y: y + up, z }, put = ([a, b, c]) => ({ x: a, y: y + b, z: c }), from = put(row.aim), to = put(row.to);
+        if (!Number.isFinite(y)) return null;
+        const h = Math.atan2((from.x + to.x) / 2 - x, (from.z + to.z) / 2 - z), box = this.acts.add(FilmProps.flowerBox()), sill = StopFilm.at({ ...eye, h }, [0.72, 0.1, -0.52]);
+        box.position.set(sill.x, sill.y, sill.z);
+        box.rotation.y = h;
+        return { at: (t, share) => this.aim({ ...eye }, StopFilm.between(from, to, Moments.ease(share)), row.hfov) };
+    }
+
+    // Low and still at the way in: the player has just gone by and rolls up to the house, the next one comes past close
+    yard(row) {
+        const { scene } = this, aim = { x: row.aim[0], y: 0, z: row.aim[2] };
+        const clear = eye => [0, 0.25, 0.5, 0.75, 1].every(u => scene.riders.every((r, k) => { const p = this.riderAt(k, scene.rideT + row.s * u); return Math.hypot(p.x - eye.x, p.z - eye.z) > 1.5; }));
+        const eye = row.eyes.map(([x, up, z]) => ({ x, y: this.groundY(x, z) + up, z })).find(e => Number.isFinite(e.y) && clear(e));
+        if (!eye) return null;
+        aim.y = eye.y - row.eyes[0][1] + row.aim[1];
+        return { at: () => this.aim({ ...eye }, aim, row.hfov) };
+    }
+
+    // Behind the parked bike at the height of its seat: the player gets off and looks up at the church's tower as the
+    // hour strikes
+    church(row) {
+        const { scene, me } = this, { bike } = me, bay = this.bayPlace(), site = WorldSights.SITES[row.site];
+        const side = [1, -1].find(a => !this.crowded(a, scene.rideT + row.s)) || 1;
+        const [aside, ahead] = bike.mountPlace ? bike.mountPlace(side) : [StopScene.STAND_SIDE_M, 0], stands = StopFilm.at(bay, [ahead, side * aside, 0]);
+        const view = Math.atan2(site.x - stands.x, site.z - stands.z), frame = { ...stands, h: view }, look = { ...stands, y: stands.y + 1.2 };
+        // (the tower beside the rider, not behind its back, and no house before it: read over the first of the way there,
+        // where the houses of the yard stand)
+        const places = [3.4, 3, 2.6, 4, 2.2, 1.9].flatMap(m => [-side, side].flatMap(s => [0.9, 1.15, 0.7, 1.4].map(a => [-m, s * a, 1.25])));
+        const towered = (eye, upM) => {
+            const to = StopFilm.between(eye, { x: site.x, y: eye.y + upM, z: site.z }, StopFilm.RULE.towerShare), near = StopScene.facesNear((x, z, reach) => this.env.cameraFaces(x, z, reach), (eye.x + to.x) / 2, (eye.z + to.z) / 2, 8 + Math.hypot(to.x - eye.x, to.z - eye.z) / 2);
+            return EndShot.faceShare(near, eye, to, 0) >= 1;
+        };
+        // (and none of the others fills the picture, or meets the lens: as it rides past, in its bay, or where it may
+        // stand once it is off)
+        const met = (r, k, t) => [this.riderAt(k, t), ...(t < r.parkedAt ? [] : [1, -1].map(a => StopFilm.at({ ...r.slot, y: 0, h: r.slot.heading }, [-StopScene.STAND_BACK_M, a * StopScene.STAND_SIDE_M, 0])))];
+        const alone = (eye, nearM) => Array.from({ length: 15 }, (_, i) => scene.rideT + row.s * i / 14).every(t => scene.riders.every((r, k) => r === me || met(r, k, t).every((p) => {
+            const dx = p.x - eye.x, dz = p.z - eye.z, far = Math.hypot(dx, dz);
+            return far > Math.min(0.9, nearM) && (far > nearM || Math.abs(EndShot.turn(view, Math.atan2(dx, dz))) > 0.8);
+        })));
+        // (`up`: from over the heads of a full yard)
+        // (the whole tower if it can be had, else its clock and its dome over the roofs, else what there is: a face of the
+        // church's own neighbours counts as a house before it)
+        const open = (clear, nearM, up = 0) => StopFilm.RULE.towerM.reduce((found, upM) => found || places.map(([a, b, c]) => [a, b, c + up]).find((p) => {
+            const eye = StopFilm.at(frame, p);
+            return this.paved(eye) && towered(eye, upM) && alone(eye, nearM) && this.sees(eye, look, scene.rideT, clear) && this.sees(eye, look, scene.rideT + row.s, clear);
+        }), null);
+        const spot = open(StopFilm.RULE.clearM, 2.8) || open(0.4, 2) || open(0.4, 1.4) || open(0.3, 0.9) || open(0.2, 0.9, 0.9) || open(0, 0, 1.1);
+        if (!spot) return null;
+        const off = this.getOff(side, stands, view), helmet = bike.helmet, level = helmet ? helmet.rotation.x : 0;
+        return {
+            at: (t, share, dt) => {
+                off.step(dt);
+                const up = off.act ? Moments.ease(Math.max(0, Math.min(1, (off.since - 0.5) / 0.7))) : 0;
+                if (helmet) helmet.rotation.x = level - 0.3 * up;
+                for (const [k, at] of [0.5, 2.1].entries()) if (t >= at) this.once(`strike${k}`, () => this.sound('church'));
+                return this.aim(StopFilm.at(frame, [spot[0], spot[1], spot[2] + 0.3 * Moments.ease(share)]), StopFilm.at(frame, [8, spot[1] * 0.45, 2.1]), row.hfov);
+            },
+            end: () => { off.end(); if (helmet) helmet.rotation.x = level; }
+        };
+    }
+
+    // Who sits by the flute player and who drinks: the player drinks, and sits only where there is no other
+    parties() {
+        const who = this.acts.stood.filter(r => !r.bike.figure), me = who.filter(r => r === this.me), rest = who.filter(r => r !== this.me);
+        return { sits: rest[0] || me[0] || null, drink: [...me, rest[1] || rest[0]].filter(Boolean) };
+    }
+
+    // A rider's right hand at a place in the world (acts.pose has set the rest of it)
+    handTo(m, p) {
+        const arm = m.r.bike.arms[1];
+        m[1] = m.rider.worldToLocal(new THREE.Vector3(p.x, p.y, p.z));
+        arm.place(m[1], null);
+        return m.rider.localToWorld(arm.at ? arm.at().clone() : m[1].clone());
+    }
+
+    // On the wall beside the bronze flute player (from the photos): a rider has words with him, an arm in the air, gives
+    // up, and listens with its chin on its fist
+    chat(row) {
+        const site = WorldSights.SITES[row.site], { sits } = this.parties(), { acts } = this;
+        if (!sits || !this.sight(site)) return null;
+        const [from, to, at, seat] = [row.eye, row.to, row.aim, row.seat].map(p => this.spot(site, p)), { bike } = sits, { helmet, visor } = bike;
+        const level = helmet ? helmet.rotation.clone() : null, up = visor && visor.parent;
+        const m = acts.move(sits, seat.x, seat.z, site.yaw + Math.PI - 0.25, 'sit', false, seat.y);
+        // (this close the lifted visor cuts through the shell of the helmet)
+        if (up) up.remove(visor);
+        const put = (limb, [x, z, h]) => { const p = this.spot(site, [x, z, h]); limb.place(m.rider.worldToLocal(new THREE.Vector3(p.x, p.y, p.z)), null); };
+        const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), clamp = v => Math.max(0, Math.min(1, v));
+        this.sound('flute-a');
+        return {
+            at: (t, share) => {
+                acts.pose(m, 0);
+                const listens = Moments.ease(clamp((t - 1.75) / 0.55)), beat = Math.sin(t * 9) * (1 - listens), nod = Math.sin(t * 4.2) * listens;
+                for (const side of [-1, 1]) put(bike.legs[side], [row.seat[0] - side * 0.13, -0.2, 0.86]);
+                put(bike.arms[-1], mix([-1.02, -0.38, 1.62 + 0.07 * beat], [-0.72, -0.2, 1.5 + 0.008 * nod], listens));
+                put(bike.arms[1], mix([-0.42, -0.36 - 0.03 * beat, 1.4 - 0.03 * beat], [-0.6, -0.24, 1.3], listens));
+                if (helmet) { helmet.rotation.y = level.y - 0.7 + 0.2 * listens; helmet.rotation.x = level.x + 0.15 + 0.05 * listens + 0.03 * beat + 0.025 * nod; }
+                if (t >= 2) this.once('flute-b', () => this.sound('flute-b'));
+                return this.aim(StopFilm.between(from, to, Moments.ease(share)), at, row.hfov);
+            },
+            end: () => { if (up) up.add(visor); if (helmet) helmet.rotation.copy(level); }
+        };
+    }
+
+    // From the table in the garden up to the two who lift their tall glasses and touch them
+    beers(row) {
+        const site = WorldSights.SITES[row.site], beers = WorldSights.SITES.gardenBeer, { drink } = this.parties(), { acts } = this;
+        if (!drink.length || !this.sight(site) || !this.sight(beers)) return null;
+        const show = this.without(beers, 'beer'), [from, to, glance, at] = [row.eye, row.to, row.glance, row.aim].map(p => this.spot(site, p));
+        const spots = row.stand.map(([x, z]) => this.spot(site, [x, z, 0])), mid = StopFilm.between(spots[0], spots[1], 0.5), over = { x: to.x - mid.x, z: to.z - mid.z }, far = Math.hypot(over.x, over.z);
+        const all = drink.map((r, k) => {
+            const p = spots[k], other = spots[1 - k], to1 = Math.atan2(other.x - p.x, other.z - p.z), out = Math.atan2(over.x, over.z);
+            return { k, p, m: acts.move(r, p.x, p.z, out + EndShot.turn(out, to1) * 0.5, 'toast', k === 0), glass: acts.add(FilmProps.beer()) };
+        });
+        // (the glasses meet a little before the two, at the height of their chins)
+        const meet = { x: mid.x + over.x / far * 0.24, y: mid.y + 1.36, z: mid.z + over.z / far * 0.24 }, touch = 2.5;
+        return {
+            at: (t, share) => {
+                for (const { k, p, m, glass } of all) {
+                    acts.pose(m, 0);
+                    const rest = { x: p.x + (meet.x - p.x) * 0.55, y: p.y + 1.02, z: p.z + (meet.z - p.z) * 0.55 }, dx = p.x - mid.x, dz = p.z - mid.z, len = Math.hypot(dx, dz) || 1;
+                    // (drink.length 1: lifted to nobody, all the same)
+                    const near = { x: meet.x + dx / len * 0.047, y: meet.y, z: meet.z + dz / len * 0.047 }, up = Moments.ease(Math.max(0, Math.min(1, (t - 1.3) / (touch - 1.3)))), back = Moments.ease(Math.max(0, Math.min(1, (t - touch - 0.12) / 0.7)));
+                    const hand = StopFilm.between(StopFilm.between(rest, near, up), rest, back * 0.45), held = this.handTo(m, hand);
+                    glass.position.copy(held);
+                    // (tipped to each other as they touch)
+                    const tip = 0.16 * up * (1 - back);
+                    glass.rotation.set(-dz / len * tip, 0, dx / len * tip);
+                    if (k === 1 && t >= touch) this.once('clink', () => this.sound('clink'));
+                }
+                const u = Moments.ease(Math.max(0, Math.min(1, (t - 0.3) / 1.9)));
+                return this.aim(StopFilm.between(from, to, u), StopFilm.between(glance, at, u), row.hfov);
+            },
+            end: show
+        };
+    }
+
     // The composed view, still (StopScene.hold)
     hold() {
         const { scene } = this;
@@ -543,12 +742,12 @@ class StopFilm {
             if (k === scene.playerIndex && u >= 1) this.once('stand', () => this.sound('stand'));
         });
         if (this.engineOff) this.once('hot', () => { this.lampOff(); this.ticks = this.me.bike.pedals ? [] : [0.5, 0.95, 1.7, 2.2, 3.1].map(s => this.scene.rideT + s); });
-        if (this.ticks && this.ticks.length && (this.held || this.row.kind !== 'engine' && this.row.kind !== 'visor')) this.ticks.length = 0;
+        if (this.ticks && this.ticks.length && (this.held || this.row.kind !== 'engine' && this.row.kind !== 'visor' && this.row.kind !== 'church')) this.ticks.length = 0;
         while (this.ticks && this.ticks.length && scene.rideT >= this.ticks[0]) { this.ticks.shift(); this.sound('tick'); }
         // The air once the last engine is off, and the cows far down the valley
-        const open = this.row && { rail: 0.5, valley: 1, hold: 1 }[this.row.kind];
+        const open = this.row && { rail: 0.5, chat: 0.5, beers: 0.5, valley: 1, hold: 1 }[this.row.kind];
         this.breeze(open || (this.engineOff ? 0.3 : 0));
-        if (open === 1) {
+        if (open === 1 && this.list.some(row => row.kind === 'valley')) {
             this.bell = (this.bell === undefined ? 0.5 : this.bell) - dt;
             if (this.bell <= 0) { this.beat = ((this.beat || 0) * 7 + 3) % 11; this.bell = 0.35 + 0.17 * this.beat; this.sound('bell', this.beat / 11); }
         }
@@ -578,7 +777,7 @@ class StopFilm {
     sound(name, own = 0.5) {
         const sound = this.game.soundManager;
         if (!sound) return;
-        if (name === 'bell') { if (sound.playCowbell) sound.playCowbell(30, own); } else if (sound.playStopSound) sound.playStopSound(name);
+        if (name === 'bell') { if (sound.playCowbell) sound.playCowbell(30, own); } else if (name.startsWith('flute')) { if (sound.playFlute) sound.playFlute(...{ 'flute-a': [0, 2], 'flute-b': [2, 6] }[name] || []); } else if (sound.playStopSound) sound.playStopSound(name);
     }
     breeze(level) { const sound = this.game.soundManager; if (sound && sound.breeze && level !== this.air) { this.air = level; sound.breeze(level); } }
 

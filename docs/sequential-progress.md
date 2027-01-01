@@ -5575,3 +5575,14 @@ The owner: "the features like berms and boardwalks don't seem to have a collider
 - The whip needs 0.75 s of air and 1 m of height. Of 24 features on the first 1.6 km the two kickers and the high drop give one, at 8 and 11 m/s. The test of a whip from a hop is now one of a big jump, and the highest hop is tested to give none.
 - The trail starts at 0 km/h with a foot on the ground, also after a restart, and the clock waits for the first move.
 - Where an earth heap's side meets its top the tyre still cuts the corner by up to 0.45 m when crossed square. Not tried by hand, on a phone or with a controller.
+
+## The film of Andermatt (2027-01-01)
+
+The second leg told in shots, signed off by the owner in its second version. The first had riders playing table tennis and eating fondue in the garden. The owner: "we never played table tennis here so this cut scene needs to change". The table is in a photo; the game was made up from it.
+
+- The shots: the flute player, the bends into the village, the line of bikes from a window, the yard, the church clock, a rider who has words with the flute player and then listens, two beers, and the held view with the result. The flute player, the person beside him, the flower boxes, the shutters and the tower are in the photos. The view from the window and the beer out of doors are made up, and the owner knows.
+- The flute player is modelled again for a lens 2 m away. A file with normals of its own and the kit's colours was drawn far too pale: such a file says so now (`asset.extras.colours`).
+- Tall grass stood through the garden table: a sight may keep a lawn mown.
+- The held view stands over the yard, so no late rider goes through it.
+- Looked at with no group, with some of it ahead and with a late one, with every shot skipped, in WebGL and WebGPU, and on a ride. Shots six and seven were looked at with the group behind and on a ride; alone only the test has them.
+- Not measured: frame time, a phone. Nobody has listened to the flute, the bell or the glasses.
