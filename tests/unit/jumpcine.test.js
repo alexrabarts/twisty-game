@@ -39,6 +39,16 @@ describe('a big jump in slow motion', () => {
         expect(JumpCine.begin(bike(-12, 2), open)).toBeNull();
     });
 
+    test('a mountain bicycle has one only for a great jump, and not soon after another', () => {
+        const trail = up => ({ ...bike(up), pedals: { roams: true } }), film = (v, since) => JumpCine.begin(v, { ...open, bigM: JumpCine.bigFor(v, since) });
+        expect(film(bike(6))).toBeInstanceOf(JumpCine);
+        expect(film(bike(6), 1)).toBeInstanceOf(JumpCine);
+        expect(film(trail(6))).toBeNull();
+        expect(film(trail(10))).toBeInstanceOf(JumpCine);
+        expect(film(trail(10), T.TRAIL_REST_S - 1)).toBeNull();
+        expect(film(trail(10), T.TRAIL_REST_S + 1)).toBeInstanceOf(JumpCine);
+    });
+
     test('lasts longer to see, and is at full speed again as the wheels come down', () => {
         for (const up of [5.5, 7, 10]) {
             const v = bike(up), cine = JumpCine.begin(v, open), out = ride(v, cine);
