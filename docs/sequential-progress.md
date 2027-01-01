@@ -5492,3 +5492,11 @@ The owner: "make sure the auto graphics mode is suitably debounced so we don't f
   trait outside the motorbikes' order, and a speed bar that two slow bikes may both have at its least.
 - `far-match` has a new row for it: an outline of 0.880 against 0.9 at 30 m, its tubes and spokes being thin.
 - Left: the gloves do not close round the grips. Frame time and a phone not measured.
+
+## The rider's body off the road (2027-01-01)
+
+- The owner: off the road the rider pushes the bike down and stays more upright; on a road the body goes to the inside. Until
+  now it went to the inside everywhere. `Vehicle.BODY.land` has the numbers, `tests/unit/rider-lean.test.js` the rules.
+- At 34 degrees of lean the body is at 10 degrees on the trail bicycle and the retro. An arm too short for that gets less of it.
+- Drawn only: no handling changes. A ghost still leans as on a road.
+- Also: a rider who stands a little on the pegs off the road (the off-road bikes) took the hands 4 cm off the grips. They stay on.

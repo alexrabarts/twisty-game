@@ -133,3 +133,38 @@ describe('each rider leans into a turn as that rider does', () => {
         expect(Math.abs(b.rider.rotation.z)).toBe(0);
     });
 });
+
+describe('off the road', () => {
+    // The bike drawn at a lean with the land under it
+    const onLand = (character, lean) => {
+        const v = bike(character);
+        v.leanAngle = lean;
+        v.shownBar = () => 0;
+        v.currentDeltaTime = DT;
+        v.runoff = { drag: 0.35, grip: 0.5, floorSpeed: 6 };
+        for (let i = 0; i < 120; i++) { v.postureDue = true; v.updateMesh(); }
+        return v;
+    };
+
+    test('the bike goes down under a body that stays nearer upright, the hips to the outside, whoever rides', () => {
+        for (const c of CHARACTERS) for (const lean of [0.5, -0.5]) {
+            const side = Math.sign(lean), { rider } = onLand(c, lean), body = (lean + rider.rotation.z) * side;
+            expect(body).toBeGreaterThan(0);
+            expect([c.id, body < 0.4]).toEqual([c.id, true]);
+            // (the way the bike leans is -x for a positive lean)
+            expect(rider.position.x * side).toBeGreaterThan(0.03);
+        }
+    });
+
+    test('the hands stay on the grips, no arm stretched by more than a tenth, and on the road again the body goes into the bend', () => {
+        for (const c of CHARACTERS) for (const lean of [0.4, 0.8, -0.8]) {
+            const v = onLand(c, lean), upright = ends(drawn(c, 0));
+            ends(v).forEach((end, i) => expect(end.distanceTo(upright[i])).toBeLessThan(0.001));
+            for (const s of [-1, 1]) expect(v.arms[s].at().distanceTo(v.arms[s].root)).toBeLessThan(v.arms[s].reach * 1.1);
+            v.runoff = null;
+            for (let i = 0; i < 120; i++) { v.postureDue = true; v.updateMesh(); }
+            expect(v.landShare).toBeLessThan(0.01);
+            expect(v.rider.rotation.z * Math.sign(lean)).toBeGreaterThanOrEqual(-0.01);
+        }
+    });
+});
