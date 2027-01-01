@@ -5445,6 +5445,7 @@ of them 40 to 230 m off the ride (`world-verge-ground`, a few places over its ta
 - **Tools and tests.** `tools/modal-check.mjs` allows for the run-in at a leg's end and the rider modes' new order. `world-bridge-ends` reads the light of the ground beside a road from the drawn land. It had counted seams that nobody sees since PR 261. `world-meshes` expects the stone walls' paved shade. `world-land-seams`: gotthard-north 10 to 4, tremola 14 to 5, and the first counts of legs 7 to 11.
 - Red before and after: `world-structures` 3, `world-meshes` 1 (house count), `world-land-seams` andermatt-goeschenen 15 (9) and guttannen-grimsel 16 (15). Frame time not measured.
 
+<<<<<<< HEAD
 ## Leg 1's end told in eight shots (2027-01-01)
 
 The owner: "the cut scenes are now the weak point. let's go through them one at a time and storyboard them." The storyboard of leg 1 is signed off ("Build it").
@@ -5459,3 +5460,15 @@ The owner: "the cut scenes are now the weak point. let's go through them one at 
 - Hawkbits and oat grass are made again from the photos.
 - All legs: a steep cut beside a road is stone, not the meadow's brown (`landshade.js`, by the drawn face's slope, within 320 m). The contact shading's measure comes in with the distance under 9 m: legs and wheels close by drew dark streaks.
 - Not measured: the frame time of both shader changes, and a phone.
+=======
+## Auto graphics: 40 frames a second, and fewer changes (2027-01-01)
+
+The owner: "make sure the auto graphics mode is suitably debounced so we don't flip flop too much. perhaps lower the threshold to 40 fps as well".
+
+- A level goes down when the median frame is over 25.6 ms (39 a second, so a steady 40 holds) for 3 s. It was 48 a second for 2 s.
+- A level goes up only at 60 a second with headroom, for 8 s (it was 5 s). Between 40 and 60 nothing moves.
+- A level left for being too slow rests for 1 minute, then 2, 4, 8 and 16. Before, it rested only when it failed within 10 s of a step up, so a ride past villages changed level at each one.
+- The sharpness goes down when half the frames are late (it was a quarter), and comes back after 1.5 s of frames under 20 ms (it was 1 s of frames that were not late).
+- New tests: 36 to 60 frames a second on a 60 Hz screen, a steady 40 on a 120 Hz screen, and a 15 minute ride that is heavy for 30 s in every 90.
+- Not measured on a phone.
+>>>>>>> origin/main
