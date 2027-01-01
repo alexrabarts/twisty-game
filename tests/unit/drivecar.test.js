@@ -212,6 +212,25 @@ describe('in a bend', () => {
         }
     });
 
+    // The player: "it feels a bit too much on rails now"
+    test('a slide is caught by the lock and not by the help: later takes longer and goes further', () => {
+        const caught = (late) => {
+            const c = car({ speed: 70 / KMH });
+            let on = null, most = 0, end = 0;
+            c.free = true;
+            drive(c, 6, (t, at) => {
+                const drift = at.vf > 3 ? Math.atan2(at.vs, at.vf) : 0;
+                if (on === null && drift < -0.26) on = t;
+                return on === null || t < on + late ? { steer: 1, throttle: 1, hand: t > 0.6 && t < 1 ? 1 : 0 } : { steer: drift < -0.1 ? -1 : 0, throttle: 0.4 };
+            }, (t, at) => { const drift = Math.abs(Math.atan2(at.vs, Math.max(0.1, at.vf))); if (on !== null) { most = Math.max(most, drift); if (drift > 0.07) end = t - on; } });
+            return { most, end };
+        };
+        const soon = caught(0.15), late = caught(0.4);
+        expect(late.most).toBeGreaterThan(soon.most * 1.3);
+        expect(late.end).toBeGreaterThan(soon.end * 1.2);
+        expect(late.most).toBeLessThan(1.1);
+    });
+
     test('without the help a slide that is caught too late is a spin', () => {
         const c = car({ speed: 50 / KMH });
         c.free = true;

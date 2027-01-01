@@ -47,12 +47,15 @@ class CarPhysics {
             // Without the help (CarPhysics.free, the rider mode Track): the lock a key gives past what the front tyres can use
             // at a speed, how far the front wheels follow the car's way by themselves (not at all: the player saw it as help)
             // and with the hands turning them that way, and the side grip the throttle takes from the rear in a bend
-            free: { past: 1.25, trail: 0, caught: 1, loose: 0.2 },
-            // A slide that is caught: steered against over `from` rad it is, and from then the tail comes in at `in` times its
-            // angle each second and no faster (it swung past the middle and out on the other side), held this hard (1/s2).
-            // The opposite lock still held fades within `near` rad of straight, and counts again `restS` after.
-            // Towards `lost` rad it is too late: that is a spin
-            caught: { from: 0.07, in: 3.2, hold: 14, near: 0.22, restS: 0.5, lost: 1.1 },
+            // (`held`: with the help on)
+            free: { past: 1.25, trail: 0, caught: 1, loose: 0.2, held: 0.05 },
+            // A slide that is caught: steered against over `from` rad it is. The player's own lock stops it and brings it in;
+            // the help only slows a swing back that is quicker than `in` times the angle each second (by `hold` 1/s2, and
+            // never more than `most` rad/s2), because that swing went past the middle and out on the other side. Held to one
+            // pace both ways, and without a most, every slide came in the same and the car felt on rails. The opposite lock
+            // still held fades within `near` rad of straight, and counts again `restS` after. Towards `lost` rad it is too
+            // late: that is a spin
+            caught: { from: 0.07, in: 3.2, hold: 14, near: 0.22, restS: 0.5, lost: 1.1, most: 5 },
             // A doughnut: full lock and full throttle held for `holdS` below `belowMs` say that a spin is meant, and nobody
             // catches the tail then. How fast the car comes round (rad/s), and how hard that is held (1/s2)
             loop: { holdS: 0.5, belowMs: 13, turn: 2.3, pull: 5, steer: 0.1 }
@@ -278,7 +281,7 @@ class CarPhysics {
         }
         const drive = engine * ratio * C.keep / 2, tied = open || slips ? 0 : C.engineTurn * ratio * ratio / 2;
         // (without the help the throttle takes side grip from the rear in a bend: that is how the tail is brought out by hand)
-        const gives = (this.free ? C.free.loose : 0) * throttle * Math.min(1, Math.abs(this.ask)) * Math.max(0, Math.min(1, (38 - v) / 18));
+        const gives = (this.free ? C.free.loose : C.free.held) * throttle * Math.min(1, Math.abs(this.ask)) * Math.max(0, Math.min(1, (38 - v) / 18));
         const lock = Math.max(-1, Math.min(1, (W[3].spin - W[2].spin) * C.lock / (Math.abs(drive) * C.lockShare + 90))) * (Math.abs(drive) * C.lockShare + 90);
 
         const nose = W[0].load + W[1].load, rest = W[0].rest + W[1].rest, kept = nose > rest * 0.4 && this.gear > 0 ? 1 + (throttle < 0.5 ? C.nose[0] * throttle * 2 : C.nose[0] + (C.nose[1] - C.nose[0]) * (throttle * 2 - 1)) * Math.max(0, Math.min(0.6, rest / nose - 1)) : 1;
@@ -324,7 +327,9 @@ class CarPhysics {
         // The slide that was caught comes in and stays in: its turning is held to the path's own and what closes the angle
         if (this.caught && up > 0 && !(this.air > 0)) {
             const path = left / C.kg / Math.max(5, v), keeps = Math.max(-2.5, Math.min(2.5, path + C.caught.in * drift));
-            yaw += C.yawTurn * C.caught.hold * Math.max(0, Math.min(1, (C.caught.lost - Math.abs(drift)) / 0.5)) * (keeps - this.turn);
+            // (only against a swing back that is too quick, and never harder than `most`: the player's own lock stops the slide)
+            const side = Math.sign(this.caught), quick = Math.max(0, (this.turn - keeps) * side);
+            yaw -= C.yawTurn * side * Math.min(C.caught.most, C.caught.hold * quick) * Math.max(0, Math.min(1, (C.caught.lost - Math.abs(drift)) / 0.5));
         }
         // The stability control: well past the slide the driver wants it brakes single wheels against the turn, and it damps
         // the swing back. Off with the handbrake up
