@@ -1230,7 +1230,11 @@ class RailMesh {
         RailMesh.quad(out, RailMesh.at(a, -half - 0.4, roof), RailMesh.at(b, -half - 0.4, roof), RailMesh.at(b, half + 0.4, roof), RailMesh.at(a, half + 0.4, roof), C.soffit);
         RailMesh.quad(out, RailMesh.at(a, -half - 0.4, roof + 0.7), RailMesh.at(b, -half - 0.4, roof + 0.7), RailMesh.at(b, half + 0.4, roof + 0.7), RailMesh.at(a, half + 0.4, roof + 0.7), concrete);
         for (const sgn of [-1, 1]) RailMesh.quad(out, RailMesh.at(a, sgn * (half + 0.4), roof), RailMesh.at(b, sgn * (half + 0.4), roof), RailMesh.at(b, sgn * (half + 0.4), roof + 0.7), RailMesh.at(a, sgn * (half + 0.4), roof + 0.7), concrete);
-        RailMesh.coursed(out, RailMesh.at(a, hill * half, floor), RailMesh.at(b, hill * half, floor), RailMesh.at(b, hill * half, roof), RailMesh.at(a, hill * half, roof), concrete, 1.2, 0.05);
+        // (the wall against the mountain is masonry, as the line's other walls are: seen through the road's own gallery, a flat
+        // colour read as blue panels in its openings)
+        const back = [RailMesh.at(a, hill * half, floor), RailMesh.at(b, hill * half, floor), RailMesh.at(b, hill * half, roof), RailMesh.at(a, hill * half, roof)];
+        if (near) RailMesh.masonry(out, ...back, { u: [pc.s[i], pc.s[j]], n: [[-hill * a.rx, -hill * a.rz], [-hill * b.rx, -hill * b.rz]] });
+        else RailMesh.coursed(out, ...back, concrete, 1.2, 0.05);
         if (!near) return;
         RailMesh.quad(out, RailMesh.at(a, -hill * half, floor), RailMesh.at(b, -hill * half, floor), RailMesh.at(b, -hill * half, 1.0), RailMesh.at(a, -hill * half, 1.0), concrete);
         const every = RailMesh.PILLAR_M;
