@@ -27,7 +27,7 @@ if (typeof THREE !== 'undefined' && THREE.ShaderChunk && THREE.ShaderChunk.light
     swap('lights_pars_begin', 'vec3 irradiance = ambientLightColor;', 'vec3 irradiance = ambientLightColor * PI;');
     swap('lights_pars_begin', 'light.color = directionalLight.color;', 'light.color = directionalLight.color * PI;');
     swap('lights_pars_begin', 'light.color = pointLight.color;', 'light.color = pointLight.color * PI;');
-    swap('lights_pars_begin', 'light.color = spotLight.color * spotAttenuation;', 'light.color = spotLight.color * spotAttenuation * PI * mix( 1.0, 0.16, smoothstep( 0.0, 0.07, dot( spotLight.direction - light.direction, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) );');
+    swap('lights_pars_begin', 'light.color = spotLight.color * spotAttenuation;', 'light.color = spotLight.color * spotAttenuation * PI * mix( 1.0, 0.16, smoothstep( -0.03, 0.1, dot( spotLight.direction - light.direction, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) );');
     swap('lights_pars_begin', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight );', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight ) * PI;');
     swap('lights_pars_begin', 'float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );', 'if ( cutoffDistance > 0.0 && decayExponent > 0.0 ) return pow( saturate( - lightDistance / cutoffDistance + 1.0 ), decayExponent );\n\tfloat distanceFalloff = 1.0;');
     swap('lights_fragment_begin', 'vec3 radiance = getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, material.roughness );', 'vec3 radiance = vec3( 0.0 );');

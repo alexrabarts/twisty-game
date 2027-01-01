@@ -5362,3 +5362,26 @@ Not measured: frame time of the blended reads in WebGPU, and the near and far tr
 - **Drives' banks (`js/world/access.js`).** The ways are built in a leg's first frame, before the land is in; their banks kept the fallback colour, a yellow band on a dark slope (scheidegg-innertkirchen km 10.63). They are made again when land that was missed arrives (`missed`, `heldCount`), and a bank is lit by the land's own normal. A bank over `BANK_LONG_M` (3 m) long and over twice as long as the way is high is a low dry-stone wall now: at 1:1 on a slope near 1:1 it ran 10 m down over the crags. These walls have no collider, as before.
 - **Shade on paving (`LandShade.pavedShade`, `PAVED_SHEEN`).** A shadow on dry asphalt measured sRGB 34, 51, 74 in both renderers; now 43, 50, 58. The blue came from the sky's picture (the environment map), not from the hemisphere light. One rule serves the near and far road, junction paving, car parks, stop areas and the towns' yards. The day in a tube's mouth is greyed the same way (`tubeDayLeft`, `tubeGalleryFill`).
 - Not measured: frame time. Tests: 16 suites, 339 passed; `world-access` keeps its three old failures.
+
+## Sweep of 2027-01-01, fifteenth batch: walls lit from the right side, water under the bridges
+
+- **Retaining walls were lit as if they faced the hill.** About half of their area is wound away from the side it faces
+  (tremola: 205,777 of 424,583 m2 along the ride). three.js turns the normal of a back face round, so those walls got the
+  light of the hill's side: nearly black above Andermatt in full sun. `LandShade`'s stone now lights the side that is
+  seen, whichever way the triangle is wound. A parapet is one sheet with two sides, so the normal is turned toward the
+  eye and not only left alone (the first try darkened the road side of the parapets).
+- **The land stood across the water under bridges.** 88 of the 347 places where a stream passes under a mapped bridge
+  were filled up to the road. `tools/streams/channels.mjs` lowers the land nodes under such a deck to the bed; about 55
+  stay filled, because the bridge is too short for a node 4 m in from both ends. The tool without this rule writes the
+  same files as before, byte for byte.
+- A low deck's wall leaves the stream's width open (`RoadMesh.lowDeck`): at Andermatt it stood across the river.
+- **The railway gallery beside the road's gallery** has no hill-side wall where the two stand side by side: it closed
+  every opening of the road gallery near Andermatt.
+- Stone walls, structures and the railway's concrete take the grey shade rule of the paving (they were violet), and the
+  railway's concrete is weathered.
+- The headlight's upper edge is softer, and it lights less by day.
+
+Checks: 203 quick tests pass over 20 suites. `world-structures` 3 red and `world-deck-ends`/`world-bridge-ends` 7 red on
+lookout-andermatt and grindelwald-scheidegg, with the same rows on the build before. The physics holds the road at all
+1,209 points read on bridges over water of four legs. Seen in WebGL and WebGPU. Frame time not measured. A test page that
+stops the game's loop never builds a far tile's water: call `Effects.frame` there before calling a brook dry.
