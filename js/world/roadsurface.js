@@ -1257,8 +1257,16 @@ if (roadVerge > 0.0) {
     // (a way has no rim of pale gravel: its edge is darker grit and grass that thins out into the land within
     // a third of a metre, which shows through)
     // (in the grit's warm tone, not the road's cool gravel: that drew a blue-grey skirt over the turf)
-    roadAlbedo = mix(roadAlbedo, mix(roadGravel * vec3(0.9, 0.78, 0.6) * 0.6, roadGrass * (0.6 + 0.4 * tuft), mix(0.75, 0.15 + 0.5 * tuft, roadSingle)), roadWay * roadVerge);
+    roadAlbedo = mix(roadAlbedo, mix(roadGravel * vec3(0.9, 0.78, 0.6) * 0.6, roadGrass * (0.6 + 0.4 * tuft), 0.75), roadWay * roadVerge);
+    // (beside a trail: crumbled earth with gaps and small stones in it, then short turf in tufts, thicker outward)
+    float edgeFine = landNoise(vec2(roadS * 24.0, roadLat * 24.0)) * 0.6 + landNoise(vec2(roadS * 61.0, roadLat * 61.0)) * 0.4;
+    edgeFine = mix(0.5, edgeFine, 1.0 - smoothstep(0.02, 0.08, max(roadFwLat, roadFwAlong)));
+    float edgeTurf = smoothstep(0.42, 0.62, tuft * 0.55 + edgeFine * 0.3 + roadOut * 0.55);
+    vec3 edgeEarth = roadGravel * vec3(1.1, 0.92, 0.72) * (0.34 + 0.62 * edgeFine + 0.5 * smoothstep(0.72, 0.8, edgeFine));
+    vec3 edgeTone = mix(edgeEarth, roadGrass * (0.3 + 1.1 * edgeFine) * (0.8 + 0.4 * tuft), edgeTurf);
+    roadAlbedo = mix(roadAlbedo, edgeTone, roadSingle * roadVerge);
     roadAlpha = mix(roadAlpha, 1.0 - smoothstep(-0.15, 0.2, roadOut + (tuft - 0.5) * 0.3), roadWay * (1.0 - roadSingle));
+    roadAlpha = mix(roadAlpha, min(roadAlpha, 1.0 - smoothstep(0.1, 0.55, roadOut + (tuft - 0.5) * 0.5 + (edgeFine - 0.5) * 0.3)), roadSingle);
 }
 // (a way's gravel is the dull grey-brown of a farm track, and far off takes the land's tone more, so it is not a
 // bright line across a slope)
