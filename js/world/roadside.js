@@ -75,7 +75,7 @@ const Roadside = {
     // its half depth its middle stands behind its place: the less, the further it laps over the one under it. `big`: how
     // much longer and deeper than its room in the lattice a great block and a smaller one is, so the land under a crag
     // is not seen between them
-    BREAK: { snap: 0.3, rise: [0.35, 1.2], high: [0.5, 0.85], tilt: 0.24, turn: 0.55, out: [0.35, 0.8], big: [1.6, 1.4] },
+    BREAK: { snap: 0.3, rise: [0.35, 1.2], high: [0.5, 0.85], tilt: 0.42, turn: 1.0, out: [0.35, 0.8], big: [1.6, 1.4] },
     // On these stages the rock is slate and gneiss: thin pale plates that stand steeply and all lean one way (the photos of
     // the Furka), not blocks. `lean`: how far they lie off upright, `to`: which way along a bank (radians), each with
     // how far one is off the next; `into`: how far that is into the hill for each metre along it; `room`: what a plate's
@@ -516,7 +516,7 @@ const Roadside = {
 
     // A block of a crag, two units each way: the solid a set of planes leaves, whole faces and sharp corners. Three pairs
     // of joints, each a little off square to the next, then the edges and corners that have broken off.
-    // `far`: the three pairs alone, a box
+    // `far`: the three pairs and the greatest break alone
     slabPlanes(seed, far = false, broken = 7) {
         const random = GroundCover.random(seed), planes = [], wild = (v, k) => v + (random() - 0.5) * k;
         const add = (x, y, z, d) => planes.push({ n: new THREE.Vector3(x, y, z).normalize(), d });
@@ -530,7 +530,12 @@ const Roadside = {
             most = Math.max(most, Math.abs(p.x), Math.abs(p.y), Math.abs(p.z));
         }
         for (const plane of planes) plane.d *= Math.min(1, Roadside.SLAB_MOST / most);
-        for (let k = 0; k < (far ? 0 : broken); k++) { const a = (k + random()) / broken * Math.PI * 2, up = random() * 1.5 - 0.45; add(Math.cos(a), up, Math.sin(a), 1.08 + random() * 0.24); }
+        for (let k = 0; k < (far ? 1 : broken); k++) {
+            const a = (k + random()) / broken * Math.PI * 2, up = random() * 1.5 - 0.45, d = random();
+            // (the first is a great one off the top of its face, which the far shape has too: of plain boxes, a crag across the
+            // valley was a wall of tiles. To the left of one shape, to the right of the next)
+            if (k === 0) { const side = (seed % 2 ? 1 : -1) * (0.5 + 0.9 * (a * broken / (Math.PI * 2))); add(side, 0.9 + 0.3 * up, -0.35 - 0.5 * d, 0.82 + 0.14 * d); } else add(Math.cos(a), up, Math.sin(a), 1.08 + d * 0.24);
+        }
         return planes;
     },
 
@@ -733,33 +738,38 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
     // lichen, rust, and moss and grass on what looks at the sky
     // `crag`: a crag's block and not a loose stone. `reach`: the furthest the kind goes; `seen`: LEVELS; `whole`: the
     // reach of the level's crags, over which every stone goes from the land's look to its own
-    rockMaterial({ reach, seen, whole }, crag = false) {
+    // `hill`: a boulder out on the slopes (Scenery.boulderPart): one shape at every distance, and no sinking at a reach
+    rockMaterial({ reach, seen, whole }, crag = false, hill = false) {
         const u = Roadside.uniforms;
         if (!u.tRockNormal.value) u.tRockNormal.value = Roadside.flat(128, 128, 255);
         if (!u.tRockGrain.value) u.tRockGrain.value = Roadside.flat(188, 188, 188);
         const uRockReach = { value: new THREE.Vector3(reach, seen, whole) };
         const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
-        material.name = crag ? 'roadside-crag' : 'roadside-rock';
+        material.name = crag ? 'roadside-crag' : hill ? 'hill-rock' : 'roadside-rock';
         if (crag) material.defines = { CRAG: 1 };
+        if (hill) material.defines = { HILL: 1 };
         material.extensions = { derivatives: true };
         material.onBeforeCompile = shader => {
             Object.assign(shader.uniforms, { uRockReach, tRockNormal: u.tRockNormal, tRockGrain: u.tRockGrain, uRoadsideWet: u.uRoadsideWet, uRockTone: u.uRockTone, uIndirect: LandShade.uniforms.uIndirect, uLandFloor: LandShade.uniforms.uLandFloor });
             shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', `#include <common>\n${Roadside.TOWARD_GLSL}\nuniform vec3 uRockReach;\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying vec3 vRockLand;\nvarying float vRockFoot;`)
+                .replace('#include <common>', `#include <common>\n${hill ? '' : Roadside.TOWARD_GLSL}\nuniform vec3 uRockReach;\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying vec3 vRockLand;\nvarying float vRockFoot;\nvarying float vRockOwn;`)
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
     vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
     vec3 eye = -(viewMatrix[3].xyz * mat3(viewMatrix));
     mat3 turn = mat3(instanceMatrix);
     vec3 size = vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2]));
+#ifndef HILL
     float over = rockOver(distance(root, eye));
     transformed = mix(position, toward.xyz, over);
     // Sinks into the ground at the end of its own reach: the small ones first, and no two like ones together
     float mine = fract(dot(root.xz, vec2(0.7548, 0.5698)));
     float ends = min(uRockReach.x, pow(max(size.x, size.z), 0.25) * uRockReach.y) * (0.75 + 0.25 * mine);
     transformed *= 1.0 - smoothstep(ends * 0.5, ends, distance(root, eye));
+#endif
     // (from a corner of 256 m near the stone, not from the world's: 50 km out a float's step is 4 mm, a pixel's width at 5 m,
     // and the facets' light and the crystals came out as a weave of squares)
+    vRockOwn = fract(dot(root.xz, vec2(0.3183, 0.8147)));
     vRockPos = mat3(modelMatrix) * (turn * transformed) + vec3(root.x - 256.0 * floor(root.x / 256.0), root.y, root.z - 256.0 * floor(root.z / 256.0));
 #ifdef CRAG
     // (a block's lower part is in the shade of the one under it)
@@ -770,7 +780,11 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
     vRockFoot = vRockPos.y - root.y;
     vRockLand = vec3(0.0, 1.0, 0.0);
 #endif
+#ifdef HILL
+    vRockNormal = normalize(mat3(modelMatrix) * (turn * (normal / size)));
+#else
     vRockNormal = normalize(mat3(modelMatrix) * (turn * (mix(normal, towardN, over) / size)));
+#endif
 }`);
             shader.fragmentShader = shader.fragmentShader
                 .replace('#include <common>', `#include <common>
@@ -785,6 +799,7 @@ varying vec3 vRockPos;
 varying vec3 vRockNormal;
 varying vec3 vRockLand;
 varying float vRockFoot;
+varying float vRockOwn;
 float rockHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float rockNoise(vec2 p) { vec2 i = floor(p), w = fract(p); w = w * w * (3.0 - 2.0 * w); return mix(mix(rockHash(i), rockHash(i + vec2(1.0, 0.0)), w.x), mix(rockHash(i + vec2(0.0, 1.0)), rockHash(i + vec2(1.0, 1.0)), w.x), w.y); }
 // The pieces a face is broken in: (a hash of the piece at p, how far p is from the next one)
@@ -834,7 +849,8 @@ float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, lengt
     vec3 stone = mix(vec3(0.13, 0.127, 0.122), vec3(0.27, 0.262, 0.248), stain * 0.6 + 0.4 * grain);
     // (part of the land's own colour, so a face near and the same face far off are one)
     stone = mix(stone, land * 0.9, 0.3) * (0.42 + 0.66 * grain + 0.45 * (close - 0.5));
-    stone *= uRockTone;
+    // (each block a tone of its own: of one tone, a far crag's faces ran together as a wall of tiles)
+    stone *= uRockTone * (0.78 + 0.4 * vRockOwn);
     // The crystals of the granite, black mica in pale feldspar, close by
     // (each of the two sizes comes in over the distance at which it grows from one pixel to a few)
     float by = 1.0 - smoothstep(10.0, 42.0, length(vViewPosition)), finest = 1.0 - smoothstep(4.0, 24.0, length(vViewPosition));
@@ -878,6 +894,10 @@ float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, lengt
     // What looks at the sky holds soil: moss, then the land's own grass
     float sky = smoothstep(0.66, 0.9, normalize(vRockNormal).y + (spots - 0.5) * 0.3);
     vec3 moss = mix(land, vec3(0.1, 0.125, 0.035), 0.5);
+#ifdef HILL
+    // (a loose stone has crusts and no turf)
+    sky *= 0.3;
+#endif
     stone = mix(stone, moss * (0.45 + 0.65 * close) * mix(0.75, 1.15, stain), sky * 0.8 * smoothstep(0.2, 0.6, stain));
     // Earth at the foot, and less sky down there
     stone *= 0.74 + 0.26 * smoothstep(-0.1, 0.55, vRockFoot);
@@ -901,7 +921,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * (0.8 + 0.2 * up));
 }`);
         };
-        material.customProgramCacheKey = () => `roadside-rock-8${crag ? 1 : 0}`;
+        material.customProgramCacheKey = () => `roadside-rock-9${crag ? 1 : hill ? 2 : 0}`;
         return LandShade.haze(material);
     },
 

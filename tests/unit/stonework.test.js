@@ -26,7 +26,7 @@ describe('the surface of stone and concrete', () => {
 
     test('walls, structures and single stones are physical materials whose shaders take the surface, its roughness and its relief', () => {
         const { RoadMesh, Scenery, THREE } = loadGame();
-        for (const material of [RoadMesh.stoneMaterial(), RoadMesh.material(), Scenery.stonePart().material, Scenery.boulderMaterial()]) {
+        for (const material of [RoadMesh.stoneMaterial(), RoadMesh.material(), Scenery.stonePart().material]) {
             expect(material.isMeshStandardMaterial).toBe(true);
             const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
             material.onBeforeCompile(shader);
@@ -35,6 +35,18 @@ describe('the surface of stone and concrete', () => {
             // (a surface read in a branch must bring its own derivatives: WebGPU refuses any other)
             expect(shader.fragmentShader).not.toMatch(/texture2D\( ?t(Granite|Concrete)/);
         }
+    });
+
+    test('a boulder on the hills has the stone of the crags, and no second shape to go over to', () => {
+        const { Scenery, THREE } = loadGame();
+        const material = Scenery.boulderMaterial(), shader = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
+        material.onBeforeCompile(shader);
+        if (material.name === 'hill-rock') {
+            expect(material.defines.HILL).toBe(1);
+            expect(shader.vertexShader).not.toContain('attribute vec4 toward');
+            expect(shader.fragmentShader).toContain('rockPiece(');
+        } else expect(material.name).toBe('hewn-stone');
+        for (let k = 0; k < Scenery.BOULDER_SHAPES; k++) expect(Scenery.boulderPart(k).triangles).toBeLessThanOrEqual(30);
     });
 
     test('rain wets the stone', () => {
