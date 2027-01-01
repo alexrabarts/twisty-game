@@ -1931,6 +1931,19 @@ class WorldEnvironment {
                 }
             }
         }
+        // (and the other way, a lit tunnel's lamps light the gallery's end: they began at a hard line across the joint)
+        for (const step of [1, -1]) {
+            let from = null;
+            for (let i = step > 0 ? 0 : points.length - 1; i >= 0 && i < points.length; i += step) {
+                const one = run[i] < 0 ? null : runs[run[i]];
+                if (!one) from = null;
+                else if (one.lit) from = along[i];
+                else if (from !== null && one.gallery) {
+                    const t = Math.max(0, 1 - Math.abs(along[i] - from) / J.lampsOutM);
+                    lamps[i] = Math.max(lamps[i], t * t * (3 - 2 * t));
+                }
+            }
+        }
         this.tubes = { inM, cap, run, runs, lamps };
         return this.tubes;
     }

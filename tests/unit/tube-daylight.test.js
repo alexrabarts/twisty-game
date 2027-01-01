@@ -111,7 +111,14 @@ describe('the tubes of every built leg', () => {
             if (!r.gallery) expect(r.lit).toBe(r.length > TubeLining.LIGHTING.sightM || (r.length > TubeLining.LIGHTING.shortM && !r.sight));
         }
         expect(count).toEqual(KNOWN[id]);
-        // (each row's lamps are its run's)
-        info.run.forEach((k, i) => expect(info.lamps[i]).toBe(k >= 0 && info.runs[k].lit ? 1 : 0));
+        // (each row's lamps are its run's; a lit tunnel's light runs out into a gallery that meets it, within lampsOutM)
+        const out = TubeLining.LIGHTING.lampsOutM, along = env.route.sArray;
+        info.run.forEach((k, i) => {
+            const run = k >= 0 ? info.runs[k] : null;
+            const byLit = run && run.gallery && [k - 1, k + 1].some(j => info.runs[j] && info.runs[j].lit && Math.min(Math.abs(along[i] - info.runs[j].s1), Math.abs(along[i] - info.runs[j].s0)) < out);
+            if (!byLit) return expect(info.lamps[i]).toBe(run && run.lit ? 1 : 0);
+            expect(info.lamps[i]).toBeGreaterThanOrEqual(0);
+            expect(info.lamps[i]).toBeLessThan(1);
+        });
     }, 600000);
 });

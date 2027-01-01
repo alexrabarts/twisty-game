@@ -109,7 +109,7 @@ describe('the Gotthard leg: every ride tube is lined, lit and fitted, and its fi
                 for (let i = 0; i + 1 < points.length; i++) {
                     if (!((points[i].bits & 5) && (points[i + 1].bits & 5))) continue;
                     if (Math.abs(sArray[i] - at) <= 380) near.add(i);
-                    if (Math.abs(sArray[i] - at) < 150) (info.lamps[i] && info.lamps[i + 1] ? lampNear : darkNear).add(i);
+                    if (Math.abs(sArray[i] - at) < 150) (info.lamps[i] === 1 && info.lamps[i + 1] === 1 ? lampNear : darkNear).add(i);
                 }
                 // The road's share of the tube's light, as its near ribbon carries it
                 for (const group of env.roadMeshes.values()) group.traverse(o => {

@@ -1281,7 +1281,7 @@ if (vRoadTube.y > -59.0) {
     reflectedLight.directDiffuse = tubeNearDiffuse + (reflectedLight.directDiffuse - tubeNearDiffuse) * tubeSun;
     reflectedLight.directSpecular = tubeNearSpecular + (reflectedLight.directSpecular - tubeNearSpecular) * tubeSun;
     vec3 tubeN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
-    reflectedLight.directDiffuse += diffuseColor.rgb * tubeBeam(tubeWorldOf(-vViewPosition), tubeN) * tubeHold * (abs(vRoadDay.z) > 0.5 ? ${f(TubeShade.BEAM.gallery)} : 1.0);
+    reflectedLight.directDiffuse += diffuseColor.rgb * tubeBeam(tubeWorldOf(-vViewPosition), tubeN) * tubeHold * (abs(vRoadDay.z) > 0.5 ? mix(${f(TubeShade.BEAM.gallery)}, 1.0, vRoadDay.x) : 1.0);
     // (in a gallery the sky comes in sideways, grey, and the road mirrors the roof, not the sky: tubeGalleryFill; the
     // road's own sky light is a dark asphalt's, so it takes 2.6 times the fill to read as the walkway beside it does)
     bool tubeGallery = abs(vRoadDay.z) > 0.5;
@@ -1289,7 +1289,7 @@ if (vRoadTube.y > -59.0) {
     // sky's own blue lay on the road there, navy between grey walls)
     float tubeRoofed = max(tubeHold, smoothstep(-2.0, 3.0, vRoadTube.y));
     reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722))), tubeRoofed);
-    reflectedLight.indirectDiffuse = (tubeGallery ? tubeGalleryFill(reflectedLight.indirectDiffuse, tubeShare, tubeHold, 1.0, roadLat / vRoadDay.z) * mix(1.0, 2.6, tubeHold) : tubeDayLeft(mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), tubeRoofed), tubeShare) * mix(1.0, 2.6, tubeJoint(tubeHold, tubeShare))) + diffuseColor.rgb * tubeLight;
+    reflectedLight.indirectDiffuse = (tubeGallery ? tubeGalleryFill(reflectedLight.indirectDiffuse, tubeShare, tubeHold, 1.0, roadLat / vRoadDay.z, vRoadDay.x) * mix(1.0, 2.6, tubeHold * (1.0 - 0.5 * vRoadDay.x)) : tubeDayLeft(mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), tubeRoofed), tubeShare) * mix(1.0, 2.6, tubeJoint(tubeHold, tubeShare))) + diffuseColor.rgb * tubeLight;
     // (the sky's sheen held out by the roof, as the sun is: a dark tunnel's paint does not shine blue)
     tubeShare = max(tubeShare, (tubeGallery ? 0.9 : 0.97) * tubeHold);
     // (the lamps' sheen on the surface, more on a wet road, in place of the sky's)
