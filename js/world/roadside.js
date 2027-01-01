@@ -56,6 +56,8 @@ const Roadside = {
     // How much steeper than bare land the greenest must be. More of it takes the crags beside the road apart (0.18 does at
     // the Tremola's s 7000) before the thin strips of blocks on far green hills are gone
     CRAG_GREEN: 0.13,
+    // ... and the floor of a wood: the trees hold the soil
+    CRAG_WOOD: 0.2,
     CRAG_UPRIGHT: 0.64,
     // The least fall of the land over 16 m (metres a metre) for a crag
     CRAG_WIDE_TAN: 0.55,
@@ -115,6 +117,7 @@ const Roadside = {
     // A crag has at least this many great blocks, or smaller ones, each within a chain of LINK_M of the next: fewer on a
     // green hill are slabs somebody left there
     CRAG_LEAST: { crag: 14, chip: 24 },
+    CRAG_BESIDE: 3,
     LINK_M: 4.2,
     // Past this a blade and a leaf are one triangle each (m)
     SIMPLE_M: 22,
@@ -908,6 +911,21 @@ reflectedLight.indirectDiffuse *= uIndirect;
         return 1 - t * t * (3 - 2 * t);
     },
 
+    // How much steeper than bare land this colour's land must be to be crag: grass holds it, and a wood more. (A wood's
+    // floor is dark, and as blue as it is red: to `green` alone it is stone, and blocks lay all over woods no steeper than a meadow)
+    held(c) {
+        const light = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], share = v => Math.min(1, Math.max(0, v));
+        const wood = share((0.085 - light) / 0.035) * share((c[1] / Math.max(c[0], 1e-4) - 1.2) / 0.3), grass = Roadside.green(c) * Roadside.CRAG_GREEN;
+        return grass + (Roadside.CRAG_WOOD - grass) * wood;
+    },
+
+    // How far the land at (x, z) is crag, from its slope and its colour: none at 0, all at 1 and over. Its rim wanders
+    // (less where the land is steep all round: there the wander left a smooth grey slope 30 m wide between the blocks)
+    cragShare(slope, x, z, c) {
+        const R = Roadside, edge = (R.field(x, z, 11, 34) - 0.5) * 0.26 + (R.field(x, z, 27, 35) - 0.5) * 0.2;
+        return (slope + edge * (1 - 0.75 * Math.min(1, Math.max(0, (slope - 0.28) / 0.1))) - R.held(c) - R.CRAG_FROM) / (R.CRAG_ALL - R.CRAG_FROM);
+    },
+
     // A field over the land, 0 to 1, the same every time
     field(x, z, scale, salt) {
         return LandShade.noise(x, z, scale, salt);
@@ -1175,9 +1193,19 @@ reflectedLight.indirectDiffuse *= uIndirect;
             if (!cells.has(cell)) cells.set(cell, []);
             cells.get(cell).push(all.push({ list, k, x, z, group: -1 }) - 1);
         }
+        // (a row one block wide is a line of teeth in the grass: each block has CRAG_BESIDE others round it, or goes)
+        const thin = new Set(), round = n => { const a = all[n]; let count = -1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const m of cells.get(at(a.x + i * R.LINK_M, a.z + j * R.LINK_M)) || []) if (Math.hypot(all[m].x - a.x, all[m].z - a.z) < R.LINK_M) count++; return count; };
+        for (let n = 0; n < all.length; n++) {
+            let count = round(n);
+            if (count >= R.CRAG_BESIDE) continue;
+            const a = all[n], u = a.x - job.cx * size, v = a.z - job.cz * size;
+            if (Math.min(u, v, size - u, size - v) < R.LINK_M) for (const b of yield* beyond([a])) if (Math.hypot(b.x - a.x, b.z - a.z) < R.LINK_M) count++;
+            if (count < R.CRAG_BESIDE) thin.add(n);
+        }
         const x0 = job.cx * size + R.LINK_M, z0 = job.cz * size + R.LINK_M, x1 = (job.cx + 1) * size - R.LINK_M, z1 = (job.cz + 1) * size - R.LINK_M, out = new Map();
         for (let from = 0; from < all.length; from++) {
             if (all[from].group >= 0) continue;
+            if (thin.has(from)) { const { list, k } = all[from]; all[from].group = from; (out.get(list) || out.set(list, new Set()).get(list)).add(k); continue; }
             const group = [from];
             let edge = false;
             all[from].group = from;
@@ -1186,7 +1214,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 if (a.x < x0 || a.x > x1 || a.z < z0 || a.z > z1) edge = true;
                 for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const n of cells.get(at(a.x + i * R.LINK_M, a.z + j * R.LINK_M)) || []) {
                     const b = all[n];
-                    if (b.group < 0 && Math.hypot(b.x - a.x, b.z - a.z) < R.LINK_M) { b.group = from; group.push(n); }
+                    if (b.group < 0 && !thin.has(n) && Math.hypot(b.x - a.x, b.z - a.z) < R.LINK_M) { b.group = from; group.push(n); }
                 }
             }
             if (group.length >= R.CRAG_LEAST[job.kind]) continue;
@@ -1235,17 +1263,16 @@ reflectedLight.indirectDiffuse *= uIndirect;
         if (!site(x, z, 0.25)) return;
         job.meshes.add(mesh);
         const land = [out.colour[0], out.colour[1], out.colour[2]];
-        const edge = (R.field(x, z, 11, 34) - 0.5) * 0.26 + (R.field(x, z, 27, 35) - 0.5) * 0.2, bare = 1 - R.green(land);
         const bed = job.chips ? R.BED_M / 2 : R.BED_M, dip = Math.tan(R.BED_DIP), over = (a, b) => at(a, b) + dip * (0.55 * b - 0.835 * a);
         const nth = Math.round(over(x, z) / bed), ledge = k => GroundCover.hash(nth, job.chips ? 7 : 3, k);
-        const steep = Math.min(1, (slope + edge + (bare - 1) * R.CRAG_GREEN - R.CRAG_FROM) / (R.CRAG_ALL - R.CRAG_FROM));
+        const steep = Math.min(1, R.cragShare(slope, x, z, land));
         // (or the bank of a cascade, whatever its slope)
         const share = steep < 1 && env.data && env.data.streams && typeof Streams !== 'undefined' ? Math.max(steep, Streams.cascade(env.data.streams, x, z)) : steep;
         // Rock or none: a crag is whole, so the smooth land under it is not seen between its blocks, and no block lies alone
         // on the grass. Its rim is a band as wide as one block
         if (h(2) > (share - 0.3) * 5) return;
         // (here and there the rock is soft for some metres, and grass has it: a patch, not a bed, which is a green stripe)
-        if (share < 0.95 && !job.chips && R.field(x, z, 9, 200) > 0.68) return;
+        if (share < 0.95 && !job.chips && R.field(x, z, 9, 200) > 0.76) return;
         // Some of the way up or down the bank to where the bed's top is a little over half a bed over the land
         const ux = gx / tan, uz = gz / tan, B = R.BREAK, between = ([a, b], t) => a + (b - a) * t;
         const move = B.snap * Math.max(-2.5, Math.min(2.5, ((nth + (ledge(131) - 0.5) * 0.4 - 0.55) * bed - over(x, z)) / tan));

@@ -685,6 +685,22 @@ vec4 groundField(vec3 p, vec3 dpx, vec3 dpy, vec3 bw, mat2 turn, float tile, flo
     if (bw.z >= ${f(G.PLANE_MIN)}) { sum += bw.z * textureGrad(tGroundPatch, turn * q.xy + shift, turn * qx.xy, turn * qy.xy); total += bw.z; }
     return sum / total;
 }
+float pieceHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float pieceNoise(vec2 p) { vec2 i = floor(p), w = fract(p); w = w * w * (3.0 - 2.0 * w); return mix(mix(pieceHash(i), pieceHash(i + vec2(1.0, 0.0)), w.x), mix(pieceHash(i + vec2(0.0, 1.0)), pieceHash(i + vec2(1.0, 1.0)), w.x), w.y); }
+// The pieces a rock face is broken in, as the blocks' own (Roadside.rockMaterial): a hash of the piece at p, and how far
+// the next one is
+vec2 landPiece(vec2 p) {
+    vec2 cell = floor(p), at = p - cell;
+    float first = 9.0, second = 9.0, id = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 o = vec2(float(i), float(j));
+        float h = pieceHash(cell + o);
+        vec2 to = abs(o + vec2(h, fract(h * 57.31)) - at);
+        float d = max(to.x, to.y) * 0.6 + (to.x + to.y) * 0.4;
+        if (d < first) { second = first; first = d; id = h; } else if (d < second) second = d;
+    }
+    return vec2(id, second - first);
+}
 // The height for the relief's march: the cell that weighs most only, one reading a step
 float groundHeight(float layer, vec2 uv, vec2 dx, vec2 dy, int cell) {
     mat2 r = groundR[cell];
@@ -834,6 +850,23 @@ if (uGround > 0.0) {
                 slope = slope * turn;
                 groundBend += vec3(slope.x, 0.0, slope.y) * midShare;
             }
+        }
+        // A face too steep for blocks is broken along its beds and across them as the blocks are (each size until it is finer
+        // than a pixel): a smooth sheet between them was the one thing that told the land from the rock on it
+        float broken = smoothstep(0.45, 0.9, steep) * max(grey, smoothstep(0.42, 0.56, 1.0 - up.y));
+        if (broken > 0.0) {
+            vec2 q = vec2(abs(up.x) > abs(up.z) ? vLandPos.z : vLandPos.x, vLandPos.y);
+            q += (vec2(pieceNoise(q * 0.22), pieceNoise(q * 0.22 + 17.0)) - 0.5) * 1.6;
+            q = vec2(q.x * 0.83 + q.y * 0.56, q.y * 0.83 - q.x * 0.56);
+            float pix = max(length(groundDp[0]), length(groundDp[1])), wide = broken * (1.0 - smoothstep(0.12, 0.6, pix)), fineP = broken * (1.0 - smoothstep(0.03, 0.15, pix));
+            vec2 big = landPiece(q * vec2(0.3, 0.95)), small = landPiece(q * vec2(0.95, 2.9) + 5.0);
+            float turnA = big.x * 6.2832, turnB = small.x * 6.2832, open = smoothstep(0.45, 0.75, pieceNoise(q * 0.5 + 9.0));
+            groundBend += vec3(cos(turnA), 0.7 * sin(turnA * 3.0), sin(turnA)) * 0.5 * wide + vec3(cos(turnB), 0.7 * sin(turnB * 3.0), sin(turnB)) * 0.3 * fineP;
+            near *= mix(1.0, (0.8 + 0.4 * fract(big.x * 13.7)) * (1.0 - (0.04 + 0.5 * open) * (1.0 - smoothstep(0.0, 0.06 + pix, big.y))), wide);
+            near *= mix(1.0, (0.88 + 0.24 * fract(small.x * 13.7)) * (1.0 - (0.02 + 0.3 * open) * (1.0 - smoothstep(0.0, 0.1 + pix * 3.0, small.y))), fineP);
+            // (its ledges catch the sky, as the blocks' do)
+            groundBend.y -= 0.45 * broken;
+            base = mix(base, dot(base, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.05, 1.0, 0.92), 0.6 * broken);
         }
         vec3 ground = base * near / max(expected, vec3(1e-4)) * mottle;
         diffuseColor.rgb = mix(base, ground, groundAll);

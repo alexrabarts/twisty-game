@@ -149,7 +149,7 @@ uniform sampler2D tLandRock;`)
             .replace('#include <color_fragment>', `#include <color_fragment>
 float landNear = 0.0;
 vec2 landGrassBend = vec2(0.0);
-vec2 landRockBend = vec2(0.0);
+vec3 landRockBend = vec3(0.0);
 float landRock = 0.0;
 if (uLandDetail > 0.0) {
     landNear = uLandDetail * (1.0 - smoothstep(${f(LandDetail.NEAR_M)}, ${f(LandDetail.FAR_M)}, length(vViewPosition)));
@@ -158,24 +158,34 @@ if (uLandDetail > 0.0) {
         // Grass on the gentle ground, rock from about 40 degrees, as LandShade.ground colours it
         landRock = smoothstep(0.2, 0.42, 1.0 - abs(up.y));
         vec4 grass = mix(texture2D(tLandGrass, vLandPos.xz / ${f(LandDetail.GRASS_M)}), texture2D(tLandGrass, vLandPos.xz / ${f(LandDetail.GRASS_M * 3.7)} + 0.37), 0.35);
-        // Rock is read on the face's own plane where it is steep, so a cliff is not streaked
-        vec3 across = normalize(cross(vec3(0.0, 1.0, 0.0), up) + vec3(1e-4, 0.0, 0.0));
-        vec2 face = landRock > 0.5 ? vec2(dot(vLandPos, across), vLandPos.y) : vLandPos.xz;
-        vec4 rock = mix(texture2D(tLandRock, face / ${f(LandDetail.ROCK_M)}), texture2D(tLandRock, face / ${f(LandDetail.ROCK_M * 4.1)} + 0.61), 0.4);
+        // Rock is read on the three planes of the world, each by how much the face looks along it. (On the face's own plane,
+        // turned with its normal, the reading ran tens of metres for a thousandth of a turn, as the land lies kilometres
+        // from the origin: every cliff that curves was drawn out into a smooth smear)
+        vec4 rock = vec4(0.5, 0.5, 0.5, 0.5);
+        if (landRock > 0.0) {
+            vec3 landPlane = pow(abs(up), vec3(5.0));
+            landPlane /= landPlane.x + landPlane.y + landPlane.z;
+            vec2 px = vLandPos.zy, py = vLandPos.xz, pz = vLandPos.xy;
+            vec4 landRockX = mix(texture2D(tLandRock, px / ${f(LandDetail.ROCK_M)}), texture2D(tLandRock, px / ${f(LandDetail.ROCK_M * 4.1)} + 0.61), 0.4) * landPlane.x;
+            vec4 landRockY = mix(texture2D(tLandRock, py / ${f(LandDetail.ROCK_M)}), texture2D(tLandRock, py / ${f(LandDetail.ROCK_M * 4.1)} + 0.61), 0.4) * landPlane.y;
+            vec4 landRockZ = mix(texture2D(tLandRock, pz / ${f(LandDetail.ROCK_M)}), texture2D(tLandRock, pz / ${f(LandDetail.ROCK_M * 4.1)} + 0.61), 0.4) * landPlane.z;
+            rock = landRockX + landRockY + landRockZ;
+            vec2 bx = landRockX.rg * 2.0 - landPlane.x, by = landRockY.rg * 2.0 - landPlane.y, bz = landRockZ.rg * 2.0 - landPlane.z;
+            landRockBend = (vec3(0.0, bx.y, bx.x) + vec3(by.x, 0.0, by.y) + vec3(bz.x, bz.y, 0.0)) * landRock;
+        }
         float shade = mix(grass.a, rock.a, landRock);
         diffuseColor.rgb *= mix(1.0, ${f(1 - LandDetail.SHADE / 2)} + ${f(LandDetail.SHADE)} * shade, landNear);
         landGrassBend = (grass.rg * 2.0 - 1.0) * (1.0 - landRock);
-        landRockBend = (rock.rg * 2.0 - 1.0) * landRock;
     }
 }`)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if (landNear > 0.0) {
     vec3 n = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
-    vec3 across = normalize(cross(vec3(0.0, 1.0, 0.0), n) + vec3(1e-4, 0.0, 0.0));
-    vec3 rockU = landRock > 0.5 ? across : vec3(1.0, 0.0, 0.0);
-    vec3 rockV = landRock > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
-    vec3 bend = vec3(landGrassBend.x, 0.0, landGrassBend.y) + rockU * landRockBend.x + rockV * landRockBend.y;
+    vec3 bend = vec3(landGrassBend.x, 0.0, landGrassBend.y) + landRockBend;
     n = normalize(n - (bend - n * dot(bend, n)) * ${f(LandDetail.BEND)} * landNear);
+    // (a rock face is ledges and broken edges that catch the sky, as the blocks beside it do: its plain slope alone was
+    // a dark sheet among them)
+    n = normalize(n + vec3(0.0, 0.5 * landRock * landNear, 0.0));
     normal = normalize(mat3(viewMatrix) * n);
 }`);
     }

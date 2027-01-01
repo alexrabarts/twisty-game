@@ -214,8 +214,20 @@ describe('the roadside', () => {
         expect(left(block(30, 30, 20))).toBe(20);
         expect(left(block(1, 30, 5))).toBe(0);
         expect(left(block(1, 30, 5), block(-20, 30, 40))).toBe(0);
-        expect(left(block(1, 30, 5), block(-8, 30, 16))).toBe(5);
+        expect(left(block(1, 30, 8), block(-8, 30, 16))).toBe(8);
+        // (nor is a row one block wide: teeth in the grass)
+        expect(left(Array.from({ length: 20 }, (_, k) => [8 + k * 2.4, 30]))).toBe(0);
         expect(left([...block(10, 10, 20), ...block(40, 40, 6)])).toBe(20);
+    });
+
+    test('a wood holds its soil on a slope where bare land is crag', () => {
+        const spots = Array.from({ length: 400 }, (_, k) => [(k % 20) * 37, Math.floor(k / 20) * 41]), share = (slope, c) => spots.filter(([x, z]) => Roadside.cragShare(slope, x, z, c) > 0.5).length / spots.length;
+        const wood = [0.0194, 0.0395, 0.0152], bare = [0.14, 0.13, 0.11];
+        expect(share(0.33, bare)).toBeGreaterThan(0.7);
+        expect(share(0.33, wood)).toBeLessThan(0.1);
+        expect(share(0.6, wood)).toBe(1);
+        // (and all of a steep face is)
+        expect(share(0.42, bare)).toBe(1);
     });
 
     test('a chunk that comes late rises out of the ground and ends where it stands', () => {
