@@ -12,7 +12,7 @@
 import { describe, test, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
-const { CarPhysics, DriveCar } = new Function(`${readFileSync(new URL('../../js/world/drivecar.js', import.meta.url), 'utf8')}\nreturn { CarPhysics, DriveCar };`)();
+const { CarPhysics, DriveCar } = new Function(`${readFileSync(new URL('../../js/world/cartumble.js', import.meta.url), 'utf8')}\n${readFileSync(new URL('../../js/world/drivecar.js', import.meta.url), 'utf8')}\nreturn { CarPhysics, DriveCar };`)();
 const DT = 1 / 60, G = 9.81, KMH = 3.6;
 const flat = { height: () => 0, grip: () => 1, drag: () => 0 };
 const car = (at = {}, world = flat) => new CarPhysics({ x: 0, z: 0, yaw: 0, ...at }, world);
@@ -178,6 +178,33 @@ describe('in a bend', () => {
         expect(Math.abs(fast.turn)).toBeLessThan(0.02);
     });
 
+    // The player: "if you catch the slide enough you keep the grip and don't slide the opposite direction"
+    test.each([[50, 1.2], [70, 0.9], [70, 1.2], [110, 1]])('without the help a slide at %d km/h, caught with a hand 0.2 s late, never goes out on the other side', (kmh, on) => {
+        for (const held of [false, true]) {
+            const c = car({ speed: kmh / KMH }), seen = [];
+            let most = 0, other = 0;
+            c.free = true;
+            drive(c, on + 3, (t, at) => {
+                seen.push(at.vf > 3 ? Math.atan2(at.vs, at.vf) : 0);
+                const late = seen[Math.max(0, seen.length - 13)];
+                if (t < on) return { steer: 1, throttle: 1, hand: t > on - 0.35 ? 1 : 0 };
+                return { throttle: 0.4, steer: held ? (t > on + 0.2 && t < on + 0.7 ? -1 : 0) : late < -0.12 ? -1 : late > 0.12 ? 1 : 0 };
+            }, (t, at) => { const drift = at.vf > 3 ? Math.atan2(at.vs, at.vf) : 0; most = Math.max(most, -drift); other = Math.max(other, drift); });
+            expect(most).toBeGreaterThan(0.12);
+            // (the tail's first step outward in the bend is the other sign: 0.06 rad of it)
+            expect(other).toBeLessThan(0.1);
+            expect(Math.abs(c.turn)).toBeLessThan(0.05);
+        }
+    });
+
+    test('without the help a slide that is caught too late is a spin', () => {
+        const c = car({ speed: 50 / KMH });
+        c.free = true;
+        let most = 0;
+        drive(c, 5, (t) => (t < 2.4 ? { steer: 1, throttle: 1 } : { steer: -1, throttle: 0.3 }), (t, at) => { most = Math.max(most, Math.abs(Math.atan2(at.vs, at.vf))); });
+        expect(most).toBeGreaterThan(1.3);
+    });
+
     test('the handbrake throws the tail out, and it comes back', () => {
         let slide = 0;
         const c = drive(car({ speed: 18 }), 7, (t) => ({ steer: t < 1.5 ? 0.8 : 0, throttle: t > 1 ? 0.3 : 0, hand: t > 0.4 && t < 1 ? 1 : 0 }), (t, at) => { slide = Math.max(slide, Math.abs(at.slide)); });
@@ -214,5 +241,43 @@ describe('on a hill', () => {
         let met = false;
         drive(c, 2, () => ({ throttle: 0.3 }), (t, at) => { met = met || at.blocked; });
         expect(met).toBe(true);
+    });
+});
+
+describe('off its wheels (CarTumble)', () => {
+    const ramp = (wide, high) => (x, z) => (z > 20 && z < 30 && (!wide || x > 0) ? high * (z - 20) / 10 : 0);
+    const over = (speed, height, seconds = 12) => {
+        const c = car({ speed: speed / KMH }, { ...flat, height });
+        let least = 1, turned = 0;
+        drive(c, seconds, () => ({}), (t, at) => { if (at.over) { least = Math.min(least, at.over.up); turned += Math.hypot(...at.over.w) * DT; } });
+        return { c, least, turned };
+    };
+
+    test('a ramp under the wheels of one side puts it on its roof, and there it comes to rest', () => {
+        const { c, least } = over(80, ramp(true, 1.6));
+        expect(least).toBeLessThan(-0.9);
+        expect(c.over).not.toBeNull();
+        expect(c.over.stillS).toBeGreaterThan(1.5);
+        // (on the ground, neither in it nor over it)
+        expect(c.y).toBeGreaterThan(0.6);
+        expect(c.y).toBeLessThan(1);
+    });
+
+    test('faster it goes round more than once', () => {
+        expect(over(110, ramp(true, 1.6)).turned).toBeGreaterThan(3 * Math.PI);
+    });
+
+    test('a jump off a straight ramp ends on its wheels, and it drives on', () => {
+        const { c, least } = over(70, ramp(false, 1.2), 4);
+        expect(least).toBeGreaterThan(0.6);
+        expect(c.over).toBeNull();
+        drive(c, 4, () => ({ throttle: 1 }));
+        expect(c.vf).toBeGreaterThan(15);
+    });
+
+    test('a flat road and a hard stop never take it off its wheels', () => {
+        const c = car({ speed: 50 });
+        drive(c, 2, () => ({ steer: 1, throttle: 1 }), (t, at) => expect(at.over).toBeNull());
+        drive(c, 3, () => ({ steer: -1, brake: 1 }), (t, at) => expect(at.over).toBeNull());
     });
 });

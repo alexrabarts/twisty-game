@@ -5201,3 +5201,11 @@ The owner: "car steering authority seems to drop to almost nothing under braking
 - The stability control and the automatic opposite lock held the slide at about 30 degrees. Full lock and full throttle held in first gear now mean a doughnut, and nothing catches it. `drivecar.test.js` held first gear under 50 degrees; it does so now with a little less than all of the lock.
 - The rider mode Track turns all of the car's help off. At 160 km/h a tap on the keys still settles by itself; at 50 to 70 km/h the throttle brings the tail out, and a second of it without opposite lock is a spin.
 - H in debug mode also stepped the rider mode of a standing bike. It opens the car only, now; the pause panel changes the mode.
+
+## The car rolls over, and a caught slide stays caught (2027-01-01)
+
+The owner: "the car should be able to flip upside-down in jumps/crashes. it seems to be limited to being upright at the moment" and "the car fishtails too easily still - there should be some envelope where if you catch the slide enough you keep the grip and don't slide the opposite direction".
+
+- The body leant by small angles, held at 52 degrees. `CarTumble` takes over past the springs' range. A ramp under one side at 80 km/h ends on the roof, at 110 km/h the car goes round more than once; a straight ramp at 70 km/h still lands on the wheels. The roof and the sides dent where they strike.
+- The fishtail was in Track, where no help holds the tail: with hands 0.2 s late a slide of 10 to 20 degrees went out 30 to 78 degrees on the other side. Twelve cases at 50 to 110 km/h in each mode: none does now.
+- In a wreck with traffic the thrown car is a body of its own; it is not pushed by the other wrecks while it turns.
