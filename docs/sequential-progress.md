@@ -5410,3 +5410,17 @@ WebGPU. Frame time not measured.
 - The cat at the Innertkirchen restaurant is one skin with a striped coat (metaballs, 1,886 triangles). It was ellipsoids stuck into each other. `restaurant.glb` stays within its 800 KB limit, by 1.5 KB: the next piece needs room made first.
 
 Looked at in WebGL and WebGPU. Frame time not measured. Nobody has ridden into one of the walls by hand; the test asks the collider directly.
+
+## Sweep of 2027-01-01, eighteenth batch: dark slits in the verge at forks
+
+- Where a side road leaves the ride at a sharp angle, each rule for the ground under the verge left the corner to another
+  one, and a slit stayed open down to land up to 0.9 m lower. `RoadMesh.closeVerge` runs last: it reads the verge in cells
+  of 0.5 m and lays ground only where nothing lies close under it. It runs at the ride's forks, and where a side road of
+  about the ride's height lies within 3 m (`foot.forked`).
+- The pass takes 0.55 ms for a piece of verge at the median and 5 ms at most, each in its own build step.
+- Tried and dropped: one bed under the whole corner (no visible change), and the same pass along side roads in the open
+  (four times the cost, 4 of 102 places closed on the Tremola).
+
+Left: hairlines of a few centimetres that `world-bridge-ends` still counts (3 to 5 a leg at the listed places), a pit in
+the village paving at Disentis (s 34538), and side roads in the open whose outer verge stands 0.6 to 3 m over the land, most
+of them 40 to 230 m off the ride (`world-verge-ground`, a few places over its table on ten legs, as before).
