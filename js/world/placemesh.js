@@ -98,6 +98,7 @@ class PlaceMesh {
 
     // A box whose top edges are chamfered by `bevel` on its four sides: a stone, a kerb or a post's head. No underside
     chamfered(out, s, lateral, lift, across, up, along, bevel, color, top = color, solid = null) {
+        const from = out.positions.length;
         const f = this.frame(s, lateral);
         const cos = Math.cos(f.heading), sin = Math.sin(f.heading);
         const at = (lx, ly, lz) => [f.x + lx * cos + lz * sin, f.y + lift + ly, f.z - lx * sin + lz * cos];
@@ -112,6 +113,7 @@ class PlaceMesh {
         }
         RoadMesh.quad(out, high[3], high[2], high[1], high[0], top);
         if (solid) this.solids.push({ x: f.x, z: f.z, heading: f.heading, along, across, label: solid });
+        if (out.stone) out.stone.push([from, out.positions.length]);
     }
 
     // A round part from a to b ([x, y, z]), `radius` round and ROUND sided, its ends closed when `caps`
@@ -249,11 +251,12 @@ class PlaceMesh {
         const C = PlaceMesh.KIT.colors, B = PlaceMesh.KIT.layby.board, side = place.side;
         for (const end of [-1, 1]) this.box(out, s + end * (B.widthM / 2 + B.postM / 2), lateral, 0, B.postM, B.panelY + B.panelM + 0.12, B.postM, C.timber);
         this.box(out, s, lateral, B.panelY - 0.04, B.thickM + 0.02, B.panelM + 0.08, B.widthM + 0.06, C.frame);
-        // (the face toward the road: a pale panel with two darker fields, as a map and a key would sit, and no text)
+        // (the face toward the road: a pale panel with two darker fields, as a map and a key would sit)
         const face = lateral - side * (B.thickM / 2 + 0.012);
         this.box(out, s, face, B.panelY, 0.01, B.panelM, B.widthM, C.panel);
-        this.box(out, s - B.widthM * 0.17, face - side * 0.006, B.panelY + 0.08, 0.006, B.panelM - 0.16, B.widthM * 0.56, [0.5, 0.56, 0.44]);
-        this.box(out, s + B.widthM * 0.33, face - side * 0.006, B.panelY + 0.3, 0.006, B.panelM - 0.38, B.widthM * 0.22, [0.56, 0.52, 0.42]);
+        // (the stops' own map: CarPark.boardFace, which lies out from its panel's middle.)
+        const f0 = this.frame(s, face), toward = f0.heading - side * Math.PI / 2;
+        CarPark.boardFace(out, f0.x - Math.sin(toward) * 0.034, f0.y + B.panelY + B.panelM / 2, f0.z - Math.cos(toward) * 0.034, toward, B.widthM / 1.24, B.panelM / 0.78);
         this.box(out, s, lateral, B.panelY + B.panelM + 0.1, B.roofM * 2, 0.04, B.widthM + 0.3, C.frame);
         const f = this.frame(s, lateral);
         this.solids.push({ x: f.x, z: f.z, heading: f.heading, along: B.widthM + 2 * B.postM, across: B.roofM * 2, label: 'information board' });
@@ -333,7 +336,8 @@ class PlaceMesh {
         // The full depth of the pad runs between its tapers
         const a = place.s + (place.taper || 0), b = place.s + place.length - (place.taper || 0);
         if (b - a < 2) return null;
-        const out = { positions: [], shades: [] };
+        // (`stone`: the runs of it that are dressed stone, `chamfered`; the rest is steel, timber and paint)
+        const out = { positions: [], shades: [], stone: [] };
         if (place.kind === 'viewpoint') {
             const E = K.viewpoint.edge, R = K.viewpoint.rail;
             this.course(out, place, a, b);
@@ -374,7 +378,7 @@ class PlaceMesh {
         } else return null;
         if (!out.positions.length) return null;
         const f = this.frame((a + b) / 2, side * this.edgeOf(place, (a + b) / 2));
-        return { place: place.id, kind: place.kind, at: { x: f.x, z: f.z }, positions: out.positions, shades: out.shades, triangles: out.positions.length / 9, far: place.kind === 'viewpoint' || place.edge === 'stone' ? this.farCourse(place, a, b) : null };
+        return { place: place.id, kind: place.kind, at: { x: f.x, z: f.z }, positions: out.positions, shades: out.shades, stone: out.stone, triangles: out.positions.length / 9, far: place.kind === 'viewpoint' || place.edge === 'stone' ? this.farCourse(place, a, b) : null };
     }
 
     // The props of the places within KIT.reachM of the bike, as one mesh, built again when that set changes
@@ -393,8 +397,13 @@ class PlaceMesh {
         this.mesh = null;
         this.triangles = 0;
         if (!near.length && !far.length) return ModelFade.exchange(this.group, [old], []);
-        const positions = [], shades = [];
+        const positions = [], shades = [], bare = [];
         for (const part of near) {
+            let from = positions.length;
+            for (const [a, b] of [...part.stone, [part.positions.length, 0]]) {
+                if (positions.length + a > from) bare.push([from, positions.length + a]);
+                from = positions.length + b;
+            }
             for (const v of part.positions) positions.push(v);
             for (const v of part.shades) shades.push(v);
             this.triangles += part.triangles;
@@ -404,7 +413,7 @@ class PlaceMesh {
             for (const v of part.far.shades) shades.push(v);
             this.triangles += part.far.positions.length / 9;
         }
-        this.mesh = RoadMesh.mesh(RoadMesh.geometry(positions, shades), 'world-places');
+        this.mesh = RoadMesh.mesh(RoadMesh.bare(RoadMesh.geometry(positions, shades), bare), 'world-places');
         this.mesh.userData.world = 'place';
         this.mesh.userData.places = near.map(part => part.place);
         this.mesh.userData.skipCulling = true;

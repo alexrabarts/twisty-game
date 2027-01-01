@@ -31,6 +31,8 @@ const note = (kind, more) => {
 const W = 480, H = 300, sheet = document.createElement('canvas'), pen = sheet.getContext('2d');
 sheet.width = W * 4;
 sheet.height = H * 3;
+// (the plain reading of a picture six times as wide beat against fine patterns: rings in cobbles that the screen never had)
+pen.imageSmoothingQuality = 'high';
 let cells = 0, sheets = 0;
 const keep = () => {
     if (!cells) return;
@@ -108,6 +110,8 @@ if (game.graphics.setEffects) game.graphics.setEffects({ edgeBlur: false });
 // (the group rode on while the place was built: it starts with the rider, 14 m apart up the road, as a ride does)
 const crew = traffic.motorcycles.filter(bike => bike.direction === 1 && bike.bikeGroup && bike.rider);
 crew.forEach((bike, k) => {
+    // (not out of the bay that the leg began in: half way along that, it jumped to its lane)
+    bike.bay = bike.pullLean = null;
     const units = env.route.toUnits(start + 16 + 14 * k);
     bike.currentSegment = Math.floor(units);
     bike.segmentProgress = units - Math.floor(units);
@@ -118,7 +122,8 @@ let at = start, nextPicture = start, clock = 0, air = null, wheelie = false, cra
 const restart = game.restartFromCheckpoint;
 game.restartFromCheckpoint = function(why, ...rest) { note('put back', { why: String(why) }); return restart.call(this, why, ...rest); };
 const begun = performance.now(), last = { x: rider.position.x, y: rider.position.y, z: rider.position.z };
-const MAX = 60 * 60 * 40;
+const MAX = 60 * 60 * 40, spread = [];
+let nextGap = start;
 let past = 0;
 while (clock < MAX && !game.stopScene && past < 300) {
     if (rider.finished || at >= end) { past++; if (asked.has('to')) break; }
@@ -161,6 +166,8 @@ while (clock < MAX && !game.stopScene && past < 300) {
     stuckS = Math.abs(at - lastS) > 2 ? 0 : stuckS + DT;
     if (stuckS === 0) lastS = at;
     if (stuckS > 90) { note('the pilot is stuck', { light: !!(env.roadworks && env.roadworks.works) }); await placeAt(at + 60); at = lastS = rider.routeS || at + 60; stuckS = 0; nextPicture = at; }
+    // (how far up the road each of the group is: a player alone at a leg's end was first seen in the last picture)
+    if (at >= nextGap) { spread.push([Math.round(at - (env.startS || 0)), +rider.speed.toFixed(0), ...crew.map(bike => Math.round(env.route.fromUnits(bike.currentSegment + bike.segmentProgress) - at))]); nextGap += 500; }
     if (at >= nextPicture) {
         const km = ((at - (env.startS || 0)) / 1000).toFixed(2);
         picture(`km ${km}`);
@@ -205,4 +212,4 @@ keep();
 delete counts.under;
 pilot.on = false;
 const wrecks = traffic.wrecks;
-return { leg: env.stage.id, accidents: wrecks ? { ...wrecks.count, list: wrecks.log } : null, crew: crew.length, ridden, sceneS: Math.round(sceneS), wallS: Math.round((performance.now() - begun) / 1000), counts, events, bikes, pictures };
+return { leg: env.stage.id, accidents: wrecks ? { ...wrecks.count, list: wrecks.log } : null, crew: crew.length, ridden, sceneS: Math.round(sceneS), wallS: Math.round((performance.now() - begun) / 1000), counts, events, bikes, spread, cameIn: bikes.filter(Boolean).length - 1, pictures };

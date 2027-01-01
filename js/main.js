@@ -5330,7 +5330,8 @@ class Game {
         this.worldCrash = null;
         this.worldSinceRestartS = 0;
         const distanceSoFar = vehicle.distanceTraveled;
-        this.crashPutBack = reason === 'crash' || !!vehicle.crashed;
+        // (out of black in every case: a stuck or asked-for restart moved the view and the traffic round it in plain sight)
+        this.crashPutBack = true;
         this.endWreck();
         vehicle.reset();
         vehicle.distanceTraveled = distanceSoFar;
@@ -5435,7 +5436,8 @@ class Game {
 
 
         const distanceSoFar = vehicle.distanceTraveled;
-        this.crashPutBack = reason === 'crash' || !!vehicle.crashed;
+        // (out of black in every case: a stuck or asked-for restart moved the view and the traffic round it in plain sight)
+        this.crashPutBack = true;
         this.endWreck();
         vehicle.reset();
         vehicle.distanceTraveled = distanceSoFar;

@@ -89,7 +89,7 @@ class RailWorld {
         // tunnel's earth and the banks were missing until the bike was REBUILD_M on)
         const waits = this.waits = new Set(), size = WorldData.TILE_M;
         const landAt = (x, z) => { const y = this.landAt(x, z); if (y === null) waits.add(`${Math.floor(x / size)},${Math.floor(z / size)}`); return y; };
-        return { landAt, colourAt: foot && foot.colour, roads: roads ? (x, z, margin, fn) => roads.each(x, z, margin, fn) : null,
+        return { landAt, pavedAt: (x, z) => (env.stopAreas || []).some(a => a.holds(x, z, 0.4)), colourAt: foot && foot.colour, roads: roads ? (x, z, margin, fn) => roads.each(x, z, margin, fn) : null,
             // (a stop's paving lies over a crossing in its mouth: read as the side road's height, the rails went in
             // under the restaurant's yard at Innertkirchen and came out in the road. Read a metre past its
             // edge as well: the rails are laid a metre at a time, and dipped under the edge between two readings)

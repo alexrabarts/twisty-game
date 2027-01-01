@@ -655,11 +655,42 @@ float cpNoise(vec2 p) {
             // (the panel: a frame of timber round a plain board, tilted back a little is not drawn: it stands upright)
             RoadMesh.box(out, second.x, y + 1.45, second.z, 1.36, 0.9, 0.06, h, C.wood);
             RoadMesh.box(out, second.x + Math.sin(h) * 0.035, y + 1.45, second.z + Math.cos(h) * 0.035, 1.2, 0.76, 0.01, h, [0.78, 0.76, 0.7]);
+            CarPark.boardFace(out, second.x, y + 1.45, second.z, h);
             RoadMesh.box(out, second.x, y + 1.96, second.z, 1.5, 0.08, 0.3, h, C.wood);
             solids.push({ x: second.x, z: second.z, heading: h, along: 0.3, across: 1.4, label: 'info board' });
         }
+        // (what stands so far is steel, timber and paint; the kerb is stone)
+        out.bare = [[0, out.positions.length]];
         CarPark.kerb(out, area, heightAt);
         return { ...out, solids };
+    }
+
+    // What the board shows, as flat pieces on its panel (1.2 m by .76): a walking map of the valley under a red heading,
+    // with a lake, a road and two paths, and beside it a picture of the peaks over rows of text too small to read
+    static boardFace(out, x, y, z, h, across = 1, up = 1) {
+        const c = Math.cos(h), s = Math.sin(h);
+        // (a piece: its middle on the panel, across to the reader's right and up; its size; how far it lies out)
+        const at = (u, v, w) => [x + u * across * c + w * s, y + v * up, z - u * across * s + w * c];
+        const flat = (u, v, wide, high, out_, color) => RoadMesh.quad(out, at(u - wide / 2, v + high / 2, out_), at(u + wide / 2, v + high / 2, out_), at(u + wide / 2, v - high / 2, out_), at(u - wide / 2, v - high / 2, out_), color);
+        const line = (points, wide, out_, color) => {
+            for (let i = 1; i < points.length; i++) {
+                const [a, b] = [points[i - 1], points[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l * wide / 2, ny = (b[0] - a[0]) / l * wide / 2;
+                RoadMesh.quad(out, at(a[0] + nx, a[1] + ny, out_), at(b[0] + nx, b[1] + ny, out_), at(b[0] - nx, b[1] - ny, out_), at(a[0] - nx, a[1] - ny, out_), color);
+            }
+        };
+        const red = [0.5, 0.05, 0.04], ink = [0.16, 0.16, 0.17];
+        flat(0, 0.33, 1.16, 0.08, 0.046, red);
+        flat(-0.38, 0.33, 0.34, 0.028, 0.05, [0.85, 0.84, 0.8]);
+        flat(-0.2, -0.04, 0.74, 0.6, 0.046, [0.42, 0.52, 0.3]);
+        for (const [u, v, wide, high, color] of [[-0.42, 0.14, 0.26, 0.2, [0.55, 0.56, 0.5]], [0.06, 0.16, 0.2, 0.16, [0.56, 0.57, 0.52]], [-0.02, -0.24, 0.3, 0.16, [0.24, 0.38, 0.22]], [-0.44, -0.2, 0.18, 0.2, [0.26, 0.4, 0.24]], [-0.28, -0.06, 0.2, 0.08, [0.2, 0.42, 0.62]]]) flat(u, v, wide, high, 0.05, color);
+        line([[-0.55, -0.3], [-0.36, -0.16], [-0.14, -0.14], [-0.1, 0.02], [0.02, 0.05], [0.15, 0.24]], 0.016, 0.054, [0.85, 0.62, 0.1]);
+        line([[-0.14, -0.14], [0.06, -0.1], [0.14, -0.28]], 0.008, 0.054, red);
+        line([[-0.36, -0.16], [-0.46, 0.02], [-0.34, 0.2]], 0.008, 0.054, red);
+        flat(-0.1, 0.02, 0.03, 0.03, 0.058, red);
+        flat(0.37, 0.14, 0.34, 0.22, 0.046, [0.42, 0.6, 0.78]);
+        for (const [u, top, wide] of [[0.29, 0.2, 0.16], [0.42, 0.23, 0.2]]) RoadMesh.quad(out, at(u, top, 0.05), at(u + wide / 2, 0.06, 0.05), at(u - wide / 2, 0.06, 0.05), at(u - wide / 4, (top + 0.06) / 2, 0.05), [0.62, 0.64, 0.68]);
+        flat(0.37, 0.045, 0.34, 0.03, 0.054, [0.24, 0.38, 0.2]);
+        for (let i = 0; i < 9; i++) flat(0.37 - (i % 4 === 3 ? 0.06 : 0), -0.02 - i * 0.034, i % 4 === 3 ? 0.2 : 0.32, 0.012, 0.046, ink);
     }
 
     // The big round bin of the lookout's photos: a dark green drum with ribs, a red lid with a pale rim and a notice on it
@@ -798,7 +829,7 @@ float cpNoise(vec2 p) {
                 for (const mesh of round.meshes) this.triangles += mesh.geometry.index.count / 3;
             }
             if (p.positions.length && typeof RoadMesh !== 'undefined') {
-                const mesh = RoadMesh.mesh(RoadMesh.geometry(p.positions, p.shades), 'carpark-props');
+                const mesh = RoadMesh.mesh(RoadMesh.bare(RoadMesh.geometry(p.positions, p.shades), p.bare), 'carpark-props');
                 mesh.castShadow = true;
                 mesh.userData.stop = lot.area.stop.id;
                 meshes.push(mesh);
