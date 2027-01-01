@@ -76,12 +76,12 @@ describe('TownGround on a synthetic street', () => {
 
     test('the level verge at the foot of a bank keeps no sliver of paving', () => {
         const { town, ground } = street();
-        const flat = ground.tileHeight.bind(ground), was = town.pavedShare(-6.5, 200);
+        const flat = ground.tileHeight.bind(ground), was = town.pavedShare(6.5, 350);
         expect(was).toBeGreaterThanOrEqual(R.pavedShare);
-        ground.tileHeight = (x, z) => flat(x, z) + Math.max(0, -x - 16) * 0.4;
+        ground.tileHeight = (x, z) => flat(x, z) + Math.max(0, x - 16) * 0.4;
         town.falls.clear();
-        expect(town.fallAt(-6.5, 200)).toBeLessThan(R.fall.yard[0]);
-        expect(town.pavedShare(-6.5, 200)).toBeLessThan(R.pavedShare);
+        expect(town.fallAt(6.5, 350)).toBeLessThan(R.fall.yard[0]);
+        expect(town.pavedShare(6.5, 350)).toBeLessThan(R.pavedShare);
     });
 
     test('land not held yet leaves the paving, and says it was not read', () => {
@@ -146,15 +146,18 @@ describe('TownGround on a synthetic street', () => {
 
     test('a village street is paved by its road and its houses, and its gardens are the land', () => {
         const { town } = street();
-        const byRoad = town.surfaceAt(-8, 200, {});
+        // (a strip along the road, and a house's front to it; across the road from the houses a garden comes to the strip)
+        expect(town.surfaceAt(5.5, 320, {}).share).toBe(1);
+        expect(town.surfaceAt(7.5, 320, {}).share).toBe(0);
+        expect(town.surfaceAt(-8, 200, {})).toMatchObject({ level: V.street, share: 0 });
+        const byRoad = town.surfaceAt(7.5, 350, {});
         expect(byRoad.level).toBe(V.street);
-        // (near its threshold the street's paving blends in with the density)
         expect(byRoad.share).toBeGreaterThan(R.pavedShare);
         expect(byRoad.kind).toBe(TownGround.KIND.asphalt);
         const garden = town.surfaceAt(62, 200, {});
         expect(garden.level).toBe(V.street);
         expect(garden.share).toBe(0);
-        expect(town.paved(-8, 200)).toBe(true);
+        expect(town.paved(7.5, 350)).toBe(true);
         expect(town.paved(62, 200)).toBe(false);
     });
 
