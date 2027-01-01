@@ -126,7 +126,8 @@ class RiderDetail {
     }
 
     // The head in an open helmet: a black balaclava, the face in its opening and dark glasses, nobody's likeness
-    static head() {
+    // `bare` (a hair colour): the head with the helmet off, short hair in place of the balaclava
+    static head(bare = null) {
         if (!RiderDetail.headParts) {
             const V = THREE.Vector3, bump = (d, r) => Math.exp(-((d / r) ** 2));
             const shell = (size, shape) => {
@@ -161,7 +162,18 @@ class RiderDetail {
                 glasses.push({ geometry: new THREE.BoxGeometry(0.003, 0.006, 0.05), matrix: at(side * 0.064, 0.018, 0.071, side * 0.42), hex: 0x0a0b0d });
             }
             glasses.push({ geometry: new THREE.BoxGeometry(0.016, 0.004, 0.004), matrix: at(0, 0.018, 0.109), hex: 0x0a0b0d });
+            // Short hair: over the crown and the back, off the face below the hairline and short at the sides; the ears through it
+            const hair = shell([0.0845, 0.1125, 0.097], (v, front) => {
+                const line = front > 0.05 ? 0.062 - 0.03 * Math.abs(v.x) / 0.08 : front > -0.35 ? 0.012 - 0.06 * (0.05 - front) : -0.05;
+                const in_ = Math.max(0, Math.min(1, (line - v.y) / 0.016));
+                v.multiplyScalar(1 - 0.16 * in_ + 0.02 * (1 - in_) * Math.sin(v.x * 190 + v.z * 60) * Math.sin(v.z * 150 + v.y * 40));
+            });
+            const ball = (x, y, z, sx, sy, sz) => ({ geometry: new THREE.SphereGeometry(1, 14, 10), matrix: at(x, y, z, 0, new V(sx, sy, sz)) });
+            const bare_ = [{ geometry: skin, hex: 0xb98a6c }, { ...ball(0, -0.052, 0.0815, 0.021, 0.0055, 0.006), hex: 0x9a5f50 }];
+            bare_.push({ geometry: new THREE.CylinderGeometry(0.052, 0.06, 0.15, 20), matrix: at(0, -0.125, -0.022), hex: 0xb08266 });
+            for (const side of [-1, 1]) bare_.push({ ...ball(side * 0.08, -0.002, -0.004, 0.008, 0.026, 0.015), hex: 0xb07f63 });
             RiderDetail.headParts = {
+                hair, bare: bare_, heads: {},
                 soft: RiderDetail.join([{ geometry: skin, hex: 0xb98a6c }, { geometry: cloth, hex: 0x1b1c20 }]),
                 hard: RiderDetail.join(glasses),
                 matt: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0 }),
@@ -170,7 +182,8 @@ class RiderDetail {
         }
         const H = RiderDetail.headParts, head = new THREE.Group();
         head.name = 'face';
-        head.add(new THREE.Mesh(H.soft, H.matt), new THREE.Mesh(H.hard, H.gloss));
+        const soft = bare === null ? H.soft : H.heads[bare] || (H.heads[bare] = RiderDetail.join([...H.bare, { geometry: H.hair, hex: bare }]));
+        head.add(new THREE.Mesh(soft, H.matt), new THREE.Mesh(H.hard, H.gloss));
         return head;
     }
 

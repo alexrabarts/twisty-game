@@ -84,4 +84,20 @@ describe('the moments', () => {
         expect(cam).not.toBe(null);
         expect(Math.cos(cam.yaw)).toBeLessThan(0.75);
     });
+
+    test('a rider drinks with the helmet off, and has it on again after', () => {
+        const Bare = new Function('THREE', 'EndShot', 'StopScene', 'WorldSights', 'RiderDetail', loadScript('world/moments.js') + '\nreturn Moments;')(THREE, EndShot, StopScene, WorldSights, { head: () => new THREE.Group() });
+        const { bike } = rider(0);
+        // (the clothes carry a stripe of the helmet's: one triangle at the head, one at the chest)
+        const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0.1, 0, 0.02, 0.1, 0, 0, 0.12, 0, 0, -0.6, 0, 0.1, -0.6, 0, 0, -0.5, 0], 3));
+        const clothes = new THREE.Mesh(g), worn = [...bike.helmet.children];
+        bike.rider.add(clothes);
+        const on = Bare.bare(bike, 1);
+        expect(bike.helmet.children).toHaveLength(1);
+        expect(bike.helmet.children).not.toContain(bike.visor);
+        expect([...clothes.geometry.index.array]).toEqual([3, 4, 5]);
+        on();
+        expect(bike.helmet.children).toEqual(worn);
+        expect(clothes.geometry).toBe(g);
+    });
 });

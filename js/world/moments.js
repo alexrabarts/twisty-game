@@ -146,6 +146,7 @@ class Moments {
         const { bike } = r, rider = bike.rider, group = r.player ? bike.group : bike.bikeGroup;
         const limbs = [-1, 1].map(side => ({ side, leg: bike.legs[side], arm: bike.arms[side] }));
         const m = { r, rider, group, limbs, act, lead, x, z, heading, position: rider.position.clone(), quaternion: rider.quaternion.clone(), visor: bike.visor ? { position: bike.visor.position.clone(), rotation: bike.visor.rotation.clone() } : null };
+        if (act === 'toast') m.bare = Moments.bare(bike, r.player ? 0 : 1 + this.stood.indexOf(r));
         (this.moved = this.moved || []).push(m);
         this.pose(m, 0);
         return m;
@@ -181,9 +182,46 @@ class Moments {
 
     hand(m, side = 1) { return m.rider.localToWorld(m[side].clone()); }
 
+    // The helmet off, for a drink: its parts taken out and a bare head in their place
+    // (hidden, a level of detail that faded in turned them on again). Returns what puts it back on
+    static bare(bike, k) {
+        const { helmet } = bike;
+        if (!helmet || !helmet.children.length) return null;
+        const worn = [...helmet.children], head = RiderDetail.head([0x3a2c20, 0x1d1815, 0x5b4630, 0x6d6a66][Math.max(0, k) % 4]);
+        for (const o of worn) helmet.remove(o);
+        helmet.add(head);
+        // (the stripes and bands that share a material with the clothes are drawn with them: those faces are left out)
+        const cut = [], into = new THREE.Matrix4(), at = new THREE.Vector3(), rim = 0.2;
+        helmet.updateWorldMatrix(true, false);
+        bike.rider.traverse((o) => {
+            if (!o.isMesh) return;
+            for (let q = o; q && q !== bike.rider; q = q.parent) if (q === helmet) return;
+            const g = o.geometry, p = g.attributes.position, index = g.index, n = index ? index.count : p.count, kept = [];
+            o.updateWorldMatrix(true, false);
+            into.copy(helmet.matrixWorld).invert().multiply(o.matrixWorld);
+            for (let i = 0; i < n; i += 3) {
+                const ids = [0, 1, 2].map(k => (index ? index.getX(i + k) : i + k));
+                if (!ids.every(k => at.fromBufferAttribute(p, k).applyMatrix4(into).length() < rim && at.y > -0.15)) kept.push(...ids);
+            }
+            if (kept.length === n || g.groups.length) return;
+            const less = new THREE.BufferGeometry();
+            for (const key of Object.keys(g.attributes)) less.setAttribute(key, g.attributes[key]);
+            less.userData = g.userData;
+            less.setIndex(kept);
+            o.geometry = less;
+            cut.push([o, g]);
+        });
+        return () => {
+            helmet.remove(head);
+            for (const o of worn) helmet.add(o);
+            for (const [o, g] of cut) o.geometry = g;
+        };
+    }
+
     // Back beside the bike as StopScene.stand left it
     back(m) {
         const { rider, r } = m, { bike } = r;
+        if (m.bare) m.bare();
         rider.position.copy(m.position);
         rider.quaternion.copy(m.quaternion);
         if (m.visor && bike.visor) { bike.visor.position.copy(m.visor.position); bike.visor.rotation.copy(m.visor.rotation); }

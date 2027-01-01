@@ -24,6 +24,9 @@ class RailMesh {
     static get REBUILD_M() { return 80; }
     // A held shot draws the far level out to this
     static get COARSE_M() { return 900; }
+    // ... and the near level this close to the stop: a track beside the car park, drawn far, was sleepers with no rails, and
+    // its train a red box 15 m from the riders (the stop at Innertkirchen)
+    static get COARSE_NEAR_M() { return 90; }
     // At the near level the bed's top is one textured strip (ballast, sleepers and rails painted: RailMesh.trackTexture),
     // over as many as STRAIGHT_N segments where the track turns and climbs less than STRAIGHT_TURN and STRAIGHT_GRADE
     static get STRAIGHT_N() { return 4; }
@@ -355,7 +358,7 @@ class RailMesh {
         const F = WorldRail.FLAG;
         const level = i => {
             const d = Math.hypot((pc.x[i] + pc.x[Math.min(pc.n - 1, i + 1)]) / 2 - cx, (pc.z[i] + pc.z[Math.min(pc.n - 1, i + 1)]) / 2 - cz);
-            if (this.coarse) return d < RailMesh.COARSE_M ? 1 : 0;
+            if (this.coarse) return d < RailMesh.COARSE_NEAR_M ? 2 : d < RailMesh.COARSE_M ? 1 : 0;
             return d < RailMesh.NEAR_M ? 2 : d < RailMesh.FAR_M ? 1 : 0;
         };
         const tube = k => k >= 0 && k < pc.n - 1 && (pc.f[k] & F.tunnel) !== 0;

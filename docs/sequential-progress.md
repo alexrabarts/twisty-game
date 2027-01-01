@@ -5254,3 +5254,10 @@ Second batch:
 - **A way to a building meets the railway on the level** (`WorldAccess.meetRail`). One that crosses comes up to 3 cm under the rails' heads, so the rails lie in its asphalt; one that only brushes the bed goes in under the ballast. Each was a loose sheet over the track. New test `world-access-rail`.
 - **No plants on a way to a building** (`GroundCover.site`): flowers grew out of the drives' asphalt.
 - Tests: `town-ground` names other places for the same rules, as the ground across the road from the houses is a garden now.
+
+Third batch:
+
+- **High walls seen from across a valley** (`landshade.js`, the stone). Past 140 m a wall's courses gave way to one even tone, so a wall 36 m high stood on the slope as a blank grey or tan sheet (eight legs). It now carries patches, runs of water and moss two to twenty metres across, the same at every distance.
+- **The railway at a stop.** A stop's held shot drew every track at its far level and every train as boxes, to save triangles: at Innertkirchen that was sleepers with no rails and a red box 15 m from the riders. The near level now stays within `COARSE_NEAR_M` (90 m), and the train's model within `SHOT_NEAR_M` (130 m).
+- **The toast at the table** is drunk with the helmet off (`Moments.bare`, `RiderDetail.head(hair)`).
+- The grid pavers under the bikes at Grindelwald are darker: in the sun they read as a white and lime mat.
