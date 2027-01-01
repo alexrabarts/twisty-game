@@ -63,4 +63,11 @@ describe('the headlight dips for a vehicle in front', () => {
         expect(source).toMatch(/this\.traffic\.inBeam\(/);
         expect(source).toMatch(/Traffic\.stepDip\(/);
     });
+
+    test('in rain by day the lamp is seen and hardly lights; in the dark it has all its light', () => {
+        const light = new Function(`return ${loadScript('main.js').match(/^Game\.beamLight = (.+);$/m)[1]}`)();
+        expect(light(0.5)).toBeLessThan(0.25);
+        for (const dark of [0.8, 1]) expect(light(dark)).toBeCloseTo(dark, 9);
+        for (let k = 0; k < 1; k += 0.05) expect(light(k + 0.05)).toBeGreaterThanOrEqual(light(k));
+    });
 });

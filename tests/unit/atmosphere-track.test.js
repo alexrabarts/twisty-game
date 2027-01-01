@@ -476,7 +476,8 @@ describe('Game atmosphere', () => {
         'blendRoadSurface', 'roadPosition', 'applySectionLook', 'applyShadowBox', 'updateCullDistance', 'atmosphereUnit'];
     // The Game statics the methods read, from the real source
     const statics = name => Number(loadScript('main.js').match(new RegExp(`^Game\\.${name} = ([0-9.]+);$`, 'm'))[1]);
-    const GameStatics = { WORLD_OVERCAST_HEADLIGHT: statics('WORLD_OVERCAST_HEADLIGHT'), WORLD_OVERCAST_SUN: statics('WORLD_OVERCAST_SUN'), WORLD_OVERCAST_SKY: statics('WORLD_OVERCAST_SKY') };
+    const GameStatics = { WORLD_OVERCAST_HEADLIGHT: statics('WORLD_OVERCAST_HEADLIGHT'), WORLD_OVERCAST_SUN: statics('WORLD_OVERCAST_SUN'), WORLD_OVERCAST_SKY: statics('WORLD_OVERCAST_SKY'),
+        beamLight: new Function(`return ${loadScript('main.js').match(/^Game\.beamLight = (.+);$/m)[1]}`)() };
 
     const rig = (track, weatherTypes = track.weatherTypes()) => {
         const scene = new THREE.Scene();

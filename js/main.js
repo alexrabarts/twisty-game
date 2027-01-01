@@ -2027,6 +2027,20 @@ class Game {
         this.scene.add(this.headlight);
     }
 
+    // How far the road climbs to where the lamp is aimed: the beam goes with the road, or its upper edge would leave a
+    // climb in the dark. Eased, so a dip does not shake it
+    beamRise(aim, yaw, dt) {
+        const route = this.environment && this.environment.isWorld && this.environment.route, s = this.vehicle.routeS;
+        let want = 0;
+        if (route && Number.isFinite(s)) {
+            const at = this.beamAt || (this.beamAt = [{}, {}]), here = route.sample(s, at[0]), way = Math.cos(yaw - here.heading) < 0 ? -1 : 1;
+            const there = route.sample(Math.max(0, Math.min(route.length, s + way * aim)), at[1]);
+            want = Math.max(-0.2 * aim, Math.min(0.2 * aim, there.y - here.y));
+        }
+        this.beamRose = (this.beamRose || 0) + (want - (this.beamRose || 0)) * Math.min(1, (dt || 0) * 4);
+        return this.beamRose;
+    }
+
     // The other vehicles' headlamps on the road (CarBeams): in the dark, and in a tunnel
     lightCarBeams() {
         const env = this.environment;
@@ -2165,7 +2179,7 @@ class Game {
         this.rimLight.intensity = values.rimIntensity;
 
         this.headlightStrength = values.headlight;
-        this.headlight.intensity = this.headlightStrength * 10;
+        this.headlight.intensity = Game.beamLight(this.headlightStrength) * 10;
     }
 
     // Write the atmosphere at a segment all at once: no blending in time, a
@@ -4525,10 +4539,10 @@ class Game {
             } else {
                 if (typeof TubeShade !== 'undefined' && TubeShade.shared) TubeShade.setBeam(0, -1e4, 0, 0, 0, 1, 1, 0);
                 this.headlight.position.set(renderPos.x + sinYaw * 0.8, renderPos.y + 2.9, renderPos.z + cosYaw * 0.8);
-                this.headlight.target.position.set(renderPos.x + sinYaw * aim, renderPos.y - 0.4, renderPos.z + cosYaw * aim);
+                this.headlight.target.position.set(renderPos.x + sinYaw * aim, renderPos.y - 0.4 + this.beamRise(aim, renderYaw, rawDeltaTime), renderPos.z + cosYaw * aim);
                 this.headlight.target.updateMatrixWorld();
                 this.headlight.distance = mix('reachM');
-                this.headlight.intensity = this.headlightStrength * 10 * mix('gain');
+                this.headlight.intensity = Game.beamLight(this.headlightStrength) * 10 * mix('gain');
             }
         }
 
@@ -6518,6 +6532,8 @@ class Game {
 // rain too dark twice: the sky light now halves the darkening of the first rain (mean luminance 0.40 against 0.46 dry),
 // still darker and greyer than dry, and the sun stays at 0.2 (at 0.25 it glinted on the wet road)
 Game.WORLD_OVERCAST_HEADLIGHT = 0.5;
+// The light the lamp throws at its strength: in rain by day it is seen and hardly lights anything
+Game.beamLight = strength => strength * (0.45 + 0.55 * Math.max(0, Math.min(1, (strength - 0.5) / 0.3)));
 Game.WORLD_OVERCAST_SUN = 0.2;
 Game.WORLD_OVERCAST_SKY = 3.6;
 
