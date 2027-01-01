@@ -81,7 +81,7 @@ const Roadside = {
     // how far one is off the next; `into`: how far that is into the hill for each metre along it; `room`: what a plate's
     // lean takes of the way to a road (m); `deepM`: the most one goes down to reach the land; `tone`: how much paler the
     // stone is
-    PLATES: { stages: ['grimsel-furka', 'furka-hospental'], lean: [0.56, 0.2], to: [0.9, 0.35], into: 0.45, room: 0.9, high: 1.25, deepM: 3, tone: [1.15, 1.03, 0.9] },
+    PLATES: { stages: ['grimsel-furka', 'furka-hospental'], lean: [0.56, 0.2], to: [0.9, 0.35], into: 0.45, room: 0.9, high: 1.25, deepM: 3, tone: [1.0, 0.97, 0.92] },
     // How far one block's size lies from the next (the owner, 2026-12-26: "give the rocks more variation in size"; the
     // lattice alone gave every block about its own room, one size over a whole face). `few`: the share of great ones, and
     // how many times the usual size they are, the least and the most; `rest`: the same for all the others; `part`: how much

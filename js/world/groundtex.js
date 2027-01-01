@@ -55,6 +55,9 @@ const GroundTex = {
     // Bare rock by the land's own colour: its saturation (linear) under the first is rock, over the second is grown over
     // (LandShade.PALETTE: rock and scree 0.2, the grasses and woods 0.55 to 0.65), and the texture's share there
     ROCK_GREY: [0.3, 0.5],
+    // How near a grey ground's light is to the scree's (0 the rock's, 1 the scree's) where it starts to be drawn as loose
+    // stones, and where it is nothing else
+    LOOSE: [0.35, 0.8],
     ROCK_GROWN: 0.4,
     // The least share of a side plane that is read on a slope (at 0.02, slopes from about 20 degrees)
     PLANE_MIN: 0.02,
@@ -530,11 +533,14 @@ vec3 groundTone(vec3 land, vec2 xz, float rise, float dist) {
         float lumRock = dot(rockMean, vec3(0.2126, 0.7152, 0.0722)), lumScree = dot(screeMean, vec3(0.2126, 0.7152, 0.0722));
         vec3 face = mix(rockMean, screeMean, clamp((dot(base, vec3(0.2126, 0.7152, 0.0722)) - lumRock) / (lumScree - lumRock), 0.0, 1.0));
         vec3 stones = screeMean * mix(${f(G.STONE_IN_GRASS)}, 1.0, steep);
+        float most = max(base.r, max(base.g, base.b)), least = min(base.r, min(base.g, base.b));
+        float loose = smoothstep(${f(G.LOOSE[0])}, ${f(G.LOOSE[1])}, clamp((dot(base, vec3(0.2126, 0.7152, 0.0722)) - lumRock) / (lumScree - lumRock), 0.0, 1.0))
+            * (1.0 - smoothstep(${f(G.ROCK_GREY[0])}, ${f(G.ROCK_GREY[1])}, (most - least) / max(most, 1e-4)));
         float soil = field.r * 0.75, stone = field.g * 0.35, bare = min(1.0, soil + stone);
         float soilE = mean.r * 0.75, stoneE = mean.g * 0.35, bareE = min(1.0, soilE + stoneE);
         vec3 here = veg * ((1.0 - bare) * mix(grassMean, dryMean, dryHere) + soil * soilMean + stone * stones) + steep * face;
         vec3 whole = veg * ((1.0 - bareE) * mix(grassMean, dryMean, dry) + soilE * soilMean + stoneE * stones) + steep * face;
-        base = mix(base, base * here / max(whole, vec3(1e-4)) * (1.0 + (field.a - mean.a) * 0.35 * veg), fields);
+        base = mix(base, base * mix(here / max(whole, vec3(1e-4)), vec3(1.0), loose) * (1.0 + (field.a - mean.a) * 0.35 * veg), fields);
     }
     float fine = toneNoise(xz * 0.45) * 0.4 + toneNoise(xz * 0.11) * 0.35 + toneNoise(xz * 0.029) * 0.25;
     return base * mix(1.0, 0.5 + 1.0 * fine, (1.0 - smoothstep(120.0, 1400.0, dist)) * uDetail) * (0.86 + 0.28 * toneNoise(xz * 0.006));
@@ -569,12 +575,13 @@ vec3 groundTone(vec3 land, vec2 xz, float rise, float dist) {
             const dg = dryer.map((v, k) => v - grass[k]), clamp = v => Math.min(1, Math.max(0, v));
             const dry = clamp(dg.reduce((t, v, k) => t + (base[k] - grass[k]) * v, 0) / dg.reduce((t, v) => t + v * v, 0)), dryHere = clamp(dry + (field[2] - mean[2]) * 1.3);
             const face = mix(rock, scree, clamp((lum(base) - lum(rock)) / (lum(scree) - lum(rock)))), stones = scree.map(c => c * (G.STONE_IN_GRASS + (1 - G.STONE_IN_GRASS) * steep));
+            const most = Math.max(...base), loose = smooth(...G.LOOSE, clamp((lum(base) - lum(rock)) / (lum(scree) - lum(rock)))) * (1 - smooth(...G.ROCK_GREY, (most - Math.min(...base)) / Math.max(most, 1e-4)));
             const sum = (f, d) => {
                 const soil = f[0] * 0.75, stone = f[1] * 0.35, bare = Math.min(1, soil + stone), turf = mix(grass, dryer, d);
                 return turf.map((c, k) => veg * ((1 - bare) * c + soil * earth[k] + stone * stones[k]) + steep * face[k]);
             };
             const here = sum(field, dryHere), whole = sum(mean, dry), mottle = 1 + (field[3] - mean[3]) * 0.35 * veg;
-            base = base.map((c, k) => ((c * here[k]) / Math.max(whole[k], 1e-4)) * mottle);
+            base = base.map((c, k) => c * (here[k] / Math.max(whole[k], 1e-4) * (1 - loose) + loose) * mottle);
         }
         const fine = noise(x * 0.45, z * 0.45) * 0.4 + noise(x * 0.11, z * 0.11) * 0.35 + noise(x * 0.029, z * 0.029) * 0.25;
         const detail = LandShade.uniforms.uDetail.value, tone = (1 + (fine - 0.5) * detail) * (0.86 + 0.28 * noise(x * 0.006, z * 0.006));
@@ -750,13 +757,17 @@ if (uGround > 0.0) {
         // Loose stone does not lie on ground this steep: it is rock, in the colour the land has there
         w[3] = veg * stone;
         w[4] = steep;
+        // Ground in the scree's own grey is loose stone, not grass: drawn by the grass's picture it was a bleached meadow
+        float loose = smoothstep(${f(G.LOOSE[0])}, ${f(G.LOOSE[1])}, screeShare) * grey;
+        w[0] *= 1.0 - loose; w[1] *= 1.0 - loose; w[2] *= 1.0 - loose;
+        w[3] = mix(w[3], veg, loose);
         float soilE = fieldMean.r * 0.75, stoneE = fieldMean.g * 0.35, bareE = min(1.0, soilE + stoneE);
         // Stones in the grass are the scree's grey at about the grass's light, not the bright scree of a slope
         vec3 mean[5] = groundMean;
         mean[4] = mix(mean[4], mean[3], screeShare);
-        mean[3] *= mix(${f(G.STONE_IN_GRASS)}, 1.0, steep);
-        vec3 expected = mean[0] * veg * (1.0 - bareE) * (1.0 - dry0) + mean[1] * veg * (1.0 - bareE) * dry0
-            + mean[2] * veg * soilE + mean[3] * veg * stoneE + mean[4] * steep;
+        mean[3] *= mix(${f(G.STONE_IN_GRASS)}, 1.0, max(steep, loose));
+        vec3 expected = mix(mean[0] * (1.0 - bareE) * (1.0 - dry0) + mean[1] * (1.0 - bareE) * dry0
+            + mean[2] * soilE + mean[3] * stoneE, mean[3], loose) * veg + mean[4] * steep;
         // The tussocks' mottle: light and shade metres across, about its mean
         float mottle = 1.0 + (field.a - fieldMean.a) * 0.35 * veg;
         vec3 near = vec3(0.0);

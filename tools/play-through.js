@@ -31,6 +31,8 @@ const note = (kind, more) => {
 const W = 480, H = 300, sheet = document.createElement('canvas'), pen = sheet.getContext('2d');
 sheet.width = W * 4;
 sheet.height = H * 3;
+// (the plain reading of a picture six times as wide beat against fine patterns: rings in cobbles that the screen never had)
+pen.imageSmoothingQuality = 'high';
 let cells = 0, sheets = 0;
 const keep = () => {
     if (!cells) return;
