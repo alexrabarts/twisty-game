@@ -26,6 +26,9 @@ class WorldAccess {
     // (6 m left a face under a drive where it left a town's yard down a slope: a fill that long is still a bank)
     static get BANK_MAX_M() { return 10; }
     static get BANK_INTO_M() { return 0.3; }
+    // On a slope nearly as steep as itself a bank runs on down it, a metre of fill 5 m long, a skin of earth over the
+    // crags: one longer than `BANK_LONG_M`, and over twice as long as the way is high there, is a low wall instead
+    static get BANK_LONG_M() { return 3; }
     static get HASH_M() { return 32; }
     // Each kind's surface bits for RoadMesh's ribbon (js/world/surfaces.js), by the file's surface name
     static surfaceBits(name) {
@@ -321,7 +324,27 @@ class AccessWorld {
         this.meshTriangles = 0;
         // (the land as drawn, for the banks: the tile's land, not the way's bed over it)
         this.landAt = (x, z) => { const y = env.ground && env.ground.tileHeight ? env.ground.tileHeight(x, z, false) : null; return Number.isFinite(y) ? y : null; };
-        this.shade = (x, z, down) => AccessWorld.shade(AccessWorld.landColour(env.data, x, z), x, z, down);
+        // (`missed`: how much land the data held when some was wanted and not there yet, as in a leg's first frame: the
+        // ways are made again once more of it has come, or their banks kept the colour of no land, a yellow band on a
+        // dark slope)
+        this.missed = null;
+        this.shade = (x, z, down) => {
+            const land = AccessWorld.landColour(env.data, x, z);
+            if (!land) this.missed = this.held();
+            return AccessWorld.shade(land, x, z, down);
+        };
+    }
+
+    held() { return this.env.data ? this.env.data.heldCount || 0 : 0; }
+
+    // The land's own normal at (x, z), from its heights a cell apart, or straight up where none is held
+    static landNormal(landAt, x, z, out = [0, 1, 0]) {
+        const d = WorldData.CELL_M / 2, a = landAt(x - d, z), b = landAt(x + d, z), c = landAt(x, z - d), e = landAt(x, z + d);
+        out[0] = 0; out[1] = 1; out[2] = 0;
+        if (a === null || b === null || c === null || e === null) return out;
+        const nx = (a - b) / (2 * d), nz = (c - e) / (2 * d), l = Math.hypot(nx, 1, nz);
+        out[0] = nx / l; out[1] = 1 / l; out[2] = nz / l;
+        return out;
     }
 
     // The ribbon of a way: roadKind.x -1 tells the road's shader (RoadSurface) a way's soft edge and ruts
@@ -475,7 +498,7 @@ class AccessWorld {
             yield;
         }
         const built = AccessWorld.merge(parts);
-        built.bank = AccessWorld.bankGeometry(banks, downs, this.shade);
+        built.bank = AccessWorld.bankGeometry(banks, downs, this.shade, this.landAt);
         built.wall = AccessWorld.wallGeometry(walls);
         return built;
     }
@@ -497,7 +520,10 @@ class AccessWorld {
             // (and its foot, BANK_INTO_M on, in the land too: on a crest the land fell away again past the bank's foot)
             if (land >= y0 - d) {
                 const foot = point(d + B.BANK_INTO_M, d + B.BANK_INTO_M), under = landAt(foot[0], foot[2]);
-                if (under === null || under >= foot[1]) return { top, foot, kind: 'bank' };
+                if (under !== null && under < foot[1]) continue;
+                const at = landAt(top[0], top[2]);
+                if (d > B.BANK_LONG_M && at !== null && d > 2 * (y0 - at)) break;
+                return { top, foot, kind: 'bank' };
             }
         }
         const land = landAt(top[0], top[2]);
@@ -553,7 +579,7 @@ class AccessWorld {
 
     // `downs`: for each vertex of `banks`, 0 at a bank's top and 1 at its foot (none: a face, all one colour);
     // `shade(x, z, down)`: its linear colour (none: BANK_LINEAR)
-    static bankGeometry(banks, downs = null, shade = null) {
+    static bankGeometry(banks, downs = null, shade = null, landAt = null) {
         const count = banks.reduce((n, b) => n + b.length, 0);
         if (!count) return null;
         const positions = new Float32Array(count), colours = new Float32Array(count), down = new Float32Array(count / 3);
@@ -577,10 +603,12 @@ class AccessWorld {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-        // (lit as the land it slopes down to: its normal up, as a stop's bank is; and a uv for the land's detail, which
+        // (lit as the land it lies on, by the land's own normal: straight up, a bank on a slope in the shade was sunlit;
+        // a face, with no land given, up; and a uv for the land's detail, which
         // the apron's material reads)
         const normals = new Float32Array(count), uvs = new Float32Array((count / 3) * 2), m = RoadSurface.ASPHALT_M;
-        for (let k = 0; k < count; k += 3) { normals[k + 1] = 1; uvs[(k / 3) * 2] = positions[k] / m; uvs[(k / 3) * 2 + 1] = positions[k + 2] / m; }
+        const n = [0, 1, 0];
+        for (let k = 0; k < count; k += 3) { if (landAt) AccessWorld.landNormal(landAt, positions[k], positions[k + 2], n); normals.set(n, k); uvs[(k / 3) * 2] = positions[k] / m; uvs[(k / 3) * 2 + 1] = positions[k + 2] / m; }
         geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
         geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
         // (its colours are linear already: Graphics.fixColorSpaces decoded them a second time, near black)
@@ -625,7 +653,9 @@ class AccessWorld {
     // Each step: the ribbons are made again in steps once the bike is REBUILD_M from where they were made
     update(position, budgetMs = 2) {
         const moved = !this.builtAt || Math.hypot(position.x - this.builtAt.x, position.z - this.builtAt.z) > AccessWorld.REBUILD_M;
-        if (moved && !this.building) this.building = { at: { x: position.x, z: position.z }, steps: this.buildSteps(position.x, position.z) };
+        const late = this.missed !== null && this.missed !== this.held();
+        if ((moved || late) && !this.building) this.missed = null;
+        if ((moved || late) && !this.building) this.building = { at: { x: position.x, z: position.z }, steps: this.buildSteps(position.x, position.z) };
         if (!this.building) return;
         const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
         const until = now() + budgetMs;
