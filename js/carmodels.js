@@ -32,6 +32,7 @@ const CarModels = (() => {
     highrev: "assets/cars/highrev.glb",
     flatsix: "assets/cars/flatsix.glb",
     flatsix96: "assets/cars/flatsix96.glb",
+    flatsix84: "assets/cars/flatsix84.glb",
     midlight: "assets/cars/midlight.glb",
     tiny: "assets/cars/tiny.glb",
     bubble: "assets/cars/bubble.glb",
@@ -71,6 +72,7 @@ const CarModels = (() => {
     highrev: { length: 4.17, width: 1.74, height: 1.27, tyre: 0.313, track: 0.735, axles: [1.2, -1.2] },
     flatsix: { length: 4.46, width: 1.8, height: 1.3, tyre: 0.332, track: 0.743, trackRear: 0.767, axles: [1.175, -1.175] },
     flatsix96: { length: 4.46, width: 1.76, height: 1.3, tyre: 0.32, track: 0.735, trackRear: 0.745, axles: [1.175, -1.175] },
+    flatsix84: { length: 4.29, width: 1.65, height: 1.32, tyre: 0.313, track: 0.686, trackRear: 0.69, axles: [1.136, -1.136] },
     midlight: { length: 3.82, width: 1.72, height: 1.12, tyre: 0.3, track: 0.735, axles: [1.1, -1.2] },
     tiny: { length: 3.03, width: 1.38, height: 1.34, tyre: 0.265, track: 0.57, axles: [0.91, -0.93] },
     bubble: { length: 3.51, width: 1.63, height: 1.49, tyre: 0.29, track: 0.705, axles: [1.11, -1.16] },
@@ -78,7 +80,7 @@ const CarModels = (() => {
     offroader: { length: 4.51, width: 1.79, height: 1.94, tyre: 0.39, track: 0.745, axles: [1.397, -1.397] },
   };
   // The kinds a ride can do without at first: their files come after the rest (preload)
-  const LATER = new Set(["coupe90", "coupe00", "saloon00", "saloon05", "tourer05", "saloon12", "tourer12", "hatch05", "popup", "roadster", "longnose", "highrev", "flatsix", "flatsix96", "midlight", "tiny", "bubble", "crossover", "offroader"]);
+  const LATER = new Set(["coupe90", "coupe00", "saloon00", "saloon05", "tourer05", "saloon12", "tourer12", "hatch05", "popup", "roadster", "longnose", "highrev", "flatsix", "flatsix96", "flatsix84", "midlight", "tiny", "bubble", "crossover", "offroader"]);
   // One car of each make of finishes is enough to build the traffic's shaders (Game.warmTraffic)
   const WARM = ["hatchback", "van", "coach", "sports", "camper", "hatch05", "popup"];
   // Paints that suit the sports car and the camper (an off-white: a brighter white clips in the sun); the traffic

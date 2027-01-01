@@ -50,6 +50,8 @@ class StopArea {
     static get PAD_M() { return 4; }
     // Land nodes this near the ride's carriageway edge are the ride's (its verge, its bench): left as they are
     static get RIDE_KEEP_M() { return 3; }
+    // (a node raised for a bank lies a whole cell's diagonal from the carriageway, or its slope comes out over the edge line)
+    static get BANK_KEEP_M() { return 11.5; }
 
     // Car parks that open onto a side road, not onto the ride: the edge of that road's carriageway beside the opening,
     // [x, z, y] in order along it and a few centimetres in on it (no hair of land between), `at` the stop's own place, `returnM` the radius of the opening's ends and
@@ -68,6 +70,24 @@ class StopArea {
         return [{
             id: 'susten-layby', kind: 'wayside', stage: 'goeschenen-susten', fill: true, x: -10315, z: -11431, plane: { y: 2076.2, gx: -0.04, gz: -0.04 },
             ring: [[-10323.4, -11442.6], [-10321.1, -11435.3], [-10320, -11430.8], [-10319.3, -11426.4], [-10318.9, -11422], [-10318.9, -11418], [-10319, -11414.5], [-10319.7, -11411], [-10315, -11419], [-10311.6, -11423], [-10309.6, -11429], [-10310.2, -11435], [-10313.5, -11441], [-10318, -11444.8], [-10323.4, -11442.6]]
+        }, {
+            // The car park inside the hairpin on the Susten's west side, its outline from the country's aerial picture:
+            // round by the bend, its back a straight line over a bank of grass, narrow by the rock the tunnel goes
+            // through. `open` the ride's metres it is entered from: the bend's own verge is grass
+            id: 'susten-hairpin-park', kind: 'wayside', stage: 'susten-gadmen', fill: true, bank: 1.7, open: [32118, 32188], x: -13498, z: -11204, plane: { y: 1947.95, gx: 0.049, gz: 0.029 },
+            ring: [[-13463.6, -11188.1], [-13480.5, -11198.3], [-13498, -11208.6], [-13511, -11216.2], [-13519.5, -11220.8], [-13522.8, -11221.6], [-13527, -11219.9], [-13529.6, -11218.9], [-13533.3, -11219.6], [-13535.2, -11217], [-13531.9, -11214.9], [-13530.9, -11212.4], [-13527.4, -11209], [-13522.5, -11206.9], [-13517, -11205.2], [-13505.5, -11202.2], [-13498, -11199.2], [-13486, -11194.3], [-13474, -11188.3], [-13465.6, -11183.8]],
+            works: {
+                // (from the road up to the car park between two standing stones)
+                paths: [{ x: -13534.5, z: -11218.55, heading: 0.96, long: 3.9, wide: 2.3, sills: 2 }],
+                blocks: [[-13511.8, -11202.9, 1.29, 2.6], [-13507.9, -11201.9, 1.2, 1.5], [-13493.5, -11196.4, 1.16, 2.4], [-13480.2, -11190.4, 1.11, 1.9]],
+                boulders: [[-13527.2, -11221.9, 1.05, 0.4, 0, 1], [-13525.2, -11222.1, 0.7, 2.1, 1, 0.9], [-13533.4, -11220, 0.62, 0.3, 1, 1.9], [-13535.4, -11216.9, 0.56, 2.2, 0, 2.2], [-13529.9, -11208.9, 1.1, 0.8, 1, 0.8], [-13462, -11183, 2.3, 0.5, 2, 1.1], [-13459.8, -11185.6, 1.7, 1.9, 0, 1.2], [-13463.3, -11180.6, 1.5, 2.6, 1, 0.9]]
+            }
+        }, {
+            // The lay-by outside the same bend: a strip of asphalt up to 6 m deep, and along its rim the granite wall
+            // the group's photos are taken at
+            id: 'susten-hairpin-rim', kind: 'wayside', stage: 'susten-gadmen', fill: true, x: -13545, z: -11222, plane: { y: 1945.25, gx: 0.0144, gz: -0.025 },
+            ring: [[-13526, -11233.6], [-13531.3, -11233.2], [-13536, -11231.8], [-13540.4, -11228.9], [-13544, -11224.5], [-13546.1, -11219], [-13546.3, -11212.6], [-13545.3, -11207.6], [-13547.4, -11206.9], [-13550.8, -11211.3], [-13552.2, -11216.4], [-13551.9, -11221.4], [-13550.7, -11226], [-13547, -11230], [-13541.8, -11233], [-13534.2, -11235.1], [-13529, -11234.6]],
+            works: { kerb: [32191, 32226, -1], walls: [[[-13533.2, -11234.9], [-13541.6, -11232.7], [-13546.7, -11229.7], [-13550.3, -11225.8], [-13551.5, -11221.3], [-13551.8, -11216.4]]] }
         }];
     }
 
@@ -176,6 +196,8 @@ class StopArea {
                 const d = this.edgeDistance(x, z);
                 // (a pull-in's pad on that side is the ride's own hard standing at the road's height: WorldPlaces)
                 const pad = (sign > 0 ? p.padP : p.padN) || 0;
+                // (past the metres it is entered from, the verge between is the land's)
+                if (this.stop.open && (p.s < this.stop.open[0] || p.s > this.stop.open[1])) continue;
                 if (d <= reach && (!pick || d < pick.d)) pick = { x, z, y: p.y, ox, oz, half, i, d, pad, cx: p.x, cz: p.z };
             }
             if (!pick) continue;
@@ -265,6 +287,19 @@ class StopArea {
         return quads;
     }
 
+    // Whether (x, z) is on the ride's carriageway or within `more` of it, whichever leg of it
+    onRide(x, z, more) { return this.rideY(x, z, more) !== null; }
+
+    // The ride's height there, null off it
+    rideY(x, z, more) {
+        for (const p of this.route.points || []) {
+            if (Math.abs(p.x - x) > 30 || Math.abs(p.z - z) > 30) continue;
+            const dx = x - p.x, dz = z - p.z, along = dx * Math.sin(p.heading) + dz * Math.cos(p.heading);
+            if (Math.abs(along) < 4 && Math.abs(dx * Math.cos(p.heading) - dz * Math.sin(p.heading)) < p.width / 2 + more) return p.y;
+        }
+        return null;
+    }
+
     // Whether (x, z) is in the outline or its mouth
     paved(x, z) {
         if (StopArea.inside(this.ring, x, z)) return true;
@@ -345,16 +380,36 @@ class StopArea {
         for (const area of areas) {
             const pad = StopArea.PAD_M, [bx0, bz0, bx1, bz1] = area.box;
             if (bx1 + pad < x0 || bx0 - pad > x0 + m || bz1 + pad < z0 || bz0 - pad > z0 + m) continue;
+            const kept = new Set();
             const i0 = Math.max(0, Math.floor((bx0 - pad - x0) / cell)), i1 = Math.min(n - 1, Math.ceil((bx1 + pad - x0) / cell));
             const j0 = Math.max(0, Math.floor((bz0 - pad - z0) / cell)), j1 = Math.min(n - 1, Math.ceil((bz1 + pad - z0) / cell));
             for (let j = j0; j <= j1; j++) {
                 for (let i = i0; i <= i1; i++) {
                     const x = x0 + i * cell, z = z0 + j * cell;
                     if (area.edgeDistance(x, z) > pad) continue;
-                    if (area.roadOut(x, z) < StopArea.RIDE_KEEP_M) continue;
+                    if (area.roadOut(x, z) < StopArea.RIDE_KEEP_M || (area.stop.open && area.onRide(x, z, StopArea.RIDE_KEEP_M))) continue;
                     const k = j * n + i, under = area.heightAt(x, z) - StopArea.LAND_UNDER_M;
-                    if (tile.heights[k] > under || area.stop.fill) tile.heights[k] = under;
+                    // (not raised so near another leg of the ride that the land's slope to it would lie on its lane)
+                    if (tile.heights[k] > under || (area.stop.fill && !(area.stop.open && area.onRide(x, z, StopArea.BANK_KEEP_M)))) tile.heights[k] = under;
+                    if (area.stop.bank) kept.add(k);
                 }
+            }
+            // (`bank`: past those the land is raised to a bank that falls 1 m in so many, where it lay lower: a slope of
+            // grass from the area's edge to what is under it, in place of a wall)
+            const run = area.stop.bank, far = run ? 24 : 0;
+            if (run) for (let j = Math.max(0, Math.floor((bz0 - far - z0) / cell)); j <= Math.min(n - 1, Math.ceil((bz1 + far - z0) / cell)); j++) {
+                for (let i = Math.max(0, Math.floor((bx0 - far - x0) / cell)); i <= Math.min(n - 1, Math.ceil((bx1 + far - x0) / cell)); i++) {
+                    const x = x0 + i * cell, z = z0 + j * cell, k = j * n + i, d = area.edgeDistance(x, z);
+                    if (kept.has(k) || d > far || area.onRide(x, z, StopArea.BANK_KEEP_M)) continue;
+                    const y = area.heightAt(x, z) - StopArea.EDGE[1] - StopArea.LAND_UNDER_M - Math.max(0, d - StopArea.EDGE[0]) / run;
+                    if (tile.heights[k] < y) tile.heights[k] = y;
+                }
+            }
+            // (and a node under the edge of a leg that runs along the bank's foot goes down: the land's slope from it up to
+            // the next node came out over the edge line in tips)
+            if (run && tile.zones) for (let j = j0; j <= j1 + 1 && j < n; j++) for (let i = Math.max(0, i0 - 1); i <= i1 + 1 && i < n; i++) {
+                const x = x0 + i * cell, z = z0 + j * cell, k = j * n + i, y = tile.zones[k] === 1 && !area.onRide(x, z, -2.2) ? area.rideY(x, z, 0.3) : null;
+                if (y !== null && area.edgeDistance(x, z) < 11 && area.heightAt(x, z) > y + 2) tile.heights[k] = Math.min(tile.heights[k], y - 0.9);
             }
             for (const [x, z, y] of StopArea.LOWERED[area.stop.id] || []) {
                 const i = (x - x0) / cell, j = (z - z0) / cell;
@@ -548,9 +603,20 @@ class StopArea {
         for (const r of rim) for (const p of [r.a, r.b]) { const o = out.get(key(p)) || [0, 0]; out.set(key(p), [o[0] + r.o[0], o[1] + r.o[1]]); }
         const foot = p => {
             const o = out.get(key(p)), len = Math.hypot(...o) || 1, x = p[0] + o[0] / len * run, z = p[2] + o[1] / len * run, top = p[1] - fall;
+            const bankRun = this.stop.bank;
             const land = Math.min(...[0, 1, 2].map(k => this.landY(x + o[0] / len * k * 0.5, z + o[1] / len * k * 0.5))) - 4;
             // (it leans out as it goes down, and reaches the land under its own foot)
             const lean = 0.06 * Math.max(0, top - land), fx = x + o[0] / len * lean, fz = z + o[1] / len * lean;
+            // (a bank of turf goes on out and down at its own slope, its foot in the land)
+            if (bankRun) {
+                const at = d => [x + o[0] / len * d, z + o[1] / len * d], verge = RoadSurface.VERGE_M + 0.1;
+                let d = 0.5, road = null;
+                while (d < 12 && top - d / bankRun > this.landY(...at(d)) - 0.3 && (road = this.rideY(...at(d), verge)) === null) d += 0.5;
+                // (and ends at the verge of another leg of the ride, steeper there, not out over its lane)
+                if (road !== null) d = Math.max(0.1, d - 0.5);
+                const [fx, fz] = at(d);
+                return { lip: [x, top, z], foot: [fx, road === null ? top - d / bankRun : Math.min(top - d / bankRun, road - 0.15), fz] };
+            }
             return { lip: [x, top, z], foot: [fx, Math.min(top - 0.3, land - 0.8, this.landY(fx, fz) - 0.8), fz] };
         };
         // (where the verge's grass and flowers grow: FilmProps.verge)
@@ -560,6 +626,7 @@ class StopArea {
         for (const { a, b } of rim) {
             const p = foot(a), q = foot(b), len = Math.hypot(b[0] - a[0], b[2] - a[2]);
             for (const tri of [[a, b, q.lip], [a, q.lip, p.lip]]) put(tri, c => { bank.push(...c); shade.push(...this.landColour(c[0], c[2]).map((v, i) => (v + StopArea.STRAW[i]) / 2)); });
+            if (this.stop.bank) { for (const tri of [[p.lip, q.lip, q.foot], [p.lip, q.foot, p.foot]]) put(tri, c => { bank.push(...c); shade.push(...this.landColour(c[0], c[2])); }); continue; }
             for (const tri of [[p.lip, q.lip, q.foot], [p.lip, q.foot, p.foot]]) put(tri, c => { face.push(...c); faceColors.push(0.24, 0.225, 0.2); faceUvs.push(c === p.lip || c === p.foot ? along : along + len, c[1]); });
             along += len;
         }

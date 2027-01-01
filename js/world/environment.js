@@ -222,6 +222,8 @@ class WorldEnvironment {
         data.rail = typeof WorldRail !== 'undefined' ? await WorldRail.fetch(data) : null;
         // The streams beside the ride (js/world/streams.js), before anything is planted: nothing stands in the water
         data.streams = typeof Streams !== 'undefined' ? await Streams.fetch(data) : null;
+        // The plants and stones read from the aerial picture round a few places (js/world/grove.js)
+        data.groves = typeof Grove !== 'undefined' && stage ? await Grove.fetch(data, stage.id) : [];
         if (show) show('world', 0);
         // (a world loaded beside the menu that nobody waits for any more is not built: building it would put its air and
         // its land's colours over those of the ride that took its place)
@@ -268,6 +270,11 @@ class WorldEnvironment {
         this.ground = new WorldGround(this.route, data);
         // The stops' areas, one surface with the ride where they open off it (StopArea): ridden as a road, read as a side
         // road by the ride's junction rules, and the land under them laid under that surface, from the first tile on
+        // (the land of a place read from the survey, before a stop's area is laid on it)
+        if (data.groves && data.groves.length) {
+            data.reshape(tile => Grove.shape(data.groves, this.route.points, tile));
+            for (const tile of data.tiles.values()) Grove.shape(data.groves, this.route.points, tile);
+        }
         this.stopAreas = typeof StopArea !== 'undefined' ? [...StopArea.all(this.stops, this.route, data), ...StopArea.wayside(this.route, data)] : [];
         this.ground.setStopAreas(this.stopAreas);
         if (this.stopAreas.length) {
@@ -278,6 +285,7 @@ class WorldEnvironment {
         this.ground.cutsOf = key => this.cutsOf(key);
         // and a retaining wall where the ride's wall plan draws one (rideWalls)
         this.ground.walledAt = (index, sign) => this.walledAt(index, sign);
+        this.ground.rawRows = () => this.rawRows();
         this.ground.taperAt = (index, sign, t) => this.taperAt(index, sign, t);
         this.ground.copingAt = (index, sign) => this.copingAt(index, sign);
         this.ground.stoneAt = (index, sign, t) => this.stoneAt(index, sign, t);
@@ -499,6 +507,8 @@ class WorldEnvironment {
         // What makes each open place read as a stop (its props), solid to the bike as a house's walls are
         this.placeMesh = new PlaceMesh(this.places, this.route, this.stopAreas);
         this.group.add(this.placeMesh.group);
+        this.rimWorks = typeof RimWorks !== 'undefined' ? new RimWorks(this.stopAreas) : null;
+        if (this.rimWorks) this.group.add(this.rimWorks.group);
         this.scenery.props = this.placeMesh;
         // (the walls that hold the ways to the houses are solid from below: Scenery.edgeAt)
         this.scenery.ways = this.access;
@@ -506,7 +516,7 @@ class WorldEnvironment {
             yield;
             this.carPark.build((x, z) => this.ground.groundY(x, z, null));
             const places = this.placeMesh;
-            this.scenery.props = { at: (x, z, margin = 0) => this.carPark.at(x, z, margin) || places.at(x, z, margin) };
+            this.scenery.props = { at: (x, z, margin = 0) => this.carPark.at(x, z, margin) || places.at(x, z, margin) || (this.rimWorks && this.rimWorks.at(x, z, margin)) || null };
         }
         yield;
         // The road signs (RoadSigns): placed by rule from the data, drawn near the bike, faded in and out with the scenery
@@ -1229,7 +1239,7 @@ class WorldEnvironment {
         // (and a wayside area's open side, which no junction names)
         for (const area of this.stopAreas || []) if (area.stop.fill) for (const { i, sign } of area.openRows(this.route)) {
             styles[i][sign > 0 ? 'mouthR' : 'mouthL'] = true;
-            if (styles[i][sign > 0 ? 'right' : 'left'] === E.solid) styles[i][sign > 0 ? 'right' : 'left'] = E.broken;
+            if (styles[i][sign > 0 ? 'right' : 'left'] === E.solid) styles[i][sign > 0 ? 'right' : 'left'] = E.open;
         }
         // (a trail is trodden earth with no line on it: RoadSurface's `roadWay`, and a plank bridge of its own)
         if (this.trail) points.forEach((p, i) => { if (p.trail) Object.assign(styles[i], { centre: RoadSurface.CENTRE.none, left: E.none, right: E.none, unlined: true, way: true, rut: this.trail.rutAt(p.s) }); });
@@ -1895,6 +1905,17 @@ class WorldEnvironment {
     // being two. The mountain side of a run is the one where the far land 40 m out stands higher over it: a tunnel
     // shows its rock there, a gallery its rock or shotcrete there and its openings on the other side. `tube` is the
     // whole tube's metres along, for its fans and niches
+    // The rows of the tunnels through bare rock, for what grows on the hill over them (RockMouth.over)
+    rawRows() {
+        if (this.rawKept) return this.rawKept;
+        const { runs } = this.tubeInfo(), points = this.route.points, out = [];
+        for (const run of runs) if (run.style && run.style.raw) for (let i = this.route.indexAt(run.s0); i < points.length && points[i].s <= run.s1 + 0.01; i++) {
+            const p = points[i];
+            if (p.s >= run.s0 - 0.01) out.push({ x: p.x, y: p.y, z: p.z, heading: p.heading, half: p.width / 2 + RoadMesh.TUBE_WALL_M });
+        }
+        return (this.rawKept = out);
+    }
+
     tubeInfo() {
         if (this.tubes) return this.tubes;
         const points = this.route.points, along = this.route.sArray;
@@ -1907,7 +1928,8 @@ class WorldEnvironment {
             // (one style for the whole tube, StructureStyles.tube: a tube with a gallery in it keeps the box)
             let mixed = false;
             for (let i = from; i <= to; i++) mixed = mixed || gallery(i);
-            const style = StructureStyles.tube({ x: Math.round(tube[0]), z: 0, gallery: mixed });
+            const bare = mixed || this.route.way ? null : StructureStyles.raw({ x: Math.round(tube[0]), length: tube[1] - tube[0], y: points[from].y });
+            const style = bare || StructureStyles.tube({ x: Math.round(tube[0]), z: 0, gallery: mixed });
             let a = from;
             for (let i = from; i <= to; i++) {
                 if (i < to && gallery(i + 1) === gallery(a)) continue;
@@ -4652,6 +4674,7 @@ class WorldEnvironment {
         if (this.landmarkGroup) for (const node of this.landmarkGroup.children) ModelFade.show(node, Math.hypot(node.position.x - position.x, node.position.z - position.z) < WorldEnvironment.LANDMARK_REACH_M);
         if (this.roadworks) this.roadworks.update(position, Number.isFinite(dtSec) ? dtSec : 0);
         if (this.placeMesh) this.placeMesh.update(position);
+        if (this.rimWorks) this.rimWorks.update(position);
         if (this.carPark) this.carPark.update(position);
         for (const mesh of this.verges || []) mesh.visible = [position, this.also].some(p => p && Math.hypot(mesh.position.x - p.x, mesh.position.z - p.z) < WorldEnvironment.VERGE_SEEN_M);
         if (this.trail && this.placeMesh) this.trail.update(position, budgetMs === Infinity);

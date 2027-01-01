@@ -1,0 +1,73 @@
+/** @jest-environment node */
+// The hairpin on the Susten's west side as the photos show it: a car park inside the bend and a lay-by outside it
+// (StopArea.WAYSIDE), what stands round them (RimWorks), the bare rock mouths of the tunnels (RockMouth) and the plants
+// read from the aerial picture (Grove)
+import { describe, test, expect, beforeAll } from '@jest/globals';
+import { loadGame } from '../helpers/load-game.js';
+import { diskFetch } from '../helpers/world-fetch.js';
+
+const game = loadGame();
+const { THREE, WorldEnvironment, RockMouth, Grove, RimWorks, RoadMesh, RoadSurface } = game;
+const S = 32205;
+let env;
+const area = id => env.stopAreas.find(a => a.stop.id === id);
+
+beforeAll(async () => {
+    env = await WorldEnvironment.load(new THREE.Scene(), { id: 'susten-gadmen', fetchFn: diskFetch().fetchFn, models: null, digest: async () => '0' });
+    const p = env.route.sample(S, {});
+    env.update(p, S, null, Infinity);
+    await env.streamer.settle(p, S);
+}, 120000);
+
+describe('the Susten hairpin', () => {
+    test('a bike rides from the road out to the granite wall with no step, over the kerb', () => {
+        const p = env.route.sample(32208, {}), cos = Math.cos(p.heading), sin = Math.sin(p.heading), rim = area('susten-hairpin-rim');
+        let last = null;
+        for (let r = 3; r <= 10; r += 0.25) {
+            const x = p.x - r * cos, z = p.z + r * sin, y = env.ground.groundY(x, z, null);
+            expect(Number.isFinite(y)).toBe(true);
+            if (last !== null) expect(Math.abs(y - last)).toBeLessThan(0.08);
+            last = y;
+        }
+        expect(rim.holds(p.x - 9 * cos, p.z + 9 * sin)).toBe(true);
+    });
+
+    test('the edge line is broken where the lay-by opens, and its paving does not lie on the carriageway', () => {
+        const styles = env.roadStyles(), rim = area('susten-hairpin-rim'), rows = rim.openRows(env.route);
+        expect(rows.length).toBeGreaterThan(5);
+        for (const { i, sign } of rows) expect(styles[i][sign > 0 ? 'right' : 'left']).toBe(RoadSurface.EDGE.open);
+        for (const [x, z] of rim.ring) expect(env.route.project(x, z, null, {}).lateral + env.route.sample(S, {}).width / 2).toBeLessThan(0.05);
+    });
+
+    test('the wall is solid from end to end, and no post stands in the road', () => {
+        const walls = env.rimWorks.solids.filter(w => w.label === 'granite wall');
+        expect(walls.length).toBeGreaterThan(12);
+        for (const [line] of [area('susten-hairpin-rim').stop.works.walls]) for (let k = 1; k < line.length; k++) for (let t = 0; t <= 1; t += 0.1) {
+            expect(env.rimWorks.at(line[k - 1][0] + (line[k][0] - line[k - 1][0]) * t, line[k - 1][1] + (line[k][1] - line[k - 1][1]) * t, 0.2)).not.toBeNull();
+        }
+        for (const w of env.rimWorks.solids) expect(Math.abs(env.route.project(w.x, w.z, null, {}).lateral) - 5).toBeGreaterThan(0.2);
+    });
+
+    test('a mouth in bare rock reaches the land on both sides, and leaves the road its room', () => {
+        // a road along +z on a hillside that falls to one side: 8 m down at 20 m out
+        const groundAt = (x, z) => (Math.abs(x) < 7 ? 0 : x > 0 ? -(x - 7) * 0.6 : 3);
+        const mouth = RockMouth.build({ l: [-6, 0, 0], r: [6, 0, 0], heading: 0, roof: 6.5, lines: [[[-6, 0, 0], [6, 0, 0]], [[-6, 0, -8], [6, 0, -8]]], groundAt });
+        let low = Infinity;
+        for (let k = 0; k < mouth.positions.length; k += 3) {
+            const [x, y, z] = [0, 1, 2].map(c => mouth.positions[k + c] + mouth.at[c]);
+            expect([x, y, z].every(Number.isFinite)).toBe(true);
+            if (Math.abs(x) < 4.6 && y < 4.2) throw new Error(`rock in the road at ${[x, y, z].map(v => v.toFixed(2))}`);
+            if (x > 15 && x < 17) low = Math.min(low, y - groundAt(x, z));
+        }
+        expect(low).toBeLessThan(0);
+        expect(mouth.positions.length / 9).toBeLessThan(1700);
+    });
+
+    test('the grove stands beside the road and never on it, and the same way each time', () => {
+        const key = [...env.data.groves[0].tiles.keys()].find(k => env.data.tile(k)), tile = env.data.tile(key);
+        const read = () => { const it = Grove.sites(env.scenery, tile); let r; do r = it.next(); while (!r.done); return r.value; };
+        const sites = read();
+        expect(read().map(s => [s.x, s.y, s.z, s.scale])).toEqual(sites.map(s => [s.x, s.y, s.z, s.scale]));
+        for (const s of sites) for (const a of ['susten-hairpin-park', 'susten-hairpin-rim']) expect(area(a) && area(a).paved(s.x, s.z)).toBe(false);
+    });
+});

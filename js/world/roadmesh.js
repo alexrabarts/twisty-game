@@ -1004,7 +1004,7 @@ class RoadMesh {
                 // (a row where the section's drawing starts or ends, or the tube's kind changes, keeps the rock's face
                 // on the wall's line, so a neighbour at another level of detail or of another kind meets it)
                 const turn = i > from && (rows[i - 1].tubeRun || plain(rows[i - 1])) !== run && !!(row.tubeRun && rows[i - 1].tubeRun);
-                tubeRows.push({ l: side(row, -1), r: side(row, 1), s: along[i], inM: depth ? depth[i] : row.tubeIn, cap: row.tubeCap, roof, floor: floor(row), pin: i === from || i === to || turn || (i < to && rows[i + 1].tubeRun !== row.tubeRun), gallery: run.gallery, rock: run.rock, open: run.open, shotcrete: run.shotcrete, profile: run.profile || 'box', mouth: { l: row.tubeMouthL || null, r: row.tubeMouthR || null }, lamps: row.tubeLamps ?? (lampsOwn ? lampsOwn[i - from] : 1) });
+                tubeRows.push({ raw: !!(run.style && run.style.raw), l: side(row, -1), r: side(row, 1), s: along[i], inM: depth ? depth[i] : row.tubeIn, cap: row.tubeCap, roof, floor: floor(row), pin: i === from || i === to || turn || (i < to && rows[i + 1].tubeRun !== row.tubeRun), gallery: run.gallery, rock: run.rock, open: run.open, shotcrete: run.shotcrete, profile: run.profile || 'box', mouth: { l: row.tubeMouthL || null, r: row.tubeMouthR || null }, lamps: row.tubeLamps ?? (lampsOwn ? lampsOwn[i - from] : 1) });
             }
             const whole = (rows[from].tubeRun || plain(rows[from])).tube;
             TubeLining.run(lining, tubeRows, { lod, groundAt, run: whole, openMemo: openMemo || undefined });
@@ -1015,6 +1015,17 @@ class RoadMesh {
             const run = row.tubeRun || { tube: [rows[from].s || 0], gallery: (row.bits & 5) === 4 };
             const look = (run.style || StructureStyles.tube({ x: Math.round(run.tube[0]), z: 0, gallery: run.gallery })).portal;
             const up = (x, y) => y - row.y;
+            if (run.style && run.style.raw && typeof RockMouth !== 'undefined') {
+                // (a tunnel through bare rock: its broken face in place of the frame, the headwall and the wings)
+                const at = { l: side(row, -1), r: side(row, 1), heading: inward > 0 ? row.heading : row.heading + Math.PI, roof };
+                const mouth = RockMouth.build({ ...at, groundAt, rim: run.style.rim, lines: RoadMesh.mouthLines(rows, inward > 0 ? from : to, -inward, (r, sign) => side(r, sign)) });
+                if (mouth) {
+                    (out.rock || (out.rock = [])).push(mouth);
+                    RoadMesh.mouthFloor(out, rows, inward > 0 ? from : to, -inward, groundAt);
+                    if (run.style.rim) { const start = StructureShade.begin(out); RockMouth.rim(out, at); StructureShade.end(out, start, 'portal', look, up); }
+                    continue;
+                }
+            }
             let start = StructureShade.begin(out);
             RoadMesh.wings(out, RoadMesh.mouthLines(rows, inward > 0 ? from : to, -inward, (r, sign) => side(r, sign)), groundAt, null, [Math.sin(row.heading) * inward, Math.cos(row.heading) * inward]);
             StructureShade.end(out, start, 'wing', look, up);
@@ -4526,9 +4537,23 @@ class RoadMesh {
             yield;
         }
         triangles += TubeLining.addMeshes(group, lining);
+        for (const [parts] of structures) if (parts.rock) triangles += RockMouth.add(group, parts.rock);
+        for (const [from, to] of clip(1 | 4)) {
+            const run = rows[from].tubeRun;
+            if (!run || !run.style || !run.style.raw || typeof RockMouth === 'undefined') continue;
+            const foot2 = (row, sign) => { const o = sign * (row.width / 2 + RoadMesh.TUBE_WALL_M); return [row.x + o * Math.cos(row.heading), row.y, row.z - o * Math.sin(row.heading)]; };
+            const hill = RockMouth.hill(rows.slice(from, to + 1).map(row => [foot2(row, -1), foot2(row, 1)]), roof, groundAt, foot && foot.colour);
+            if (!hill) continue;
+            const geometry = RoadMesh.geometry(hill.positions, hill.shades);
+            geometry.userData.linearColors = true;
+            group.add(RoadMesh.mesh(geometry, 'tunnel-turf', RoadMesh.turfMaterial()));
+            triangles += hill.positions.length / 9;
+        }
         const roofs = [];
         for (const [from, to] of clip(1 | 4)) {
             const wall = (row, sign) => { const o = sign * (row.width / 2 + RoadMesh.TUBE_WALL_M); return [row.x + o * Math.cos(row.heading), row.y, row.z - o * Math.sin(row.heading)]; };
+            // (bare rock has its own hill: RockMouth.hill)
+            if (rows[from].tubeRun && rows[from].tubeRun.style && rows[from].tubeRun.style.raw && typeof RockMouth !== 'undefined') continue;
             for (let i = from; i < to; i++) roofs.push({ la: wall(rows[i], -1), ra: wall(rows[i], 1), lb: wall(rows[i + 1], -1), rb: wall(rows[i + 1], 1), roof, profile: rows[i].tubeRun ? rows[i].tubeRun.profile : 'box' });
         }
         triangles += RoadMesh.addRoofTurf(group, roofs, groundAt, foot && foot.colour);

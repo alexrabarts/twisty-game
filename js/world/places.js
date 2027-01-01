@@ -50,7 +50,7 @@ class WorldPlaces {
     //   their 11 m
     static get HAND() {
         return Object.freeze([
-            Object.freeze({ id: 'hand-0', stage: 'susten-gadmen', kind: 'carpark', source: 'hand', s: 32122, side: 1, length: 66, depth: 11, taper: 12, surface: 'asphalt', name: null, unmarked: true, bench: true, egg: 'drone', strip: 11.6 })
+            Object.freeze({ id: 'hand-0', stage: 'susten-gadmen', kind: 'carpark', source: 'hand', s: 32122, side: 1, length: 66, depth: 11, taper: 12, surface: null, name: null, egg: 'drone', area: 'susten-hairpin-park' })
         ]);
     }
 
@@ -106,6 +106,10 @@ class WorldPlaces {
         h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
         return (h >>> 0) / 4294967296;
     }
+
+    // Places of the map that the photos show as something else, by their key: the strip outside the lower leg of the
+    // Susten's hairpin is loose gravel with no wall and no rail
+    static get SEEN() { return Object.freeze({ 'p54@32259': Object.freeze({ kind: 'layby', style: 'gravel' }) }); }
 
     // A place's own key: its id and where it starts in the folder's forward frame (WorldData keeps `forwardS` on a
     // stage ridden the other way)
@@ -188,7 +192,8 @@ class WorldPlaces {
         this.route = route;
         const looks = WorldPlaces.looks(list || []);
         this.all = (list || []).map(p => {
-            const place = WorldPlaces.shaped(p, looks.get(p) || null);
+            const seen = stage === 'susten-gadmen' ? WorldPlaces.SEEN[WorldPlaces.keyOf(p)] : null;
+            const place = WorldPlaces.shaped(seen ? { ...p, kind: seen.kind } : p, seen ? seen.style : looks.get(p) || null);
             return { ...place, slots: WorldPlaces.slotsOf(place), open: (place.s >= from && place.s + place.length <= to) || (!!p.stop && p.stop.startsWith(`${stage}-`)) };
         }).sort((a, b) => a.s - b.s || a.side - b.side);
         this.list = this.all.filter(p => p.open);

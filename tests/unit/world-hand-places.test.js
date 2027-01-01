@@ -83,8 +83,24 @@ describe.each(stages)('the hand-laid places of %s', (stage) => {
         }
     });
 
+    // The car park inside the Susten's hairpin lies on a wayside area of its own outline (StopArea.WAYSIDE), not on a strip
+    // of the ribbon: the area's surface is the ground there
+    test('a place on a wayside area has that area under its slots, and no land over it', async () => {
+        for (const place of hand().filter(p => p.area)) {
+            const mid = env.route.sample(place.s + place.length / 2, {}), area = env.stopAreas.find(a => a.stop.id === place.area);
+            expect(area).toBeDefined();
+            await env.streamer.settle({ x: mid.x, z: mid.z }, place.s);
+            for (let k = 0; k < place.slots; k++) {
+                const stop = env.places.stopAt(place, k, env.ground, {});
+                expect(area.paved(stop.x, stop.z)).toBe(true);
+                expect(Math.abs(env.ground.groundY(stop.x, stop.z, null) - area.heightAt(stop.x, stop.z))).toBeLessThan(0.05);
+                expect(env.ground.tileHeight(stop.x, stop.z)).toBeLessThan(area.heightAt(stop.x, stop.z));
+            }
+        }
+    }, 120000);
+
     test('each is drawn: the ribbon reaches its edge, the ground under a bike is the ribbon, and no land stands over it', async () => {
-        for (const place of hand()) {
+        for (const place of hand().filter(p => !p.area)) {
             const mid = env.route.sample(place.s + place.length / 2, {});
             await env.streamer.settle({ x: mid.x, z: mid.z }, place.s);
             const from = env.route.indexAt(place.s) - 1, to = env.route.indexAt(place.s + place.length) + 2;
@@ -143,7 +159,8 @@ describe.each(stages)('the hand-laid places of %s', (stage) => {
                 const stop = env.places.stopAt(place, k, env.ground, {});
                 const loc = {};
                 const y = env.ground.groundY(stop.x, stop.z, null, false, loc);
-                if (Math.abs(y - loc.roadY) > 0.05) say(`slot ${k} stands ${Math.abs(y - loc.roadY).toFixed(2)} m off the road's height`);
+                const level = place.area ? env.stopAreas.find(a => a.stop.id === place.area).heightAt(stop.x, stop.z) : loc.roadY;
+                if (Math.abs(y - level) > 0.05) say(`slot ${k} stands ${Math.abs(y - level).toFixed(2)} m off its height`);
                 const v = bikeAt(env, stop.lateral, stop.s, 0);
                 for (let i = 0; i < 90; i++) v.update(DT, 0, 0, 0, 0);
                 if (v.crashed || v.runoff) say(`a bike at rest in slot ${k} ${v.crashed ? 'crashed' : 'is on the land'}`);
@@ -168,7 +185,8 @@ describe.each(stages)('the hand-laid places of %s', (stage) => {
 
     test('its angled bays lie on the hard standing in front of the stone course, and its props are solid and out of the slots', () => {
         const props = env.placeMesh;
-        for (const place of hand()) {
+        // (one on a wayside area has what stands round that area: rimworks.test.js)
+        for (const place of hand().filter(p => !p.area)) {
             const part = props.parts.find(p => p.place === place.id);
             expect(part).toBeTruthy();
             if (place.bays) {

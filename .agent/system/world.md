@@ -445,6 +445,25 @@ The owner: "let's add some texture to the inside of tunnels. they often have exp
 - **What it does not do.** The far ribbon (LOD1) has no tube light.
 - **Proofs.** `tests/unit/world-tube-lining.test.js`: every segment of every ride tube on the Gotthard leg has its roof, both walls and both walkways with their normals into the tube; the bays are 10 to 12 m; a rock face stands in by no more than `rockInM`; a lamp every `lampM` at LOD0, a conduit and a tray along the tube, a pair of fans where the rule asks for one and none in a gallery; no fitting over the carriageway and its verge lower than 0.75 m under the roof (the camera keeps 1 m under it), none out of the tube's box; the road takes none of the tube's light outside a tube and all of it deep inside; and every segment of the Tremola's side tubes has its roof and both walls. `world-structures` reads the lining as a structure of its road (`userData.owners`) and leaves the fittings out of the seams and the shared planes. `node tools/terrain-check.mjs world-tube-shots --world gotthard-north --gpu [--at s] [--level N] [--out <dir>]` takes the near chase's pictures inside every ride tube and riding in and out of it. (It took a helmet picture in the middle of each tube too, until the helmet view was removed: nothing now shows the inside of a tube from eye height.)
 
+## Rock mouths
+
+A short tunnel high on a pass is bare rock from end to end, with no concrete portal (`StructureStyles.raw`: at most 120 m long, from 1,000 m up; one in four of those over 60 m keeps a thin concrete ring in the arch). `js/world/rockmouth.js` makes its parts, all from noise of the place, so each differs and each is the same on every ride:
+
+- the mouth (`build`): an uneven arch in a broken face, its crown rolled back into the hill, and past the arch the end of the spur as a wall down to the land (without it the crown hung over a falling slope as a wing);
+- the cutting beside the road before it (`cutting`);
+- the bore (`bore`, `TubeLining.KIND.bare`): facets that stand in from the tube's section, flush at the portal, never in over the lanes;
+- the hill over the tube where the 8 m grid lost it (`spur`, `hill`). What grows there stands on it (`over`).
+
+## The hairpin of the photos, and a hillside from the aerial picture
+
+The hairpin on the Susten's west side (susten-gadmen, s 32,120 to 32,300) is built from the group's drone pictures and the country's aerial picture:
+
+- **Two wayside areas** (`StopArea.WAYSIDE`): the car park inside the bend (`open`: the ride's metres it is entered from; `bank`: a grass bank in place of a wall, which ends at the verge of the lower leg) and the lay-by outside it. An area's open side has the edge line `EDGE.open`, broken and not cut away.
+- **What stands round them** (`js/world/rimworks.js`, the area's `works`): a granite wall of one course between square posts, a kerb of setts, a path of broken slabs, blocks, boulders. Each piece is solid.
+- **People and bikes at rest** (`WorldSights.SITES` `hairpinRim` and `hairpinPark`, `tools/blender/rest.py`): one MakeHuman body each, dressed by cutting it at the hems, as the cyclists are. They are nobody's likeness.
+- **The plants and stones** (`js/world/grove.js`, `assets/groves/`, `tools/world/grove.mjs`): inside a grove's box the pines, the red heath and the pale blocks stand where the aerial picture has them, and land over 12 m from the road takes the 2 m survey's height. To add one: run the tool over a box and add a row to `Grove.LIST`.
+- `WorldPlaces.SEEN` sets the look of a map's place that a photo shows as something else; `Roadworks.KEPT` keeps works off a stretch.
+
 ## Structure surfaces and styles
 
 The owner, on the overpass at Tremola km 1.7: "give overpasses realistic textures like we did with the tunnels. let's also have a few different styles of overpass and tunnel (maybe a more rounded tunnel?)". Before, a deck was a beige slab with a flat dark soffit on plain square piers. One table and one material now (`js/world/structures.js`):

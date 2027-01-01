@@ -137,6 +137,8 @@ class Roadworks {
     // Metres from a ride junction a closure keeps, and from a bridge or a tunnel ahead of its exit gate
     static get JUNCTION_CLEAR_M() { return 25; }
     static get STRUCTURE_CLEAR_M() { return 6; }
+    // Ride metres kept clear of works: the way to the rock arch and the hairpin on the Susten's west side
+    static get KEPT() { return { 'susten-gadmen': [32010, 32055, 32100, 32145, 32190, 32235, 32280] }; }
     // A gate group's centre and a light's past the carriageway edge, on the drawn verge
     static get GROUP_OUT_M() { return 0.6; }
     static get LIGHT_OUT_M() { return 0.55; }
@@ -561,6 +563,8 @@ class Roadworks {
         this.route = env.route;
         const junctionS = [];
         for (const j of (env.graph && env.graph.junctions) || []) for (const pass of j.passes) junctionS.push(pass.sIn);
+        // (and off what a photo of the owner's shows: read as a junction there, no works begin or reach it)
+        junctionS.push(...(Roadworks.KEPT[env.stage && env.stage.id] || []));
         this.sites = env.trail ? [] : Roadworks.plan(this.route, Roadworks.worksStations(Roadworks.checkpointStations(stations || [])), junctionS);
         this.closed = this.sites.filter(site => site.closed);
         this.clock = 0;

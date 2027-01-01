@@ -71,6 +71,8 @@ class PlaceMesh {
         this.mesh = null;
         this.sample = {};
         for (const place of places.list) {
+            // (one on a wayside area has that area's own works, RimWorks: nothing of it stands by the ride's pad)
+            if (place.area) continue;
             const part = this.build(place);
             if (!part) continue;
             this.parts.push(part);

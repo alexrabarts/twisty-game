@@ -17,6 +17,7 @@ from mathutils import Matrix, Vector
 import bike_kit
 import common
 from bike_kit import B, Kit, pack_colours, render
+from tight import tight
 
 # The game gives `paint` and `paint_roof` each car's own colours and lights
 # `headlight`, `taillight` and `indicator` itself (js/carmodels.js)
@@ -119,6 +120,8 @@ class CarKit(Kit):
             joined[name] = obj
         common.export_glb(path, list(joined.values()), colours=True, texcoords=False)
         size = pack_colours(path, unit, thin)
+        if unit:
+            size = tight(path)
         counts = {name: self.triangles([obj]) for name, obj in joined.items()}
         total = sum(counts.values())
         print(f"{os.path.basename(path)}: {total} triangles, {size} bytes", counts)
