@@ -5881,8 +5881,12 @@ class Game {
                 const a = { x: at.x, y: at.y + 0.8, z: at.z }, near = StopScene.facesNear((x, z, reach) => env.cameraFaces(x, z, reach), (eye.x + a.x) / 2, (eye.z + a.z) / 2, 12);
                 return EndShot.faceShare(near, a, eye, 0) >= 1;
             };
-            this.jumpCine = JumpCine.begin(v, { ground, clear });
-            if (this.jumpCine) this.jumpCine.view = StopScene.showBars(document);
+            const now = performance.now() / 1000;
+            this.jumpCine = JumpCine.begin(v, { ground, clear, bigM: JumpCine.bigFor(v, now - (this.jumpFilmedS ?? -Infinity)) });
+            if (this.jumpCine) {
+                this.jumpCine.view = StopScene.showBars(document);
+                this.jumpFilmedS = now;
+            }
             return;
         }
         const cine = this.jumpCine;

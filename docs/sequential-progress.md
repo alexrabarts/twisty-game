@@ -5518,3 +5518,7 @@ The owner: "we should be using WebGPU wherever possible, not behind a flag".
 - A ride of 26 s at Ultra (gadmen-innertkirchen, 2880 x 1800, laptop with other work on it): the middle frame 21.0 ms against 18.6 on WebGL, p95 34.8 against 26.9. WebGPU draws more grass and every tree. Not measured on a phone.
 - The download of three.js is 1.38 MB in place of 0.76 (before compression).
 - `tools/terrain-check.mjs` and the tools that draw on the processor ask for WebGL: the baselines and the timers are its.
+
+## No slow motion for a mountain bicycle's everyday jumps (1 January 2027)
+
+The owner: "don't go slow motion on every jump with the mtb as that will be a common occurrence". Any flight over 1.2 m had the film. On the trail bicycle it takes 4 m, and a minute since the film before (`JumpCine.bigFor`); the other bikes are as they were. The replay is offered for a jump that had its film, so it comes up less often there too.

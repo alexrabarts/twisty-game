@@ -10,7 +10,7 @@ class JumpCine {
     // to the side and back, by the clock on the wall; BACK_S: how long before the landing (the bike's time) it starts
     // back. The shot: AWAY_M off, from FROM_DEG to TO_DEG round from straight ahead of the bike, UP_M over it
     static get TUNING() {
-        return { BIG_M: 1.2, LEAST_S: 0.4, SHOW_S: 3.2, SLOWEST: 0.22, FASTEST: 0.6, IN_S: 0.45, OUT_S: 0.4, BACK_S: 0.16, AWAY_M: 5.6, FROM_DEG: 38, TO_DEG: 104, UP_M: -0.35, OVER_GROUND_M: 0.45, FOV: 46,
+        return { BIG_M: 1.2, TRAIL_M: 4, TRAIL_REST_S: 60, LEAST_S: 0.4, SHOW_S: 3.2, SLOWEST: 0.22, FASTEST: 0.6, IN_S: 0.45, OUT_S: 0.4, BACK_S: 0.16, AWAY_M: 5.6, FROM_DEG: 38, TO_DEG: 104, UP_M: -0.35, OVER_GROUND_M: 0.45, FOV: 46,
             // The bike is the middle of the picture, and the place it took off from is held in this share of its height
             // and width, from no further than MOST_M; the eye goes up by RISE of what it goes back
             HIGH: 0.7, WIDE: 0.9, MOST_M: 90, RISE: 0.12 };
@@ -32,12 +32,22 @@ class JumpCine {
         return { s: limit, most };
     }
 
+    // How high a flight of this bike must rise for its film. A mountain bicycle jumps all the time (the owner, 2027-01-01:
+    // "don't go slow motion on every jump with the mtb as that will be a common occurrence"): only a great one, and none
+    // within TRAIL_REST_S of the film before (`sinceS`)
+    static bigFor(v, sinceS = Infinity) {
+        const T = JumpCine.TUNING;
+        if (!(v.pedals && v.pedals.roams)) return T.BIG_M;
+        return sinceS < T.TRAIL_REST_S ? Infinity : T.TRAIL_M;
+    }
+
     // The scene of a flight that is a big jump, else null. `clear(eye, at)`: whether nothing stands between; with no
-    // side clear the shot is from the one the ground is lower on, and CineView takes it over or round what is there
-    static begin(v, { ground, clear }) {
+    // side clear the shot is from the one the ground is lower on, and CineView takes it over or round what is there.
+    // `bigM`: how high the flight must rise (bigFor)
+    static begin(v, { ground, clear, bigM = JumpCine.TUNING.BIG_M }) {
         const T = JumpCine.TUNING, flight = JumpCine.flight(v, ground);
         const over = v.position.y - ground(v.position.x, v.position.z);
-        if (!(Math.max(flight.most, over) >= T.BIG_M) || flight.s < T.LEAST_S) return null;
+        if (!(Math.max(flight.most, over) >= bigM) || flight.s < T.LEAST_S) return null;
         return new JumpCine(v, flight, { ground, clear });
     }
 
