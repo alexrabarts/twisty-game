@@ -15,7 +15,7 @@ class CarPhysics {
             kg: 1420, frontShare: 0.38, wheelbase: 2.35, trackFront: 1.486, trackRear: 1.534, heightM: 0.47, tyreM: 0.33,
             yawTurn: 2250, pitchTurn: 1900, rollTurn: 520,
             // Each wheel's spring (N/m), damper (N s/m), and the bar across the axle (N/m); the stop at the end of the travel
-            spring: [38e3, 58e3], damper: [3300, 5000], bar: [21e3, 9e3], stopM: 0.07, stop: 420e3,
+            spring: [38e3, 58e3], damper: [3300, 5000], bar: [37e3, 24.5e3], stopM: 0.07, stop: 420e3,
             // The tyres: grip at the load they carry at rest, how it falls with more, and the slip each way at which it is most
             // (past it they let go slowly: that is what a slide is held on)
             grip: [1.32, 1.31], loadFade: 0.08, slipAlong: 0.1, slipSide: [0.13, 0.12], shape: 1.4,
