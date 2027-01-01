@@ -17,6 +17,16 @@ twistyDev.autopilot({ speed: 20 });
 
 `twistyDev.step(n)` runs n fixed physics ticks of `Game.animate`, one tick of 1/60 s each, with the loop frozen. Call `twistyDev.freeze()` in the same turn as the ride's start. Pass `{ render: true }` to draw the frames. 180 ticks are 3 s.
 
+## A whole leg as a player rides it
+
+`tools/play-through.js` rides a leg from its start line into its stop, with the traffic and the group, about three times faster than real time. It writes sheets of pictures of all of it, and `events`: vehicles that jump or stand in each other, crashes, wheelies and jumps nobody asked for, the view under the land.
+
+```sh
+node tools/terrain-check.mjs world-look --world furka-hospental --desk --gpu --seed 1 --script tools/play-through.js --out <dir>
+```
+
+`--query 'from=14500'`, `'to=1200&scene=0'` and `'every=50'` ride a part, leave the stop scene out, or take a picture every 50 m. `docs/model-release-sweep.md` (Phase 2) lists what to look for in the sheets.
+
 ## The world (Tremola)
 
 The world is one continuous ride on real Swiss roads. It streams the land and the road round the bike. The shipped data in `world/` holds one stage, `tremola` (Airolo to the Gotthard summit, 13.19 km, 6 gates). The other shipped folders are under `worlds/`.
