@@ -11,7 +11,8 @@ class TrailWorks {
             // the berm's section: it rises from q0 to its crest qc, and falls at `back` behind it
             berm: { q0: 0.35, qc: 2.5, top: 0.4, high: 1.05, back: 0.9, taper: 5, out: 3 },
             wood: { q0: 0.45, qc: 2.9, top: 0.05, high: 1.75, back: 0, taper: 4, out: 3.5 },
-            gapM: 26, fromM: 30, markerM: 150, backM: 60
+            gapM: 26, fromM: 30, markerM: 150, backM: 60,
+            draw: { inM: 1.3, outM: 2.8, aheadM: 2.6, aheadS: 0.55, keeps: 0.6, bermM: 1.1, gain: 7, most: 0.8, leanDeg: 42, crossDeg: 50, leastMs: 2, yields: 0.5, bank: 0.9, bankM: 1.2 }
         }));
     }
 
@@ -178,6 +179,34 @@ class TrailWorks {
         const n = this.route.points[loc.index + 1] || p, s = p.s + (n.s - p.s) * Math.max(0, Math.min(1, loc.t || 0));
         const up = this.rise(s, loc.lateral, loc.roadY);
         return up === 0 ? y : y === null ? loc.roadY + up : Math.max(y, loc.roadY + up);
+    }
+
+    // The worn line draws a tyre in, as a shallow rut does: the steering (-1 to 1, + to the rider's left) the trail itself
+    // gives a bicycle at `loc` {s, lateral} of the ride. It follows the line on ahead, up on the bank where a bend has one,
+    // and takes the rider only part of the way back to its middle. Whole within `inM` of the line, none past `outM`, none
+    // for a bicycle that crosses it
+    draws(vehicle, loc) {
+        const D = TrailWorks.RULE.draw, v = vehicle.speed, s = loc.s;
+        if (!(v > D.leastMs) || !Number.isFinite(s) || !Number.isFinite(loc.lateral) || s < this.from || s > this.to) return 0;
+        // (a berm's bank holds a tyre more than the flat does, and farther out)
+        const here = this.lineAt(s), bank = Math.abs(here) / D.bermM, off = Math.abs(loc.lateral - here) - D.bankM * bank;
+        const on = Math.max(0, Math.min(1, (D.outM - off) / (D.outM - D.inM))), held = D.most + D.bank * bank;
+        const p = this.route.points[loc.index];
+        if (!(on > 0) || !p || !p.trail) return 0;
+        const ahead = Math.min(this.to, s + Math.max(D.aheadM, v * D.aheadS));
+        const at = this.place(ahead, this.lineAt(ahead) + (loc.lateral - here) * D.keeps);
+        const dx = at.x - vehicle.position.x, dz = at.z - vehicle.position.z;
+        const err = Math.atan2(Math.sin(Math.atan2(dx, dz) - vehicle.yawAngle), Math.cos(Math.atan2(dx, dz) - vehicle.yawAngle));
+        if (Math.abs(err) > D.crossDeg * Math.PI / 180) return 0;
+        const curve = 2 * Math.sin(err) / Math.max(1.5, Math.hypot(dx, dz)), most = D.leanDeg * Math.PI / 180;
+        const lean = Math.max(-most, Math.min(most, -Math.atan(v * v * curve / 9.81)));
+        return Math.max(-held, Math.min(held, (vehicle.leanAngle - lean) * D.gain)) * on;
+    }
+
+    // Where the worn line runs at s, m from the middle: out on the bank of a berm
+    lineAt(s) {
+        const near = this.cells.get(Math.floor(s / 8)), f = near && near.find(f => f.kind === 'berm' && s >= f.s0 && s <= f.s1);
+        return f ? f.outer * TrailWorks.RULE.draw.bermM * Math.max(0, Math.min(1, (s - f.s0) / f.S.taper, (f.s1 - s) / f.S.taper)) : 0;
     }
 
     // How far the ground leans into the bend under a rider at (s, u): radians, + where its left side is the higher

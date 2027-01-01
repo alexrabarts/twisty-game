@@ -56,6 +56,19 @@ describe('the Oberalp trail', () => {
         expect(trail.at(9000, -3000)).toBe(w);
     });
 
+    test('the worn line draws a bicycle back to it, more out on a bank, and lets go of one that leaves or crosses', () => {
+        const s = trail.from + 300, mid = trail.place(s), at = (lateral, turn = 0, speed = 9) => {
+            const p = trail.place(s, lateral);
+            return trail.draws({ speed, yawAngle: mid.heading + turn, leanAngle: 0, position: p }, env.route.project(p.x, p.z, null, {}));
+        };
+        expect(at(0, 0.3)).toBeLessThan(-0.05);
+        expect(at(0, -0.3)).toBeGreaterThan(0.05);
+        expect(Math.abs(at(0, 0.3))).toBeLessThanOrEqual(0.8);
+        expect(Math.abs(at(5))).toBe(0);
+        expect(Math.abs(at(0, 1.4))).toBe(0);
+        expect(Math.abs(at(0, 0.3, 1))).toBe(0);
+    });
+
     test('no road leg has a trail', () => {
         expect(TrailWorks.row({ id: 'airolo-lookout' })).toBe(null);
     });

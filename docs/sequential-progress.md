@@ -5557,3 +5557,11 @@ The owner: "Add MTB tracks as special legs that unlock with the MTB itself" and 
 - A pilot rode the whole of it in parts at 11 m/s, in both renderers between them, and most of its lower half at 15 m/s. What that found and is fixed: a marker post threw the rider; a restart stood the bicycle on top of a berm, where it fell 54 times running; the timber berms were too short for their bends (now 3 m wide, and up before the bend begins); stone walls lined the trail.
 - The far woods stood pink on every leg since PR 344: the crown clumps are in the land's mesh, and its shader took their steep sides for a cut rock face. A clump's share stays under 1 now, and the shader leaves it out.
 - Not ridden from start to finish in one go by a person. Frame time and a phone not measured. The online board of the trail needs the functions' deploy.
+
+## Whips, and a trail that holds the tyres (2027-01-01)
+
+The owner: "if i steer sideways mid air with the mtb then do a whip", and "the trail is quite hard to stick to. could we have such that if you're "in" the trail, you are somewhat guided/assisted as if your tyres were dug in and tramlining a little bit?"
+
+- Steered in the air the rear is flicked out up to 68 degrees with the bicycle laid over, and it is home before the wheels touch. Drawn only, so no landing changes. A full hop of 0.86 m has over 30 degrees, a small one less.
+- The trail draws the tyres along its line (`TrailWorks.draws`). Four strengths were ridden by a rider with keys and a delay; the numbers of the one kept are in `.agent/system/handling.md`.
+- Not tried by hand, on a phone or with a controller.

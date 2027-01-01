@@ -733,6 +733,7 @@ class Vehicle {
         this.brushInto = 0; // m/s the bike has lost into the wall in this contact, over all its touches
         this.brushNew = false; // A contact with a wall began: the game says so and clears it
         this.worldBrake = 0; // The brake input of the last world tick, 0 to 1
+        this.whipAngle = 0; // A bicycle's rear flicked out in the air (Pedals.whips), drawn only (rad, signed as the yaw)
         this.slideAngle = 0; // Power slide: how far the drawn bike heads into the turn past its path (rad, signed as the yaw)
         this.wheelSlip = 0; // The drawn rear wheel's turn over the front's, from the slide
         this.footDown = false; // At a crawl near upright: a foot down, no fall
@@ -3568,7 +3569,7 @@ class Vehicle {
         const skid = this.pedals && !this.cine ? this.pedals.kind.skid : null;
         if (this.pedals && !this.cine) this.pedals.spring(this, deltaTime);
         const g = 9.81;
-        const u = Math.max(-1, Math.min(1, steeringInput));
+        let u = Math.max(-1, Math.min(1, steeringInput));
         const v = this.speed;
         const v2 = v * v;
         const lean = this.leanAngle;
@@ -3586,9 +3587,20 @@ class Vehicle {
             this.wetBrakeTimerMs = 0;
             // (a bicycle's rider brings it straight again under him before it lands)
             if (skid) this.slideAngle *= Math.exp(-5 * deltaTime);
+            this.airSteer = u;
             this.skidShare = 0;
             return;
         }
+
+        // (the worn line of a mountain bike trail draws the tyres in; a rider who steers against it has most of it gone)
+        const trail = skid && this.environment && this.environment.trail;
+        this.trailDraw = trail && this.projection ? trail.draws(this, this.projection) : 0;
+        if (this.trailDraw !== 0) {
+            this.trailDraw *= 1 - trail.constructor.RULE.draw.yields * Math.max(0, -u * Math.sign(this.trailDraw));
+            u = Math.max(-1, Math.min(1, u + this.trailDraw));
+        }
+
+        if (this.whipAngle !== 0) this.whipAngle = Math.abs(this.whipAngle) < 1e-3 ? 0 : this.whipAngle * Math.exp(-14 * deltaTime);
 
         // The edge lean: running wide, the lean has a little more grip to tighten the line with, and the tightest turn
         // is tighter by the same share (under about 8 m/s the lean limit is the lean of that turn, not the grip's).
@@ -3825,8 +3837,8 @@ class Vehicle {
         this.crashed = true;
         this.pickup = null;
         this.crashWhy = why;
-        this.fall = fall && { kind: fall, t: 0, from: this.leanAngle + (this.landRock || 0), heading: this.yawAngle, yaw: this.slideAngle, down: 0 };
-        this.slideAngle = 0;
+        this.fall = fall && { kind: fall, t: 0, from: this.leanAngle + (this.landRock || 0), heading: this.yawAngle, yaw: this.slideAngle + this.whipAngle, down: 0 };
+        this.slideAngle = this.whipAngle = 0;
         this.crashCause = cause;
         this.crashAngle = this.leanAngle || 0.5;
         console.log(`CRASHED! ${cause} at`, (this.speed * 2.237).toFixed(1) + ' mph');
@@ -4145,7 +4157,7 @@ class Vehicle {
         }
         this.groundTilt = 0;
         // In a power slide the drawn bike heads into the turn past the way it travels
-        this.group.rotation.y = this.yawAngle + this.slideAngle;
+        this.group.rotation.y = this.yawAngle + this.slideAngle + this.whipAngle;
         this.meshNeedsBaseCapture = true;
 
         // The rider keeps his seat over a jump: lifted off it, he floated over the bike. One who was up on the pegs as he
@@ -4239,6 +4251,7 @@ class Vehicle {
             // at it; a leg's is drawn at half
             this.group.rotation.x = this.jumpRotation;
             this.group.rotation.z = this.worldPhysics ? this.leanAngle : this.leanAngle * 0.5;
+            if (this.whipAngle !== 0) this.drawWhip();
             this.leanRider(0.5);
         } else if (this.isWheelie) {
             if (grounded) {
@@ -4355,6 +4368,11 @@ class Vehicle {
         }
         state.lean = this.leanAngle;
         state.shown = Vehicle.barShown(this.leanAngle, state.rate, this.speed, this.steeringAngle, this.wheelbase);
+        // (in a whip the front wheel keeps the way the bicycle flies)
+        if (this.whipAngle !== 0 && this.pedals) {
+            const W = this.pedals.kind.whip;
+            state.shown = Math.max(-W.barMost, Math.min(W.barMost, state.shown - this.whipAngle * W.bar));
+        }
         return state.shown;
     }
 
@@ -4449,8 +4467,9 @@ class Vehicle {
     // road (`landShare`) every rider does the other thing (the owner, 2027-01-01): the bike is pushed down under a body
     // that stays nearly upright, bent forward over the bar, the hips a little to the outside (Vehicle.BODY.land)
     leanRider(share) {
-        const tilt = this.leanAngle * share, lean = Vehicle.riderLean(tilt, this.character && this.character.bodyLean);
-        const land = this.landShare || 0, off = land > 0 ? this.landPose(tilt) : null, at = off ? land : 0;
+        const tilt = this.leanAngle * share + (this.isJumping ? this.whipLay() : 0), lean = Vehicle.riderLean(tilt, this.character && this.character.bodyLean);
+        // (a whip is ridden as a bend on the land is: the bicycle goes down under a rider who stays up over it)
+        const land = Math.max(this.landShare || 0, this.isJumping ? Math.min(1, Math.abs(this.whipAngle) * 3) : 0), off = land > 0 ? this.landPose(tilt) : null, at = off ? land : 0;
         const roll = this.rider.rotation.z = lean.roll + (off ? off.roll - lean.roll : 0) * at;
         this.rider.position.x = (this.riderBasePos ? this.riderBasePos.x : 0) + lean.shift + (off ? off.shift - lean.shift : 0) * at;
         this.landBow = off ? off.bow * at : 0;
@@ -4470,6 +4489,25 @@ class Vehicle {
         // The head goes most of the rest of the way to level
         const scratch = this.postureScratch, head = scratch && scratch.headOf === this.rider ? scratch.head : null;
         if (head) head.rotation.z = -(tilt + roll) * Vehicle.BODY.land.head * at;
+    }
+
+    // A whip on the drawn bicycle: laid over to the side its nose goes, about the rider's hands and not about the ground
+    // under it, so that the rear goes out and the rider stays where he flies
+    drawWhip() {
+        const W = this.pedals.kind.whip, roll = this.whipLay(), turn = this.group.rotation, before = this.whipAt || (this.whipAt = new THREE.Vector3());
+        if (!this.whipFrom) this.whipFrom = new THREE.Euler();
+        this.whipFrom.set(turn.x, turn.y - this.whipAngle, turn.z, turn.order);
+        before.set(0, W.at[0], W.at[1]).applyEuler(this.whipFrom);
+        this.group.position.add(before);
+        turn.z += roll;
+        this.whipFrom.copy(turn);
+        this.group.position.sub(before.set(0, W.at[0], W.at[1]).applyEuler(this.whipFrom));
+    }
+
+    // How far a whip lays the bicycle over (rad, signed as the lean)
+    whipLay() {
+        const W = this.whipAngle !== 0 && this.pedals ? this.pedals.kind.whip : null;
+        return W ? -this.whipAngle * W.layDeg / W.mostDeg : 0;
     }
 
     // The rider's roll, shift (as Vehicle.riderLean) and bend at the hips off the road at a lean of the bike, as much of
@@ -5430,7 +5468,7 @@ class Vehicle {
         // (a bike that has fallen lies as it fell, and one that is a body of its own is where that is: its rider, drawn
         // in its axes, would be thrown about by any other turn)
         if (this.fall && this.fall.body) return;
-        if (!this.fall) this.group.rotation.y = this.renderYawAngle + this.slideAngle;
+        if (!this.fall) this.group.rotation.y = this.renderYawAngle + this.slideAngle + this.whipAngle;
 
         // Shift the mesh by the interpolation offset relative to the physics
         // position (idempotent - rebased from meshBasePosition every call)
@@ -5490,7 +5528,7 @@ class Vehicle {
         this.brushInto = 0;
         this.brushNew = false;
         this.worldBrake = 0;
-        this.slideAngle = 0;
+        this.slideAngle = this.whipAngle = 0;
         this.skidShare = 0;
         this.squatShown = this.squatInput = 0;
         this.hopped = false;
@@ -5976,6 +6014,7 @@ class Vehicle {
             this.jumpAngularVel *= Math.exp(-level * 2 * dt);
             this.jumpRotation += (-Math.atan(under.slope) - this.jumpRotation) * (1 - Math.exp(-level * dt));
         }
+        if (this.pedals) this.pedals.whips(this, dt, this.airSteer || 0, pos.y - under.y, this.jumpVelocityY - this.speed * under.slope);
         if (pos.y <= under.y) this.worldTouchDown(under.y, under.slope);
     }
 
