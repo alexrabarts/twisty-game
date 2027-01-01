@@ -638,6 +638,73 @@ const GFX_AO_BLUR = `
     }
 `;
 
+// The sun's light in the air, at half resolution: how much of it each line of sight gathers. Out to AIR_REACH m the line is
+// stepped through the sun's two shadow maps, so a tree, a house or a tunnel's mouth cuts a beam in it; past them the
+// land's own haze (LandShade.HAZE) is taken as lit all the way. Motes and drops send light on ahead more than aside
+// (Henyey and Greenstein's fit), so the air is bright toward the sun and adds nothing with the sun behind. The start of
+// the steps turns in the occlusion's pattern of 4 x 4, and its blur averages it away
+const GFX_AIR = `
+    uniform sampler2D tNear;
+    uniform vec4 uProj;
+    uniform mat4 uCamWorld;
+    uniform sampler2DShadow tSunNear;
+    uniform sampler2DShadow tSunFar;
+    uniform mat4 uSunNear;
+    uniform mat4 uSunFar;
+    uniform vec2 uCast;
+    uniform vec2 uBias;
+    uniform vec3 uSun;
+    uniform vec4 uAir; // the share of the light a metre of near air sends on, how far forward, the haze's strength, the near air's
+    uniform vec4 uFar; // the haze: per metre, its base height, 1 / its scale height, its onset
+    varying vec2 vUv;
+    void main() {
+        float z = texture2D(tNear, vUv).r;
+        vec3 view = vec3((vUv * 2.0 - 1.0) * uProj.zw * -z, z);
+        float dist = length(view);
+        vec3 ray = (uCamWorld * vec4(view / dist, 0.0)).xyz;
+        vec3 eye = uCamWorld[3].xyz;
+        float g = uAir.y;
+        float toward = 1.0 + g * g - 2.0 * g * dot(ray, uSun);
+        float side = 1.0 + g * g;
+        float phase = (1.0 - g * g) * max(0.0, 1.0 / (toward * sqrt(toward)) - 1.0 / (side * sqrt(side)));
+        // (rounded off toward the sun, where the sky has its own glow: the land there keeps its shapes)
+        phase /= 1.0 + 0.55 * phase;
+        if (phase < 0.002) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+        vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
+        float start = fract((cell.x * 4.0 + cell.y + 0.5) / 16.0 + cell.y * 0.4375);
+        float reach = min(dist, AIR_REACH);
+        float sum = 0.0;
+        for (int i = 0; i < AIR_STEPS; i++) {
+            // (closer steps close by: the beams there are the fine ones)
+            float f = (float(i) + start) / float(AIR_STEPS);
+            float s = reach * f * f;
+            vec3 p = eye + ray * s;
+            float lit = 1.0;
+            if (uCast.y > 0.5) {
+                vec3 c = (uSunFar * vec4(p, 1.0)).xyz;
+                float rim = min(min(c.x, 1.0 - c.x), min(c.y, 1.0 - c.y));
+                if (rim > 0.0 && c.z < 1.0) lit = mix(1.0, texture(tSunFar, vec3(c.xy, c.z + uBias.y)), smoothstep(0.0, 0.1, rim));
+            }
+            if (uCast.x > 0.5) {
+                vec3 c = (uSunNear * vec4(p, 1.0)).xyz;
+                float rim = min(min(c.x, 1.0 - c.x), min(c.y, 1.0 - c.y));
+                if (rim > 0.0 && c.z < 1.0) lit = mix(lit, texture(tSunNear, vec3(c.xy, c.z + uBias.x)), smoothstep(0.0, 0.1, rim));
+            }
+            sum += lit * exp(-uAir.x * s) * 2.0 * f;
+        }
+        float beams = sum * uAir.x * reach / float(AIR_STEPS);
+        // The haze past the steps, as the land's shader has it (LandShade.HAZE_GLSL)
+        float far = max(dist - AIR_REACH, 0.0);
+        float k = clamp(ray.y * far * uFar.z, -20.0, 20.0);
+        float shape = abs(k) < 1e-3 ? 1.0 : (1.0 - exp(-k)) / k;
+        float tau = uFar.x * far * exp(clamp(-(eye.y - uFar.y) * uFar.z, -6.0, 6.0)) * shape;
+        float haze = 1.0 - exp(-pow(max(tau, 0.0), uFar.w));
+        // (the open sky has the air's light in its own colours: only the beams stand out on it)
+        float sky = smoothstep(9000.0, 20000.0, dist);
+        gl_FragColor = vec4((beams * uAir.w * (1.0 - 0.85 * sky) + haze * uAir.z * (1.0 - sky)) * phase, 0.0, 0.0, 1.0);
+    }
+`;
+
 // The headlight glare: the bright pass at a quarter of the frame smeared along the screen's horizontal, as a lens
 // streaks a lamp. Run twice, at a step of 1 and of 7 texels, for a long thin streak from 15 taps a pass
 const GFX_STREAK = `
@@ -754,6 +821,10 @@ const GFX_COMPOSITE = `
     uniform float uGradeDepth;
     uniform sampler2D tCloud;
     uniform float uCloud;
+    // The sun's light in the air (GFX_AIR), in the sun's colour
+    uniform sampler2D tAir;
+    uniform vec3 uAirLight;
+    uniform float uAirOn;
     varying vec2 vUv;
 
     // Same ACES fit three.js uses for ACESFilmicToneMapping
@@ -975,6 +1046,8 @@ const GFX_COMPOSITE = `
             float amount = 1.0 - exp(-min(tau, 6.0));
             color = mix(color, uFogColor, amount);
         }
+
+        if (uAirOn > 0.5) color += uAirLight * texture2D(tAir, vUv).r;
 
         // The sea of cloud (CloudSea): over the land and its fog, and over the glow of what it hides
         float clouded = 0.0;
@@ -1754,7 +1827,10 @@ class Graphics {
             uGradeCurve: { value: 0 },
             uGradeDepth: { value: 0 },
             tCloud: { value: nothing },
-            uCloud: { value: 0 }
+            uCloud: { value: 0 },
+            tAir: { value: nothing },
+            uAirLight: { value: new THREE.Color(0, 0, 0) },
+            uAirOn: { value: 0 }
         });
 
         // Keep the larger program off touch GPUs, even with the High preset.
@@ -1776,6 +1852,15 @@ class Graphics {
             }, { defines: { AO_SLICES: slices, AO_STEPS: Graphics.AO.steps } });
             this.aoMaterials = [null, ao(Graphics.AO.slices[0]), ao(Graphics.AO.slices[1])];
             this.aoBlurMaterial = pass(GFX_AO_BLUR, { tAO: { value: null }, tNear: { value: null }, uTexel: { value: new THREE.Vector2() } });
+            // (a map to stand in before the sun casts: one that compares, as a shadow's does)
+            const blank = Object.assign(new THREE.DepthTexture(1, 1), { compareFunction: THREE.LessEqualCompare });
+            this.airMaterial = pass(GFX_AIR, {
+                tNear: { value: null }, uProj: proj(), uCamWorld: { value: new THREE.Matrix4() },
+                tSunNear: { value: blank }, tSunFar: { value: blank }, uSunNear: { value: new THREE.Matrix4() }, uSunFar: { value: new THREE.Matrix4() },
+                uCast: { value: new THREE.Vector2() }, uBias: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3(0, 1, 0) },
+                uAir: { value: new THREE.Vector4() }, uFar: { value: new THREE.Vector4() }
+            }, { defines: { AIR_STEPS: Graphics.AIR.steps, AIR_REACH: Graphics.AIR.reach.toFixed(1) } });
+            this.airBlank = blank;
             this.nearMaterial = pass(GFX_NEAR, { tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uProj: proj() });
         }
         this.streakMaterial = pass(GFX_STREAK, { tSource: { value: null }, uTexel: { value: new THREE.Vector2() }, uStep: { value: 1 } });
@@ -1794,18 +1879,19 @@ class Graphics {
     // planes of its low and high levels
     static get AO() { return { radius: 2.5, fade: 140, steps: 4, slices: [1, 2] }; }
 
-    // Puts the effects of js/effects.js in force: ao 0, 1 or 2, and wet, trace, streaks, grade, smoothing, visor, visorFine, edgeBlur true or
+    // Puts the effects of js/effects.js in force: ao 0, 1 or 2, and air, wet, trace, streaks, grade, smoothing, visor, visorFine, edgeBlur true or
     // false. Each is read where it is drawn, so a change shows on the next frame. Nothing here compiles a material
     setEffects(values) {
-        const fx = this.fx || (this.fx = { ao: 0, wet: false, trace: false, streaks: false, grade: false, smoothing: false, visor: false, visorFine: true, edgeBlur: true });
+        const fx = this.fx || (this.fx = { ao: 0, air: false, wet: false, trace: false, streaks: false, grade: false, smoothing: false, visor: false, visorFine: true, edgeBlur: true });
         Object.assign(fx, values);
         if (!this.postEnabled) return;
         const options = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
         if (fx.ao && this.aoMaterials && !this.aoTargets) {
             const small = { ...options, type: THREE.UnsignedByteType };
             this.aoTargets = [new THREE.WebGLRenderTarget(2, 2, small), new THREE.WebGLRenderTarget(2, 2, small)];
-            this.aoTargets.push(new THREE.WebGLRenderTarget(2, 2, { ...options, type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
         }
+        if (fx.air && this.airMaterial && !this.airTargets) this.airTargets = [0, 1].map(() => new THREE.WebGLRenderTarget(2, 2, { ...options, format: THREE.RedFormat }));
+        if ((this.aoTargets || this.airTargets) && !this.nearTarget) this.nearTarget = new THREE.WebGLRenderTarget(2, 2, { ...options, type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
         if (fx.streaks && !this.streakTargets) this.streakTargets = [new THREE.WebGLRenderTarget(2, 2, options), new THREE.WebGLRenderTarget(2, 2, options)];
         if (fx.smoothing && !this.smoothTarget) this.smoothTarget = new THREE.WebGLRenderTarget(2, 2, { ...options, type: THREE.UnsignedByteType });
         if (fx.visor && this.visorMaterial && !this.visorTarget) this.visorTarget = new THREE.WebGLRenderTarget(2, 2, { ...options, type: THREE.UnsignedByteType });
@@ -1893,7 +1979,7 @@ class Graphics {
         if (this.sceneTarget.width === width && this.sceneTarget.height === height && this.targetsSized) return;
         this.targetsSized = true;
         const half = v => Math.max(2, Math.floor(v / 2)), quarter = v => Math.max(2, Math.floor(v / 4));
-        if (this.aoTargets) this.aoTargets.forEach(t => t.setSize(half(width), half(height)));
+        for (const t of [...(this.aoTargets || []), ...(this.airTargets || []), ...(this.nearTarget ? [this.nearTarget] : [])]) t.setSize(half(width), half(height));
         if (this.streakTargets) this.streakTargets.forEach(t => t.setSize(quarter(width), quarter(height)));
         if (this.smoothTarget) this.smoothTarget.setSize(width, height);
         if (this.visorTarget) this.visorTarget.setSize(width, height);
@@ -1979,14 +2065,19 @@ class Graphics {
         const c = this.compositeMaterial.uniforms;
         const now = this.gradeNow;
         c.uAO.value = 0;
-        if (fx.ao && this.aoTargets && this.sceneTarget.depthTexture) {
+        const map = this.nearTarget, near = this.nearMaterial;
+        const ao = fx.ao && this.aoTargets ? this.aoMaterials[fx.ao] : null, air = fx.air && this.airTargets && this.air && this.air.light > 0.001;
+        if ((ao || air) && map && this.sceneTarget.depthTexture) {
             const p = Graphics.glView(camera).elements;
-            const depth = this.sceneTarget.depthTexture;
-            const ao = this.aoMaterials[fx.ao], near = this.nearMaterial, [raw, , map] = this.aoTargets;
-            near.uniforms.tDepth.value = depth;
+            near.uniforms.tDepth.value = this.sceneTarget.depthTexture;
             near.uniforms.uTexel.value.set(1 / this.sceneTarget.width, 1 / this.sceneTarget.height);
             near.uniforms.uProj.value.set(p[10], p[14], 1 / p[0], 1 / p[5]);
             this.renderPass(near, map);
+        }
+        c.uAirOn.value = 0;
+        if (air && map && this.sceneTarget.depthTexture) this.renderAir(camera, map);
+        if (ao && map && this.sceneTarget.depthTexture) {
+            const raw = this.aoTargets[0];
             ao.uniforms.tNear.value = map.texture;
             ao.uniforms.uTexel.value.set(1 / map.width, 1 / map.height);
             ao.uniforms.uProj.value.copy(near.uniforms.uProj.value);
@@ -2022,6 +2113,39 @@ class Graphics {
             c.uGradeCurve.value = now.curve;
         }
     }
+
+    // The sun's light in the air (GFX_AIR) and its blur. `air` is set each frame by Effects.air: how strong, how thick, the
+    // haze and the lights whose shadow maps are read
+    renderAir(camera, map) {
+        const { light, near, forward, far, beams, haze, suns, color } = this.air, u = this.airMaterial.uniforms, blur = this.aoBlurMaterial.uniforms, c = this.compositeMaterial.uniforms;
+        camera.updateMatrixWorld();
+        u.tNear.value = map.texture;
+        u.uProj.value.copy(this.nearMaterial.uniforms.uProj.value);
+        u.uCamWorld.value.copy(camera.matrixWorld);
+        u.uSun.value.copy(this.sunDirection);
+        u.uAir.value.set(near, forward, far, beams);
+        u.uFar.value.set(haze.perM, haze.baseY, 1 / haze.scaleM, haze.onset);
+        const on = this.renderer.shadowMap.enabled;
+        [['tSunNear', u.uSunNear, 'x'], ['tSunFar', u.uSunFar, 'y']].forEach(([name, into, axis], i) => {
+            const sun = suns[i], shadow = on && sun && sun.visible && sun.castShadow ? sun.shadow : null, depth = shadow && shadow.map && shadow.map.depthTexture;
+            u[name].value = depth || this.airBlank;
+            u.uCast.value[axis] = depth ? 1 : 0;
+            if (!depth) return;
+            into.value.copy(shadow.matrix);
+            u.uBias.value[axis] = shadow.bias;
+        });
+        this.renderPass(this.airMaterial, this.airTargets[0]);
+        blur.tAO.value = this.airTargets[0].texture;
+        blur.tNear.value = map.texture;
+        blur.uTexel.value.set(1 / map.width, 1 / map.height);
+        this.renderPass(this.aoBlurMaterial, this.airTargets[1]);
+        c.tAir.value = this.airTargets[1].texture;
+        c.uAirLight.value.copy(color).multiplyScalar(light);
+        c.uAirOn.value = 1;
+    }
+
+    // The steps of a line of sight through the lit air, and how far they go (m)
+    static get AIR() { return { steps: 12, reach: 260 }; }
 
     // The sea of cloud (CloudSea.frame says where and how fine), over the depth of the scene. Its targets and its
     // programs are made the first time a sea is drawn
