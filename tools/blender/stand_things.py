@@ -122,18 +122,24 @@ def picnic():
 
 
 def beer():
-    """A tall glass, waisted, its head over the rim, on a pallet a hand wide; a mat and a tumbler of water beside it."""
+    """A tall glass, waisted, its head over the rim (on what beer_set() lays: a node of its own, since it is lifted)."""
     sh = Shape("beer", SEED + 3)
-    for z in (-0.055, 0.0, 0.055):
-        sh.box((-0.075, 0.0, z - 0.008), (0.075, 0.016, z + 0.008), PINE, skip=("-y",))
-    for n in range(5):
-        x = -0.06 + 0.03 * n
-        sh.box((x - 0.011, 0.016, -0.065), (x + 0.011, 0.023, 0.065), scale(PINE, 1.25), skip=("-y",))
     rings = [(0.024, 0.034, GLASS), (0.036, 0.032, BEER), (0.1, 0.034, BEER), (0.16, 0.043, BEER), (0.176, 0.044, FOAM), (0.205, 0.0435, FOAM), (0.226, 0.037, FOAM), (0.236, 0.02, FOAM)]
     for (y0, r0, _), (y1, r1, colour) in zip(rings, rings[1:]):
         sh.tube((0, y0, 0), (0, y1, 0), r0, r1, colour, sides=12)
     pts = [Vector((math.cos(t) * 0.02, 0.236, math.sin(t) * 0.02)) for t in (2 * math.pi * n / 12 for n in range(12))]
     sh.face(pts, FOAM, (0, 1, 0))
+    return sh
+
+
+def beer_set():
+    """What a tall glass stands on, a pallet a hand wide; a mat and a tumbler of water beside it."""
+    sh = Shape("beer_set", SEED + 4)
+    for z in (-0.055, 0.0, 0.055):
+        sh.box((-0.075, 0.0, z - 0.008), (0.075, 0.016, z + 0.008), PINE, skip=("-y",))
+    for n in range(5):
+        x = -0.06 + 0.03 * n
+        sh.box((x - 0.011, 0.016, -0.065), (x + 0.011, 0.023, 0.065), scale(PINE, 1.25), skip=("-y",))
     # The mat, white round a black field
     x0, x1, z0, z1, e, white = -0.2, -0.107, 0.03, 0.123, 0.008, hexc(0xE4E1D8)
     sh.box((x0 + e, 0.0, z0 + e), (x1 - e, 0.004, z1 - e), hexc(0x1D1E20), skip=("-y", "-x", "+x", "-z", "+z"))
@@ -150,7 +156,7 @@ if __name__ == "__main__":
     common.reset(SEED)
     out = os.path.join(common.ASSETS, "places")
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    finish(os.path.join(out, "stand.glb"), [cairn(), post(), picnic(), beer()], SEED, vh.BUDGET, reach=0.4)
+    finish(os.path.join(out, "stand.glb"), [cairn(), post(), picnic(), beer(), beer_set()], SEED, vh.BUDGET, reach=0.4)
     if preview:
         from finds import previews
         previews(preview, VIEWS)

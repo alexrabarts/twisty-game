@@ -2,8 +2,6 @@
 # words only (js/world/sights.js places them):
 #   frame     the shield of steel on a post to stand in for a picture, red and white under years of stickers, and the
 #             step across its post
-#   faun      the bronze flute player who sits on a town's river wall, one foot on a white stone, with the wall under
-#             him and a trough of flowers beside it
 #   monument  the dark robed figure with raised hands on a concrete plinth
 #   bunker    a fort's store dug into the hill: a round gable of cut granite with an open doorway, turf over its back
 #   magazine  its neighbour: a low front of granite with two doors of worn riveted steel, turf on top
@@ -43,8 +41,6 @@ RED = hexc(0xB4322C)
 WHITE = hexc(0xDCDAD4)
 STEEL = hexc(0x2E3032)
 STICKERS = [hexc(c) for c in (0xE8E6E0, 0x1F2226, 0xD9A62B, 0x2B6FA3, 0xC4402F, 0x3E8F6B, 0xE8E6E0, 0x1F2226, 0xDB7A3A, 0x79B6D0)]
-BRONZE = hexc(0x3C4A45)
-BRONZE_WORN = hexc(0x5B6E66)
 GRANITE = hexc(0x7E786C)
 CONCRETE = hexc(0x76746A)
 DARK = hexc(0x25282B)
@@ -173,34 +169,8 @@ def frame():
     return sh
 
 
-def wall(sh, x0, x1):
-    """What the town's river wall takes for him, on the wall the game builds there (1.4 m high, its top 0.32 m thick at
-    y 0.94, a ledge before it at y 0.15): slabs on its top to sit on, and a course of granite on its ledge for his feet."""
-    x = x0
-    while x < x1 - 0.01:
-        e = min(x1, x + sh.rng.uniform(0.8, 1.2))
-        if x1 - e < 0.4:
-            e = x1
-        sh.box((x + 0.004, 0.9, 0.05), (e - 0.004, 1.0, 0.45), GRANITE, vary=0.07)
-        x = e
-    x = x0
-    while x < x1 - 0.01:
-        e = min(x1, x + sh.rng.uniform(1.0, 1.5))
-        if x1 - e < 0.5:
-            e = x1
-        sh.box((x + 0.004, 0.5, -0.34), (e - 0.004, 0.66, 0.12), scale(GRANITE, 1.06), vary=0.05)
-        x = e
-    x = x0
-    while x < x1 - 0.01:
-        e = min(x1, x + sh.rng.uniform(0.3, 0.6))
-        if x1 - e < 0.18:
-            e = x1
-        sh.box((x + 0.008, 0.08, -0.3 - 0.012 * sh.rng.random()), (e - 0.008, 0.5, 0.12), sh.jitter(GRANITE, 0.14, 0.03), skip=("-y", "+y"))
-        x = e
-
-
 def faun_wall():
-    """The corner of the river wall between the bridge's and the lane's: 1.9 m of it, its slab at the height of his."""
+    """(In piper.py's file, with the flute player who sits on this wall.) The corner of the river wall between the bridge's and the lane's: 1.9 m of it, its slab at the height of his."""
     sh = Shape("faun_wall", SEED + 21)
     for row in range(13):
         x, y = -0.95, -2.96 + row * 0.3
@@ -211,60 +181,6 @@ def faun_wall():
             sh.box((x + 0.006, y + 0.006, -0.16), (e - 0.006, y + 0.294, 0.16), sh.jitter(hexc(0x87837A), 0.16, 0.04), skip=("-y", "+y"))
             x = e
     sh.box((-0.97, 0.93, -0.2), (0.97, 1.0, 0.2), GRANITE, vary=0.05)
-    return sh
-
-
-def faun():
-    """He sits facing -z, his knees up and wide, both hands at a flute held out to his right."""
-    sh = Shape("faun", SEED + 1)
-    wall(sh, -2.3, 0.94)
-    seat = 1.0
-    hip = Vector((0, seat + 0.1, 0.32))
-    ball(sh, hip, 0.17, BRONZE, squash=(1.1, 0.72, 1.0))
-    # The trunk leans a little forward: belly, ribs, shoulders
-    sh.tube(hip, (0, seat + 0.36, 0.3), 0.165, 0.185, BRONZE, sides=12)
-    sh.tube((0, seat + 0.36, 0.3), (0, seat + 0.58, 0.26), 0.185, 0.165, sh.jitter(BRONZE, 0.05), sides=12)
-    ball(sh, (0, seat + 0.57, 0.26), 0.165, BRONZE, squash=(1.35, 0.55, 0.9))
-    sh.tube((0, seat + 0.6, 0.25), (0, seat + 0.72, 0.21), 0.055, 0.05, BRONZE)
-    head = Vector((0, seat + 0.81, 0.19))
-    ball(sh, head, 0.105, BRONZE_WORN, rows=7, sides=10, squash=(0.88, 1.12, 1.0))
-    ball(sh, head + Vector((0, 0.045, 0.02)), 0.112, scale(BRONZE, 0.85), rows=6, sides=9, squash=(0.95, 0.9, 1.0), vary=0.16)
-    sh.tube(head + Vector((0, -0.01, -0.09)), head + Vector((0, -0.03, -0.125)), 0.02, 0.012, BRONZE_WORN, sides=5)
-    for s in (-1, 1):
-        sh.tube(head + Vector((s * 0.06, 0.12, -0.03)), head + Vector((s * 0.072, 0.146, -0.034)), 0.02, 0.008, BRONZE_WORN, sides=6)
-        ball(sh, head + Vector((s * 0.095, 0.0, 0.01)), 0.028, BRONZE, rows=4, sides=6, squash=(0.5, 1.2, 0.8))
-    # The flute runs from his mouth out to his right (+x is his right: he looks along -z)
-    lip = head + Vector((0, -0.055, -0.115))
-    sh.tube(lip + Vector((-0.07, 0, 0)), lip + Vector((0.5, -0.02, 0.0)), 0.012, 0.012, scale(BRONZE_WORN, 0.9), sides=6)
-    for shoulder, elbow, hand in (((0.19, seat + 0.57, 0.26), (0.36, seat + 0.36, 0.06), (0.35, lip.y - 0.045, lip.z - 0.03)),
-                                  ((-0.19, seat + 0.57, 0.26), (-0.2, seat + 0.33, 0.02), (0.13, lip.y - 0.045, lip.z - 0.035))):
-        limb(sh, [(shoulder, 0.066), (elbow, 0.046), (hand, 0.031)], BRONZE)
-        ball(sh, hand, 0.042, BRONZE_WORN, rows=4, sides=6, squash=(0.9, 1.3, 0.8))
-        for f in range(4):
-            x = hand[0] - 0.03 + f * 0.02
-            sh.tube((x, hand[1] + 0.02, hand[2] - 0.02), (x, hand[1] + 0.075, hand[2] + 0.01), 0.009, 0.007, BRONZE_WORN, sides=5)
-    # His right leg stands on the step, his left lies across it with the foot on the white stone
-    limb(sh, [((0.1, seat + 0.1, 0.28), 0.1), ((0.3, seat + 0.27, -0.12), 0.072), ((0.13, 0.98, -0.19), 0.066), ((0.02, 0.86, -0.2), 0.042)], BRONZE)
-    limb(sh, [((-0.1, seat + 0.1, 0.28), 0.1), ((-0.22, seat + 0.34, -0.06), 0.072), ((-0.19, 1.1, -0.06), 0.068), ((-0.14, 0.76, -0.1), 0.042)], BRONZE)
-    for heel, toe in (((0.03, 0.85, -0.17), (-0.13, 0.84, -0.27)), ((-0.14, 0.72, -0.08), (-0.18, 0.69, -0.27))):
-        sh.tube(heel, toe, 0.04, 0.032, BRONZE_WORN, sides=7)
-        ball(sh, toe, 0.034, BRONZE_WORN, rows=4, sides=6, squash=(1.3, 0.7, 1.0))
-        ball(sh, heel, 0.042, BRONZE_WORN, rows=4, sides=6)
-    ball(sh, (-0.04, 0.73, -0.24), 0.1, hexc(0xA9A497), rows=6, sides=10, squash=(1.7, 0.75, 0.95), vary=0.04)
-    # The trough of flowers on the wall
-    sh.box((-1.75, 1.0, 0.08), (-1.05, 1.42, 0.42), hexc(0x7A4A2A), vary=0.05, skip=("-y",))
-    sh.box((-1.72, 1.42, 0.11), (-1.08, 1.425, 0.39), hexc(0x33261C), skip=("-y",))
-    for n in range(190):
-        x, z, y = sh.rng.uniform(-1.78, -1.02), sh.rng.uniform(0.04, 0.46), 1.42 + 0.4 * sh.rng.random() ** 1.6
-        colour = sh.jitter(hexc(0x4C6A33), 0.2) if n % 3 else sh.jitter(sh.rng.choice((hexc(0xE2A21E), hexc(0x9478B4))), 0.1)
-        size = 0.055 if n % 3 else 0.045
-        a, lean = sh.rng.uniform(0, 6.28), sh.rng.uniform(0.2, 0.9)
-        u = Vector((math.cos(a), 0, math.sin(a)))
-        w = Vector((-math.sin(a) * lean, math.sqrt(1 - lean * lean), math.cos(a) * lean))
-        c = Vector((x, y, z))
-        out = u.cross(w)
-        for k in (1, -1):
-            sh.face([c - u * size + out * 0.001 * k, c - w * size + out * 0.001 * k, c + u * size + out * 0.001 * k, c + w * size + out * 0.001 * k], colour, out * k)
     return sh
 
 
@@ -966,9 +882,9 @@ if __name__ == "__main__":
     out = os.path.join(common.ASSETS, "places")
     os.makedirs(out, exist_ok=True)
     preview = os.environ.pop("TWISTY_PREVIEW", None)
-    finish(os.path.join(out, "finds.glb"), [frame(), faun(), faun_wall(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), whaleback(), marker(), casemate(), casemate_low(), slabs(), mast("mast_cross", 12), mast("mast_stars", 13), mast("mast_bull", 14)], SEED, BUDGET, reach=0.7)
+    finish(os.path.join(out, "finds.glb"), [frame(), monument(), bunker(), magazine(), garage(), gloves(), kneeler(), airshaft(), gunpit(), sleeper(), hiker(), sitter(), whaleback(), marker(), casemate(), casemate_low(), slabs(), mast("mast_cross", 12), mast("mast_stars", 13), mast("mast_bull", 14)], SEED, BUDGET, reach=0.7)
     if preview:
-        views = {"frame": ((1.2, 1.6, -4.2), (0, 1.35, 0)), "faun": ((1.3, 2.1, -2.8), (-0.2, 1.3, 0.2)), "monument": ((3.0, 2.0, -7.0), (0, 2.0, 0)),
+        views = {"frame": ((1.2, 1.6, -4.2), (0, 1.35, 0)), "monument": ((3.0, 2.0, -7.0), (0, 2.0, 0)),
                  "bunker": ((-3.0, 2.2, -11.5), (0, 1.5, -2)), "magazine": ((2.0, 1.9, -8.0), (0, 1.2, -2)),
                  "garage": ((2.5, 1.7, -11.5), (0, 1.8, 0)), "gloves": ((0.5, 0.7, -1.0), (0, 0, 0)), "kneeler": ((-1.8, 1.1, -1.9), (0, 0.55, -0.1)), "airshaft": ((-30, 4, -46), (0, 14, 0)),
                  "gunpit": ((-3.5, 4.2, -11.0), (0, 0.2, 0)), "sleeper": ((0.8, 1.7, -3.4), (0, 0.6, 0)), "hiker": ((1.6, 1.7, -4.4), (0, 0.9, 0)), "sitter": ((-1.8, 1.3, -2.6), (0, 0.5, 0)), "whaleback": ((-3.5, 2.6, -7.5), (0, 0.3, 0)), "casemate": ((9, 3.2, -24), (0, 1.5, 0)), "casemate_low": ((4, 2.4, -12), (0, 1, 0)), "slabs": ((2.5, 2.6, -11), (0, 0, 0)), "marker": ((-0.8, 0.9, -1.8), (0, 0.35, 0)),

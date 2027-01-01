@@ -153,9 +153,9 @@ class EndShot {
     // clockwise; pitch degrees, down negative), as StopScene.HOLDS. A stop's own data may carry one as `shot`
     static get SHOTS() {
         return Object.freeze({
-            // From the way in, along the yard: the bikes, and the house with the blue shutters over them. The view the search
-            // took looked over a neighbour's roof, and the camera came down through it
-            'gotthard-north-start': Object.freeze({ x: 632.4, z: -495.2, upM: 2.1, bearing: 252, pitch: 0, hfov: 62 }),
+            // High over the way in: the bikes in the yard, the house with the blue shutters, the church's red dome and the
+            // valley past them. The view the search took looked over a neighbour's roof
+            'gotthard-north-start': Object.freeze({ x: 645, z: -505, upM: 9, bearing: 229, pitch: -6, hfov: 68 }),
             // From the yard: the bikes before the timber house, and the village past them. In the rain nothing far off is there
             // to show, and the search looked over the house's roof from behind with the bikes as specks
             'innertkirchen-guttannen-end': Object.freeze({ x: -22808, z: -2348.5, upM: 3.2, bearing: 256, pitch: -4, hfov: 60 }),

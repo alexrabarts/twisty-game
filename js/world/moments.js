@@ -23,7 +23,6 @@ class Moments {
         return Object.freeze({
             'gotthard-north': [selfie, flowers],
             tremola: [flowers],
-            'lookout-andermatt': [Object.freeze({ kind: 'site', site: 'gardenBeer', eye: [-9.6, 13.7, 1.7], to: [-9.2, 14.1, 1.65], aim: [-6.4, 17, 1.25], hfov: 56, s: 3.8, riders: [[-7.3, 18.3, 'toast'], [-5.4, 18.1, 'toast']] })],
             'andermatt-goeschenen': [stretch, selfie],
             'goeschenen-susten': [visor, selfie],
             'susten-gadmen': [stretch],
@@ -146,11 +145,12 @@ class Moments {
         return [me, ...riders.filter(r => r !== me).sort((a, b) => far(a) - far(b))].filter(r => r && r.stood && r.bike.rider && r.bike.arms && r.bike.legs);
     }
 
-    // A rider to (x, z), turned to `heading`, in an act: its limbs are set by pose() each frame
-    move(r, x, z, heading, act, lead = true) {
+    // A rider to (x, z), turned to `heading`, in an act: its limbs are set by pose() each frame. `y`: what it stands or
+    // sits on, where that is not the ground
+    move(r, x, z, heading, act, lead = true, y = null) {
         const { bike } = r, rider = bike.rider, group = r.player ? bike.group : bike.bikeGroup;
         const limbs = [-1, 1].map(side => ({ side, leg: bike.legs[side], arm: bike.arms[side] }));
-        const m = { r, rider, group, limbs, act, lead, x, z, heading, position: rider.position.clone(), quaternion: rider.quaternion.clone(), visor: bike.visor ? { position: bike.visor.position.clone(), rotation: bike.visor.rotation.clone() } : null };
+        const m = { r, rider, group, limbs, act, lead, x, z, y, heading, position: rider.position.clone(), quaternion: rider.quaternion.clone(), visor: bike.visor ? { position: bike.visor.position.clone(), rotation: bike.visor.rotation.clone() } : null };
         if (act === 'toast') m.bare = Moments.bare(bike, r.player ? 0 : 1 + this.stood.indexOf(r));
         (this.moved = this.moved || []).push(m);
         this.pose(m, 0);
@@ -159,7 +159,7 @@ class Moments {
 
     pose(m, t) {
         const { rider, group, act, r } = m, lean = (r.bike.riderSpec && r.bike.riderSpec.torsoLean) || 0, sits = act === 'sit';
-        const y = this.groundY(m.x, m.z);
+        const y = m.y === null ? this.groundY(m.x, m.z) : m.y;
         group.updateMatrixWorld(true);
         const upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean - (sits ? -0.35 : act === 'stretch' ? 0.12 * Moments.ease(Math.min(1, t / 1.3)) : 0), 0, 0));
         rider.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), m.heading - group.rotation.y).multiply(upright);
@@ -207,7 +207,8 @@ class Moments {
             into.copy(helmet.matrixWorld).invert().multiply(o.matrixWorld);
             for (let i = 0; i < n; i += 3) {
                 const ids = [0, 1, 2].map(k => (index ? index.getX(i + k) : i + k));
-                if (!ids.every(k => at.fromBufferAttribute(p, k).applyMatrix4(into).length() < rim && at.y > -0.15)) kept.push(...ids);
+                // (a peak reaches further out, above the middle of the helmet: it hung over the bare head)
+                if (!ids.every(k => { const far = at.fromBufferAttribute(p, k).applyMatrix4(into).length(); return (far < rim && at.y > -0.15) || (far < 0.34 && at.y > 0); })) kept.push(...ids);
             }
             if (kept.length === n || g.groups.length) return;
             const less = new THREE.BufferGeometry();

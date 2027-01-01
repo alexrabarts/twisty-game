@@ -17,7 +17,7 @@ class WorldSights {
     // A house's fine level is drawn within this, its plain one (`<node>_far` in the file) past it
     static get FAR_M() { return 300; }
 
-    // By name: {stages, asset, x, z, yaw, solids: [{x, z, along, across, label}], plots: boxes no tree stands in,
+    // By name: {stages, asset, x, z, yaw, solids: [{x, z, along, across, label}], plots: boxes no tree stands in, lawns: boxes no tall grass stands in,
     // pieces: [[node, x, z, turn, up]]}: `up` metres over the ground, 0 where it is left out. `solids` and `plots` in the site's frame, along its z
     static get SITES() {
         return Object.freeze({
@@ -57,8 +57,9 @@ class WorldSights {
                     { x: 14.7, z: 25.85, along: 6.45, across: 17.2, label: 'building' }, { x: 10.4, z: 33.5, along: 9, across: 7.4, label: 'building' }, { x: 15.15, z: 41.25, along: 6.5, across: 31.7, label: 'building' }
                 ],
                 plots: [{ x: 3.9, z: 8, along: 17, across: 24 }, { x: 0, z: 17, along: 10, across: 14 }, { x: 15.1, z: 34, along: 21, across: 31 }, { x: 15.9, z: -14.1, along: 5, across: 5 }],
+                lawns: [{ x: -0.5, z: 19, along: 14, across: 19 }],
                 pieces: [
-                    ['lodge', 0, 0, 0], ['pavilion', 6.1, 22.65, 0], ['pingpong', 4.6, 19.6, 0.12], ['fondue', -3.2, 15.2, 0.3], ['rose', 1.4, 20.6, 0.8]
+                    ['lodge', 0, 0, 0], ['pavilion', 6.1, 22.65, 0], ['pingpong', 4.6, 19.6, 0.12], ['rose', 1.4, 20.6, 0.8]
                 ]
             }),
             // The end of the tour, from the photos of the Val Medel: the hall's front with its door of twelve leaves and the
@@ -125,11 +126,11 @@ class WorldSights {
                 x: -13583.5, z: 6726.2, yaw: -1.117, reachM: 6, plots: [{ x: 0, z: 0, along: 7, across: 6 }], pieces: [['frame', 0, 0, 0]]
             }),
             // The bronze flute player in Andermatt, on the river's wall at the corner of the bridge, where the lane leaves
-            // along the water (the tourist office's own position, and the photos'). He sits on the wall the lane has
+            // along the water (the tourist office's own position, and the photos'; tools/blender/piper.py). He sits on the wall the lane has
             // there, so his height is the wall's (`y`) and not the land's, which falls to the river under it
             faun: Object.freeze({
-                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'hospental-oberalp'], asset: 'assets/places/finds.glb',
-                x: 755.25, y: 1446.82, z: -381.19, yaw: Math.PI + 0.183, reachM: 6, solids: [{ x: -0.68, z: 0.05, along: 0.8, across: 3.24, label: 'wall' }], plots: [{ x: -0.7, z: -0.5, along: 3, across: 5 }], pieces: [['faun', 0, 0, 0], ['faun_wall', 1.336, 1.02, -4.153]]
+                stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'hospental-oberalp'], asset: 'assets/places/faun.glb',
+                x: 755.25, y: 1446.82, z: -381.19, yaw: Math.PI + 0.183, reachM: 6, solids: [{ x: -0.68, z: 0.05, along: 0.8, across: 3.24, label: 'wall' }], plots: [{ x: -0.7, z: -0.5, along: 3, across: 5 }], pieces: [['statue', 0, 0, 0], ['faun', 0, 0, 0], ['faun_wall', 1.336, 1.02, -4.153]]
             }),
             // The dark robed figure on its plinth, on the grass of the Gotthard's summit, on slabs of pale granite, with the
             // old fort's low turf-roofed barracks behind
@@ -162,11 +163,11 @@ class WorldSights {
             // table there, and on the empty tables here
             gardenBeer: Object.freeze({
                 stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'hospental-oberalp'], asset: 'assets/places/stand.glb', x: 598.2, z: -493.46, yaw: -1.08, reachM: 0,
-                pieces: [['picnic', -6.4, 17.2, 0.2], ['beer', -6.7, 17.1, 0.4, 0.74], ['beer', -6.0, 17.3, 2.6, 0.74]]
+                pieces: [['picnic', -6.4, 17.2, 0.2], ['beer', -6.7, 17.1, 0.4, 0.74], ['beer_set', -6.7, 17.1, 0.4, 0.74], ['beer', -6.0, 17.3, 2.6, 0.74], ['beer_set', -6.0, 17.3, 2.6, 0.74]]
             }),
             terraceBeer: Object.freeze({
                 stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen', 'innertkirchen-iseltwald', 'scheidegg-innertkirchen'], asset: 'assets/places/stand.glb', x: -27526.35, z: -8072.6, yaw: 2.826, reachM: 0,
-                pieces: [['beer', -4.9, -4.95, 0.2, 0.756], ['beer', -0.35, -7.15, 2.4, 0.756], ['beer', 13.2, -2.75, 1.1, 0.756]]
+                pieces: [['beer', -4.9, -4.95, 0.2, 0.756], ['beer_set', -4.9, -4.95, 0.2, 0.756], ['beer', -0.35, -7.15, 2.4, 0.756], ['beer_set', -0.35, -7.15, 2.4, 0.756], ['beer', 13.2, -2.75, 1.1, 0.756], ['beer_set', 13.2, -2.75, 1.1, 0.756]]
             }),
             // A cyclist who rests off the road on the Susten, below the pass
             cyclist: Object.freeze({
@@ -251,17 +252,17 @@ class WorldSights {
     // What of a small piece the bike runs into, in its own frame: [along (z), across (x), label]
     static get PIECES() {
         return Object.freeze({
-            table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], pingpong: [1.6, 2.8, 'table'], fondue: [0.9, 1.5, 'table'],
-            frame: [0.24, 1.42, 'sign'], faun: null, faun_wall: [0.4, 1.9, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'], casemate: [8, 26.4, 'wall'], casemate_low: [5, 9.4, 'wall'], slabs: null,
+            table: [0.9, 1.6, 'table'], table_bare: [0.9, 1.6, 'table'], olive: [0.84, 0.84, 'plant pot'], palm: [0.6, 0.6, 'plant pot'], pingpong: [1.6, 2.8, 'table'],
+            frame: [0.24, 1.42, 'sign'], faun: null, statue: null, faun_wall: [0.4, 1.9, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'], casemate: [8, 26.4, 'wall'], casemate_low: [5, 9.4, 'wall'], slabs: null,
             kneeler: [1, 0.7, 'rider'], sleeper: [1, 2.6, 'bench'], hiker: [1.2, 1.2, 'stone'], sitter: [0.8, 0.8, 'stone'], whaleback: [2.3, 5.8, 'stone'], marker: [0.3, 0.3, 'stone'], cyclist: [1.7, 0.5, 'cyclist'], crane_mast: [5.2, 5.2, 'crane'], crane_top: null, site_fence: [0.7, 10.8, 'fence'], stock_fence: [0.4, 10.9, 'fence'], mast_cross: [0.2, 0.2, 'flag mast'], mast_stars: [0.2, 0.2, 'flag mast'], mast_bull: [0.2, 0.2, 'flag mast'],
-            gunpit: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], cairn: [1.1, 1.1, 'cairn'], post: [0.3, 0.3, 'signpost'], picnic: [1.6, 1.8, 'table'], beer: null, firewood: [0.5, 2.4, 'firewood'],
+            gunpit: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], cairn: [1.1, 1.1, 'cairn'], post: [0.3, 0.3, 'signpost'], picnic: [1.6, 1.8, 'table'], beer: null, beer_set: null, firewood: [0.5, 2.4, 'firewood'],
             garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
             parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null, timber_house: null,
             swan: null, boat_bench: [1.1, 2.6, 'bench'], shore: null, walnut: [0.6, 0.6, 'tree'], napper: [0.6, 2, 'rider'], street_flags: null, grid_pad: null,
             front: null, leaf: null, pad: null, net: null, chalet: null, steel_post: [1.24, 1.24, 'post'], shot_sign: [0.2, 0.2, 'sign']
         });
     }
-    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'fondue', 'rose', 'frame', 'faun', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'firewood', 'sign', 'lamp', 'board', 'steel_post', 'shot_sign', 'swan', 'boat_bench', 'napper']); }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'rose', 'frame', 'faun', 'statue', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'beer_set', 'firewood', 'sign', 'lamp', 'board', 'steel_post', 'shot_sign', 'swan', 'boat_bench', 'napper']); }
 
     // How far before its front (its -z) a house is set on the ground: it is as wide as the slope it stands on
     static get FOOT() { return Object.freeze({ front: 1.5, chalet: 1.2, hotel: 3.4, lodge: 2.8, arcade: 0.8, shingled: 0.8, planked: 0.8, rusted: 0.8, airshaft: 14, timber_house: 1.5 }); }
@@ -294,6 +295,11 @@ class WorldSights {
     // The boxes no tree, rock or tuft of the scenery may stand in, for a stage
     static plotsOf(stage) {
         return WorldSights.sitesOf(stage).flatMap(site => (site.plots || []).map(p => WorldSights.box(site, p)));
+    }
+
+    // Its kept lawns: no tall grass, flower or stone stands there
+    static lawnsOf(stage) {
+        return WorldSights.sitesOf(stage).flatMap(site => (site.lawns || []).map(p => WorldSights.box(site, p)));
     }
 
     // The solids of a stage's sites: its houses, and its tables and pots where they stand
