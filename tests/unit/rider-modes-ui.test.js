@@ -212,6 +212,15 @@ describe('the HUD\'s tag and the key in a ride', () => {
         expect(tag()).toEqual([before.name, before.tone]);
 
         game.vehicle.speed = 0;
+        // (in debug mode the same key has the car out in a world's ride, and the mode stays)
+        window.DriveCar = { KEY: RiderModes.STEP_KEY };
+        window.Game = { debugEnabled: () => true };
+        game.worldRun = {};
+        press(RiderModes.STEP_KEY);
+        expect(RiderModes.get()).toBe(before);
+        delete window.DriveCar;
+        delete window.Game;
+        game.worldRun = null;
         press(RiderModes.STEP_KEY);
         const stepped = after(before.id);
         expect(RiderModes.get()).toBe(stepped);

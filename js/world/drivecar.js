@@ -37,7 +37,11 @@ class CarPhysics {
             lock: 110, lockShare: 0.45,
             // The front wheels: the most they turn, how fast (rad/s), and how long the hands take to ask for all the grip
             // the front has, at a walk and at speed, and to let go of it (s)
-            steerMost: 0.72, steerRate: 7, askS: [0.2, 0.32], letGoS: 0.18,
+            steerMost: 0.72, steerRate: 7, askS: [0.1, 0.18], letGoS: 0.14,
+            // The throttle drives the rear wheels alone, so it takes nothing from the front tyres but the weight it lifts off
+            // them. That alone took 14 % of the turn at half throttle, and the car felt slow to turn: this share of the loss
+            // is given back at half throttle and at all of it (more there, and every bend on full throttle is a slide)
+            nose: [0.9, 0.1],
             // The slide the driver holds with the lock on, and with it off (rad), below `slowMs` and over `fastMs`
             tail: { slowMs: 15, fastMs: 38, turned: [0.52, 0.1], straight: [0.16, 0.05] },
             // Without the help (CarPhysics.free, the rider mode Track): the lock a key gives past what the front tyres can use
@@ -274,9 +278,10 @@ class CarPhysics {
         }
         const drive = engine * ratio * C.keep / 2, tied = open || slips ? 0 : C.engineTurn * ratio * ratio / 2;
         // (without the help the throttle takes side grip from the rear in a bend: that is how the tail is brought out by hand)
-        const gives = this.free ? C.free.loose * throttle * Math.min(1, Math.abs(this.ask)) * Math.max(0, Math.min(1, (38 - v) / 18)) : 0;
+        const gives = (this.free ? C.free.loose : 0) * throttle * Math.min(1, Math.abs(this.ask)) * Math.max(0, Math.min(1, (38 - v) / 18));
         const lock = Math.max(-1, Math.min(1, (W[3].spin - W[2].spin) * C.lock / (Math.abs(drive) * C.lockShare + 90))) * (Math.abs(drive) * C.lockShare + 90);
 
+        const nose = W[0].load + W[1].load, rest = W[0].rest + W[1].rest, kept = nose > rest * 0.4 && this.gear > 0 ? 1 + (throttle < 0.5 ? C.nose[0] * throttle * 2 : C.nose[0] + (C.nose[1] - C.nose[0]) * (throttle * 2 - 1)) * Math.max(0, Math.min(0.6, rest / nose - 1)) : 1;
         W.forEach((w, i) => {
             const steer = w.axle ? 0 : this.steer, c = Math.cos(steer), s = Math.sin(steer);
             const vl = this.vs + this.turn * w.z, vf = this.vf - this.turn * w.x, along = vf * c + vl * s, side = vl * c - vf * s;
@@ -285,7 +290,7 @@ class CarPhysics {
             // (one curve for the whole slip: it rises to the most the tyre has at 1 and falls away past it)
             const most = has(w);
             const pull = slip > 1e-6 ? Math.sin(C.shape * Math.atan(Math.tan(Math.PI / 2 / C.shape) * slip)) / slip * most : 0;
-            const both = brake * Math.min(1, Math.abs(this.ask)), bite = sx * along < 0 ? 1 + (C.bite - 1) * brake + C.keen[1] * both : 1, keen = 1 + C.keen[0] * both, fx = pull * sx * bite, fy = pull * sy * keen * (w.axle ? 1 - gives : 1);
+            const both = brake * Math.min(1, Math.abs(this.ask)), bite = sx * along < 0 ? 1 + (C.bite - 1) * brake + C.keen[1] * both : 1, keen = 1 + C.keen[0] * both, fx = pull * sx * bite, fy = pull * sy * keen * (w.axle ? 1 - gives : kept);
             w.slip = Math.sign(sx) * Math.abs(sx);
             w.slides = slip;
 

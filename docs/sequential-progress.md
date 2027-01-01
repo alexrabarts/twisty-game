@@ -5217,3 +5217,10 @@ The owner: a model of an old four-door family saloon, and "a bit less body roll"
 - `saloon00` is traced from a side and a front drawing; the side was 3 % too tall against the real height and was corrected first. The drawing has no rear view: the boot, the lamps' shape from behind and the plate are from memory.
 - Its 4 % of the traffic on a pass (6 % in a valley) came from the hatchbacks, estates, vans and the later saloon. That changes each leg's fixed draw of traffic.
 - Anti-roll bars [37, 24.5] kN/m (21, 9): 1.2 degrees at 0.8 g (1.7). Twice the old bars alone moved the balance to the front and took the slide away.
+
+## The car to drive turns in faster, and the throttle costs it less (2027-01-01)
+
+The owner: a rear-wheel drive does not share the front tyres' grip between steering and throttle, "is that why they feel sluggish to turn?"
+
+- The throttle was on the rear tyres alone already; only the brakes share the front grip. But it lifted weight off the front wheels, and at 60 km/h half throttle turned 14 % less than none. Most of that is given back (`nose`): 6 % less now. At full throttle only a little is, because more made every bend a slide of 20 degrees and over.
+- All of the lock is asked for in 0.1 to 0.18 s (0.2 to 0.32).

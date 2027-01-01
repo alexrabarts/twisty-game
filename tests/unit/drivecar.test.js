@@ -88,6 +88,21 @@ describe('in a bend', () => {
         expect(fourth).toBeLessThan(8);
     });
 
+    // The player: the throttle of a rear-wheel drive takes nothing from the tyres that steer. Only the weight it lifts does
+    test.each([60, 80, 100])('at %d km/h half throttle leaves the turn nearly what it is without, and the lock comes on at once', (kmh) => {
+        const turns = (throttle) => {
+            let most = 0, half = null;
+            const g = [];
+            drive(car({ speed: kmh / KMH }), 1.5, () => ({ steer: 1, throttle }), (t, at) => { g.push(at.vf * at.turn); });
+            most = Math.max(...g);
+            half = g.findIndex(each => each > most / 2) * DT;
+            return { most, half };
+        };
+        const off = turns(0), on = turns(0.5);
+        expect(on.most / off.most).toBeGreaterThan(0.9);
+        expect(on.half).toBeLessThan(0.14);
+    });
+
     test('it takes both: half the lock, or half the throttle, and it grips', () => {
         expect(slides(8, { steer: 0.5 }).most).toBeLessThan(10);
         expect(slides(8, { throttle: 0.45 }).most).toBeLessThan(8);
