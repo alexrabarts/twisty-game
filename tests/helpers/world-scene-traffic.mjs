@@ -96,6 +96,8 @@ export async function sceneTraffic(id) {
                     for (const [v, w] of boxes) if (Traffic.overlap(w, b) > 0) out.problems.push(`${speed} m/s run ${run}: bike ${k} in a ${v.vehicleKind || 'cyclist'} at ${(f / hz).toFixed(1)} s`);
                 }
                 for (let i = 0; i < boxes.length; i++) for (let j = 0; j < i; j++) if (near.includes(boxes[i][0]) && near.includes(boxes[j][0]) && Traffic.overlap(boxes[i][1], boxes[j][1]) > 0.05) out.cars = (out.cars || 0) + 1;
+                // (from one frame it is drawn in to the next: one that was out of sight in between has driven on)
+                for (const v of last.keys()) if (!boxes.some(b => b[0] === v)) last.delete(v);
                 for (const [v, w] of boxes) {
                     const q = last.get(v);
                     if (q && Math.hypot(q.x - w.x, q.z - w.z) > 1.6) out.problems.push(`${speed} m/s run ${run}: a ${v.vehicleKind || 'cyclist'} jumps ${Math.hypot(q.x - w.x, q.z - w.z).toFixed(1)} m at ${(f / hz).toFixed(1)} s`);

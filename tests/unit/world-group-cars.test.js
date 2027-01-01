@@ -13,6 +13,10 @@ import { groupRide } from '../helpers/world-group.js';
 
 const game = loadGame(undefined, []);
 const { THREE, Traffic, WorldEnvironment, CHARACTERS } = game;
+// (about a third of a pass's cars are sports cars since 2026-12-31, quicker than the group: nobody sits behind one, so they
+// leave too few to go by. Every driver here is an everyday one)
+const kindOf = Traffic.kindOf;
+Traffic.kindOf = (...args) => { const kind = kindOf.apply(Traffic, args); return Traffic.KINDS[kind].fast ? 'saloon05' : kind; };
 const SECONDS = 250;
 // A bike this close behind another, or behind a car, is in its queue (m)
 const QUEUE_M = 40;
