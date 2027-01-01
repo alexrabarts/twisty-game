@@ -111,6 +111,30 @@ describe('the ground holds the bike while its curve asks no more than gravity', 
     });
 });
 
+// The owner (2026-12-31): "check gravity. we seem to be able to get too much air up slopes too easily". The bike kept its
+// speed over the map as the land steepened, so a 45 degree bank at 28 m/s threw it at 38 m/s: 34 m of air
+describe('a bank turns speed into height and makes none', () => {
+    // A bank `rise` m high at `slope`, its foot rounded over `foot` m, with flat land on top
+    const bank = (slope, foot, rise = 4) => z => z < 100 ? 0 : Math.min(rise, z < 100 + foot ? slope * (z - 100) ** 2 / (2 * foot) : slope * (z - 100 - foot / 2));
+    const thrown = (slope, foot, speed) => {
+        const r = ride(world(bank(slope, foot)), speed, { to: 108 + foot + 4 / slope, setup: v => { v.worldCrash = () => {}; const update = v.update.bind(v); v.update = (dt, steer, throttle, ...rest) => update(dt, steer, 0, ...rest); } });
+        const f = r.flights[0], foot0 = r.steps.filter(q => q.z < 99).pop();
+        return { top: Math.max(...r.steps.map(q => q.y + (q.air && q.vy > 0 ? q.vy ** 2 / (2 * AIR.gravity) : 0))) - BASE, entry: foot0.speed, total: f ? Math.hypot(f.speed, f.vy) : 0 };
+    };
+
+    test.each([[0.67, 15], [0.67, 28], [1, 15], [1, 28], [1.4, 20], [1.4, 28]])('slope %d at %d m/s: never faster off the top than at the foot, nor higher than that speed reaches', (slope, speed) => {
+        for (const foot of [0.5, 6]) {
+            const r = thrown(slope, foot, speed);
+            expect(r.total).toBeLessThan(r.entry);
+            expect(r.top).toBeLessThan(r.entry ** 2 / (2 * AIR.gravity));
+        }
+    });
+
+    test('a sharp foot costs more of the speed than a rounded one', () => {
+        expect(thrown(1, 0.5, 20).total).toBeLessThan(thrown(1, 8, 20).total - 0.5);
+    });
+});
+
 describe('a kicker throws the bike at speed and not at a crawl', () => {
     const env = world(kicker());
 
@@ -165,7 +189,8 @@ describe('a kicker throws the bike at speed and not at a crawl', () => {
         const time = f.path.length * DT;
         expect(time).toBeGreaterThan(3);
         expect(f.path[f.path.length - 1].z - f.z).toBeGreaterThan(100);
-        expect(Math.max(...f.path.map(p => p.y)) - BASE).toBeGreaterThan(30);
+        // (30 m while a ramp's sharp foot cost no speed)
+        expect(Math.max(...f.path.map(p => p.y)) - BASE).toBeGreaterThan(25);
     });
 
     test('the same ride twice is the same to the last bit', () => {

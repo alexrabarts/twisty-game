@@ -99,11 +99,36 @@ describe('the damage', () => {
         expect(back).toBeCloseTo(-2, 6);
     });
 
-    test('takes a lamp near the hit off, once', () => {
-        const { root, lamp } = box(), body = new Damage.Body(root);
-        expect(body.hit({ ...hit, parts: 3 }).loose).toHaveLength(1);
+    // The owner (2026-12-31): "make light lenses crack and shatter rather than fall off whole. don't illuminate any pieces
+    // that fall off"
+    test('a lamp near a hard hit shatters where it is, once, and does not come off whole', () => {
+        const { root, lamp } = box(), body = new Damage.Body(root), first = body.hit({ ...hit, parts: 3 });
+        expect(first.loose).toHaveLength(0);
+        expect(first.broken).toHaveLength(1);
+        expect(first.broken[0].tint).toBe(Damage.TINTS.clear);
+        // (from where the dented panel carried it)
+        expect(first.broken[0].at.distanceTo(new THREE.Vector3(0.3, 0, 2.03))).toBeLessThan(hit.depth);
+        // (the lens is gone, and a dark socket that gives no light is in its place)
         expect(lamp.geometry.index.count).toBe(0);
-        expect(body.hit({ ...hit, parts: 3 }).loose).toHaveLength(0);
+        expect(lamp.children.map(o => o.material.name)).toEqual(['broken_lamp']);
+        expect(lamp.children[0].material.emissive.getHex()).toBe(0);
+        expect(body.hit({ ...hit, parts: 3 }).broken).toHaveLength(0);
+    });
+
+    test('a lamp near a light knock cracks and stays', () => {
+        const { root, lamp } = box(), { loose, broken } = new Damage.Body(root).hit({ ...hit, depth: 0.03, parts: 3 });
+        expect([loose.length, broken.length]).toEqual([0, 0]);
+        expect(lamp.geometry.index.count).toBeGreaterThanOrEqual(36);
+        expect(lamp.children.map(o => o.material.name)).toEqual(['cracks']);
+    });
+
+    test('a part that glows on the vehicle does not once it is off, and the vehicle keeps its own finish', () => {
+        const { root, lamp } = box(), glow = new THREE.MeshStandardMaterial({ emissive: 0xff8800, emissiveIntensity: 2 });
+        lamp.material = Object.assign(glow, { name: 'panel_lit' });
+        const { loose } = new Damage.Body(root).hit({ ...hit, parts: 3 });
+        expect(loose).toHaveLength(1);
+        expect(loose[0].children[0].material.emissive.getHex()).toBe(0);
+        expect(glow.emissive.getHex()).toBe(0xff8800);
     });
 
     test('undo gives back the very same model', () => {
@@ -115,7 +140,7 @@ describe('the damage', () => {
         expect([mesh.geometry, lamp.geometry]).toEqual(was);
         expect(mesh.geometry).toBe(was[0]);
         expect(Array.from(mesh.geometry.attributes.position.array)).toEqual(numbers);
-        expect(mesh.children).toHaveLength(0);
+        expect([...mesh.children, ...lamp.children]).toHaveLength(0);
     });
 });
 
