@@ -5565,3 +5565,13 @@ The owner: "if i steer sideways mid air with the mtb then do a whip", and "the t
 - Steered in the air the rear is flicked out up to 68 degrees with the bicycle laid over, and it is home before the wheels touch. Drawn only, so no landing changes. A full hop of 0.86 m has over 30 degrees, a small one less.
 - The trail draws the tyres along its line (`TrailWorks.draws`). Four strengths were ridden by a rider with keys and a delay; the numbers of the one kept are in `.agent/system/handling.md`.
 - Not tried by hand, on a phone or with a controller.
+
+## Solid timber, rarer whips and a standing start on the trail (2027-01-01)
+
+The owner: "the features like berms and boardwalks don't seem to have a collider. i just ride through them. also the whip happens too easily. reserve it for a minimum amount of air/height? start the trail from a standstill."
+
+- The works were in the height the bicycle rides on, so along the trail it stood on them. From the side nothing stopped it under 0.9 m: it went through the edge of a plank deck and came up inside. Now every kind of deck was met from both sides at 6 to 11 m/s: it slides along the edge or falls, and is never inside the timber.
+- A berm only lifted the bicycle, and a fast one went over the top. It turns the rider now, by how fast they run up it. Ridden up at a right angle a bicycle still goes over.
+- The whip needs 0.75 s of air and 1 m of height. Of 24 features on the first 1.6 km the two kickers and the high drop give one, at 8 and 11 m/s. The test of a whip from a hop is now one of a big jump, and the highest hop is tested to give none.
+- The trail starts at 0 km/h with a foot on the ground, also after a restart, and the clock waits for the first move.
+- Where an earth heap's side meets its top the tyre still cuts the corner by up to 0.45 m when crossed square. Not tried by hand, on a phone or with a controller.

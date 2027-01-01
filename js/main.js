@@ -557,7 +557,7 @@ class Game {
         this.vehicle.position.set(start.x, start.y, start.z);
         this.vehicle.yawAngle = start.heading;
         // (a bike parked in a bay stands: the ride's rolling start is for a bike put down on the road)
-        if (start.inBay) this.vehicle.speed = 0;
+        if (start.inBay || this.environment.trail) this.vehicle.speed = 0;
         this.vehicle.findNearestRoadSegment();
         // The ground under the first frame is here before the bike is
         if (bar) await this.environment.streamer.settleShown(start, this.environment.startS, (step, share) => bar.at(step, share), LoadBar.frame, LoadBar.SLICE_MS);
@@ -677,7 +677,8 @@ class Game {
         for (const part of [this.environment.placeMesh, this.environment.carPark, this.farmyard, this.environment.trail]) if (part && part.mend) part.mend();
         Barrier.mend(this.environment.scenery);
         this.worldRun.begin(this.environment.startS);
-        this.worldStartHeld = !!start.inBay;
+        // (a mountain bike trail starts from a stand on its line, and the clock with the first turn of the cranks)
+        this.worldStartHeld = !!start.inBay || !!this.environment.trail;
         this.worldStartMoved = false;
         if (this.environment.guide) this.environment.guide.held = this.worldStartHeld;
         this.lastCheckpointPosition = new THREE.Vector3(start.x, start.y, start.z);
@@ -1772,7 +1773,7 @@ class Game {
             const startPos = this.environment.startPosition();
             this.vehicle.position.set(startPos.x, startPos.y, startPos.z);
             this.vehicle.yawAngle = startPos.heading;
-            if (startPos.inBay) this.vehicle.speed = 0;
+            if (startPos.inBay || this.environment.trail) this.vehicle.speed = 0;
             // Re-sync segment tracking with the teleported position so the
             // windowed wall/elevation searches don't use a stale index
             this.vehicle.findNearestRoadSegment();
@@ -5201,7 +5202,8 @@ class Game {
                 this.startTime = this.now();
             }
             if (!this.worldStartMoved) this.startTime = this.now();
-            if (!this.roaming && !LegStart.joined(projection)) return;
+            // (a ride that goes where it likes joins it with its first move)
+            if (this.roaming ? !this.worldStartMoved : !LegStart.joined(projection)) return;
             this.worldStartHeld = false;
             this.environment.guide.held = false;
             this.worldRun.reset(projection.s);

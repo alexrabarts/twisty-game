@@ -69,6 +69,36 @@ describe('the Oberalp trail', () => {
         expect(Math.abs(at(0, 0.3, 1))).toBe(0);
     });
 
+    test('timber stops a wheel at its side and its end, and never one on top of it', () => {
+        const at = (kind) => trail.list.find(f => f.kind === kind && !f.earth);
+        for (const kind of ['boards', 'drop']) {
+            const f = at(kind), s = f.s1 - 1.5, road = trail.place(s), top = road.y + f.h(s - f.s0, road.y);
+            for (const side of [-1, 1]) {
+                const hit = trail.edgeAt(s, side * f.half, road.y), left = { x: Math.cos(road.heading), z: -Math.sin(road.heading) };
+                expect(hit.nx * left.x + hit.nz * left.z).toBeCloseTo(side, 5);
+                expect(trail.edgeAt(s, side * f.half, top)).toBe(null);
+                expect(trail.edgeAt(s, side * (f.half + 0.5), road.y)).toBe(null);
+            }
+        }
+        const drop = at('drop'), s = drop.s1 - 0.1, road = trail.place(s), face = trail.edgeAt(s, 0, road.y);
+        expect(face.nx * Math.sin(road.heading) + face.nz * Math.cos(road.heading)).toBeCloseTo(1, 5);
+        const [from, to] = trail.bridges()[0], mid = (from + to) / 2, deck = trail.place(mid), out = { x: Math.cos(deck.heading), z: -Math.sin(deck.heading) };
+        const rail = (u, up = 0) => trail.edgeAt(mid, u, deck.y + up), way = (hit) => Math.sign(hit.nx * out.x + hit.nz * out.z);
+        expect([way(rail(1)), way(rail(-1)), way(rail(1.3)), rail(0.5), rail(1, 1.2)]).toEqual([-1, 1, 1, null, null]);
+        const table = trail.list.find(f => f.kind === 'table');
+        expect(trail.edgeAt((table.s0 + table.s1) / 2, table.half, trail.place((table.s0 + table.s1) / 2).y)).toBe(null);
+    });
+
+    test('a berm turns a rider who runs up it back down, harder the faster, and the flat turns nobody', () => {
+        const f = trail.list.find(k => k.kind === 'berm'), s = (f.s0 + f.s1) / 2, yaw = trail.place(s).heading;
+        const loc = (lateral) => { const p = trail.place(s, lateral); return env.route.project(p.x, p.z, null, {}); };
+        const on = loc(f.outer * 1.8), slow = trail.turnAt(on, 6, yaw + f.outer * 0.3) * f.outer, fast = trail.turnAt(on, 12, yaw + f.outer * 0.3) * f.outer;
+        expect(slow).toBeLessThan(-0.5);
+        expect(fast).toBeLessThan(slow);
+        expect(trail.turnAt(loc(0), 12, yaw)).toBeCloseTo(0, 5);
+        expect(trail.turnAt(on, 12, yaw)).toBeCloseTo(0, 1);
+    });
+
     test('no road leg has a trail', () => {
         expect(TrailWorks.row({ id: 'airolo-lookout' })).toBe(null);
     });
