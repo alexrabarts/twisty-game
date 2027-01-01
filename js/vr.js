@@ -1,6 +1,6 @@
 // VrRide: a leg ridden in a headset (WebXR), sitting on the bike in first person. The Quest's browser is the target.
 //
-// "Enter VR" shows on a ride where the browser has a headset. The session drives Game.animate in place of the page's own
+// "Enter VR" shows on a ride where the browser has a headset, and never on a phone. The session drives Game.animate in place of the page's own
 // frames, and Graphics.render hands the last draw to VrRide.draw. The scene is drawn straight to the headset by the path
 // for devices without a float target (Graphics.postEnabled false): bloom, haze passes, mirrors in the lakes and rain on
 // the visor would each be drawn over both eyes, and a headset has about 14 ms for a frame.
@@ -23,6 +23,14 @@ class VrRide {
     static get possible() { return typeof navigator !== 'undefined' && !!navigator.xr; }
 
     static get headsetBrowser() { return typeof navigator !== 'undefined' && /OculusBrowser/.test(navigator.userAgent || ''); }
+
+    // A phone or a tablet. Chrome on Android says it has a headset (it means a cardboard viewer), and a headset's own
+    // browser has Android in its name too
+    static get phone() {
+        if (typeof navigator === 'undefined') return false;
+        const name = navigator.userAgent || '';
+        return /Android|iPhone|iPad|iPod|Mobile/.test(name) && !/OculusBrowser|PicoBrowser|Wolvic/.test(name);
+    }
 
     // The canvas for a renderer that a headset may use: three makes the headset's picture with the samples and the depth
     // the page's canvas has, and the game's canvas has neither (its scene is drawn to a target of its own)
@@ -75,7 +83,7 @@ class VrRide {
         this.held = {};
         this.dark = 0;
         this.input = null;
-        if (VrRide.possible) this.offer();
+        if (VrRide.possible && !VrRide.phone) this.offer();
     }
 
     get on() { return !!this.session; }
