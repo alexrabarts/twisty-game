@@ -82,7 +82,8 @@ class RailMesh {
         }));
     }
 
-    constructor(rail, { landAt = () => null, colourAt = null, roads = null, surfaceAt = null, sheds = [], crossings = [], coarse = false } = {}) {
+    constructor(rail, { landAt = () => null, colourAt = null, roads = null, surfaceAt = null, sheds = [], crossings = [], coarse = false, pavedAt = () => false } = {}) {
+        this.pavedAt = pavedAt;
         this.rail = rail;
         // (coarse: every track at the far level, its structures as far; a stop's held shot, whose window has no room)
         this.coarse = coarse;
@@ -1335,10 +1336,11 @@ class RailMesh {
         for (const sgn of [-1, 1]) {
             // (on the road's right as it meets the track, beside its band, back from the track's bed)
             let px = 0, pz = 0, aside = 0.6;
-            // (and further out where another road joins there: one stood in a side road's mouth near Hospental)
+            // (and further out where another road joins there, or a stop's paving lies: one stood in a side road's mouth near
+            // Hospental, one among the bikes in the restaurant's yard at Innertkirchen)
             for (; aside <= 6; aside += 0.5) {
                 px = c.x + c.rx * sgn * (c.trackHalf + 2) + rx * sgn * (c.half + aside); pz = c.z + c.rz * sgn * (c.trackHalf + 2) + rz * sgn * (c.half + aside);
-                if (this.roadIn(px, pz, c.y, c.y + 1, 0.3) === null) break;
+                if (this.roadIn(px, pz, c.y, c.y + 1, 0.3) === null && !this.pavedAt(px, pz)) break;
             }
             if (aside > 6) continue;
             const heading = Math.atan2(c.rx, c.rz) + (sgn > 0 ? 0 : Math.PI);

@@ -308,6 +308,10 @@ class StopArea {
         return this.roadOut(x, z) >= 0;
     }
 
+    // Nodes of the land past an area's pad that a wall of the stop's own holds back, [x, z, height]: the slope from them
+    // down to the yard came through before the wall as a heap of earth
+    static get LOWERED() { return StopArea.lowered || (StopArea.lowered = Object.freeze({ 'disentis-bunker-end': [[19424, 408, 1571.6]] })); }
+
     // Lays a height tile's land under the areas: each node inside an outline or PAD_M round it, away from the ride's
     // edge, LAND_UNDER_M under the surface (or left where it is lower than that)
     static shapeTile(areas, tile) {
@@ -328,6 +332,10 @@ class StopArea {
                     const k = j * n + i, under = area.heightAt(x, z) - StopArea.LAND_UNDER_M;
                     if (tile.heights[k] > under) tile.heights[k] = under;
                 }
+            }
+            for (const [x, z, y] of StopArea.LOWERED[area.stop.id] || []) {
+                const i = (x - x0) / cell, j = (z - z0) / cell;
+                if (i >= 0 && j >= 0 && i < n && j < n && tile.heights[j * n + i] > y) tile.heights[j * n + i] = y;
             }
         }
         return tile;

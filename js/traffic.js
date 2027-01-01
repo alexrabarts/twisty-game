@@ -258,6 +258,12 @@ const GROUP = {
     // the pull is what there is to give. `pull`: times its engine, always; `chase`: this much more behind the player, all
     // of it from toM behind and none under fromM, where the slowest also corners as the quickest does
     keepUp: { pull: 1.2, chase: 0.4, fromM: 25, toM: 110 },
+    // A rider further than fromM behind a player who rides at leastMs or more is put back on the road toM behind it, or as
+    // little further as the traffic there leaves roomM clear: no bike gets by a row of cars or a red light on its
+    // pull, and at a steady 28 m/s the group sat 300 to 600 m back for whole legs and came to the stop after the scene
+    // (at 15 of 19 stops the player parked alone or with one). Never seen: both places are seenM or more from the
+    // player as the crow flies and behind its back, or farM away, and one rider moves each everyS
+    bringUp: { fromM: 240, toM: 130, roomM: 13, leastMs: 8, seenM: 90, farM: 220, everyS: 1.5, worksM: 30 },
     // Each rider's mood: a slow random walk in [-1, 1] (a pull back to 0 over tauS, a draw within kick each tick) from
     // its own seeded stream. It moves the rider's pace by up to pace[0] + pace[1] * daring (its daring trait, 1 to 5)
     // of it, its rank in the group (the place it wants: CHARACTERS `place` less places[0] + places[1] * daring) and its
@@ -341,6 +347,11 @@ const GROUP = {
     // up to speed after a restart or slowed for a hairpin (the owner, 2026-11-27: "they should only be stopping in the
     // designated stopping places"). A player who stays stopped is one the rider gets far from, and it pulls in
     ahead: { aheadM: 350, reachM: 600, maxS: 300, paceS: 15, leastMs: 4 },
+    // The ride is over at the leg's line: a rider ahead of the player goes pastM past it at most, and never nearer than
+    // shortM to the end of the road there is. There the stop's scene still takes it into the stop (EndShot.keep). One
+    // that rode on ran off the end of the road: its plan went on by itself, the bike jumped 5 m at a time in sight of
+    // the stop, and it vanished
+    finish: { pastM: 110, shortM: 12, seenM: 200 },
     // A waiting rider pulls out once the player is joinM past its place (a rider waited for: once it, or any rider
     // whose place is behind its own, is within backM of it, so the line keeps its order; its own wait: once that is
     // over), the riders in front of it in the place have gone, and the road behind it is clear: every vehicle behind
@@ -567,6 +578,46 @@ class CrewGroup {
         ride.stand = false;
     }
 
+    // The rider nearest behind a player it has lost is put back behind it, out of its sight (GROUP.bringUp)
+    bringUp(dt, player) {
+        const B = GROUP.bringUp, lead = this.lead, route = this.env.route, works = this.env.roadworks;
+        this.bringS = Math.max(0, (this.bringS || 0) - dt);
+        if (this.bringS > 0 || !lead || !player || !player.position || this.standing || this.halted || lead.speed < B.leastMs) return;
+        const here = this.bringHere || (this.bringHere = {}), there = this.bringThere || (this.bringThere = {});
+        const at = (s, out) => route.laneCurve(route.toUnits(s), 1, 0, 0, out);
+        at(lead.s, here);
+        const sin = Math.sin(here.heading), cos = Math.cos(here.heading);
+        const unseen = (x, z) => { const dx = x - player.position.x, dz = z - player.position.z; const far = Math.hypot(dx, dz); return far >= B.farM || (far >= B.seenM && dx * sin + dz * cos < 0); };
+        let ride = null;
+        for (const r of this.riders) {
+            if (r.state !== 'ride' || r.pass.phase || r.aside || r.bike.wrecked || r.bike.direction !== 1 || !r.bike.bikeGroup.visible) continue;
+            if (lead.s - r.s > B.fromM && (!ride || r.s > ride.s)) ride = r;
+        }
+        if (!ride) return;
+        this.bringS = B.everyS;
+        const from = ride.bike.bikeGroup.position;
+        if (!unseen(from.x, from.z)) return;
+        for (let s = lead.s - B.toM; s > ride.s + B.roomM && s > 0; s -= B.roomM / 2) {
+            if (this.line.some(e => e.ride !== ride && Math.abs(e.s - s) < B.roomM)) continue;
+            if (works && (works.siteAt(s, B.worksM) || works.siteAhead(s, 1, B.worksM))) continue;
+            at(s, there);
+            if (!unseen(there.x, there.z)) continue;
+            const u = route.toUnits(s), bike = ride.bike, drive = bike.drive || LANE_DRIVE.bike;
+            this.placed(ride);
+            bike.currentSegment = Math.floor(u);
+            bike.segmentProgress = u - Math.floor(u);
+            ride.s = s;
+            // (as fast as the player, but no faster than the bends of its next seconds take)
+            let speed = lead.speed;
+            for (let d = 0; d < 60; d += 4) { const k = Math.abs(at(Math.min(route.length, s + d), there).curvature); if (k > 1e-6) speed = Math.min(speed, Math.sqrt(drive.lateral / k)); }
+            bike.currentSpeed = speed;
+            bike.updatePosition();
+            this.events.brought = (this.events.brought || 0) + 1;
+            this.order();
+            return;
+        }
+    }
+
     // `player` the player's bike, `lead` the player as traffic reads it (Traffic.playerLead), or null
     step(dt, player, lead) {
         const route = this.env.route;
@@ -590,6 +641,7 @@ class CrewGroup {
         if (this.lead && !this.halted) this.leadPace = this.leadPace === null ? this.lead.speed : this.leadPace + (this.lead.speed - this.leadPace) * Math.min(1, dt / GROUP.ahead.paceS);
         else if (!this.lead) this.leadPace = null;
         this.order();
+        this.bringUp(dt, player);
         this.held = 0;
         // Front first, so riders that wait together take their slots in the order they come to the place
         for (const e of this.line) if (e.ride) this.rideOn(e.ride, dt);
@@ -1689,6 +1741,10 @@ class CrewGroup {
         if (ride.state === 'hold') d = this.standS - GROUP.hold.gapM * (++this.held) - ride.s;
         else if (ride.state === 'toWait') d = ride.at.s - ride.s;
         else if (ride.state === 'wait') d = 0;
+        else if (ride.state === 'ride' && Number.isFinite(this.env.endS)) {
+            const to = Math.min(this.env.endS + GROUP.finish.pastM, this.env.route.length - GROUP.finish.shortM) - ride.s;
+            if (to < GROUP.finish.seenM) d = Math.max(0, to);
+        }
         const leaving = ride.state === 'out' && ride.tr.active && Number.isFinite(ride.leaveEnd);
         if (d === null && !leaving) return;
         let plan = d === null ? Infinity : d;

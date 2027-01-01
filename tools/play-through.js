@@ -122,7 +122,8 @@ let at = start, nextPicture = start, clock = 0, air = null, wheelie = false, cra
 const restart = game.restartFromCheckpoint;
 game.restartFromCheckpoint = function(why, ...rest) { note('put back', { why: String(why) }); return restart.call(this, why, ...rest); };
 const begun = performance.now(), last = { x: rider.position.x, y: rider.position.y, z: rider.position.z };
-const MAX = 60 * 60 * 40;
+const MAX = 60 * 60 * 40, spread = [];
+let nextGap = start;
 let past = 0;
 while (clock < MAX && !game.stopScene && past < 300) {
     if (rider.finished || at >= end) { past++; if (asked.has('to')) break; }
@@ -165,6 +166,8 @@ while (clock < MAX && !game.stopScene && past < 300) {
     stuckS = Math.abs(at - lastS) > 2 ? 0 : stuckS + DT;
     if (stuckS === 0) lastS = at;
     if (stuckS > 90) { note('the pilot is stuck', { light: !!(env.roadworks && env.roadworks.works) }); await placeAt(at + 60); at = lastS = rider.routeS || at + 60; stuckS = 0; nextPicture = at; }
+    // (how far up the road each of the group is: a player alone at a leg's end was first seen in the last picture)
+    if (at >= nextGap) { spread.push([Math.round(at - (env.startS || 0)), +rider.speed.toFixed(0), ...crew.map(bike => Math.round(env.route.fromUnits(bike.currentSegment + bike.segmentProgress) - at))]); nextGap += 500; }
     if (at >= nextPicture) {
         const km = ((at - (env.startS || 0)) / 1000).toFixed(2);
         picture(`km ${km}`);
@@ -209,4 +212,4 @@ keep();
 delete counts.under;
 pilot.on = false;
 const wrecks = traffic.wrecks;
-return { leg: env.stage.id, accidents: wrecks ? { ...wrecks.count, list: wrecks.log } : null, crew: crew.length, ridden, sceneS: Math.round(sceneS), wallS: Math.round((performance.now() - begun) / 1000), counts, events, bikes, pictures };
+return { leg: env.stage.id, accidents: wrecks ? { ...wrecks.count, list: wrecks.log } : null, crew: crew.length, ridden, sceneS: Math.round(sceneS), wallS: Math.round((performance.now() - begun) / 1000), counts, events, bikes, spread, cameIn: bikes.filter(Boolean).length - 1, pictures };

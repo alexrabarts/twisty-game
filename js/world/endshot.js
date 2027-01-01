@@ -161,7 +161,7 @@ class EndShot {
             // From the road's far side: the whole yard, the inn and the hill, near enough for the fog that hides the valley. The
             // search looked down the valley into the cloud from 90 m back, or round a neighbour's house
             'grindelwald-scheidegg-end': Object.freeze({ x: -37235.4, z: -2395.4, upM: 5.8, bearing: 135, pitch: -7, hfov: 70 }),
-            'disentis-bunker-end': Object.freeze({ x: 19406, z: 436, upM: 4.5, bearing: 58, pitch: -6, hfov: 74 })
+            'disentis-bunker-end': Object.freeze({ x: 19403, z: 422, upM: 3.8, bearing: 80, pitch: -7, hfov: 72 })
         });
     }
 
@@ -1443,7 +1443,7 @@ class EndShot {
         const mx = bays.reduce((n, b) => n + b.x, 0) / bays.length, mz = bays.reduce((n, b) => n + b.z, 0) / bays.length;
         const my = yOf(mx, mz);
         // What must be in the picture and in sight: each bike's corners at the ground and at its top, and its rider
-        const points = [], sights = [];
+        const points = [], sights = [], shoulders = [];
         for (const b of bays) {
             const fx = Math.sin(b.heading), fz = Math.cos(b.heading), y = yOf(b.x, b.z);
             for (const al of [-1.1, 1.1]) for (const ac of [-0.45, 0.45]) {
@@ -1453,8 +1453,11 @@ class EndShot {
             // (the rider stands STAND_SIDE_M along the bike's own +x: StopScene.stand)
             const rx = b.x + Math.cos(b.heading) * 0.75, rz = b.z - Math.sin(b.heading) * 0.75;
             points.push({ x: rx, y: yOf(rx, rz) + 1.85, z: rz });
+            // (and its shoulders: a rider at the row's end was in the picture by half)
+            for (const out of [-0.35, 0.35]) shoulders.push({ x: rx + Math.cos(b.heading) * out, y: yOf(rx, rz) + 1.4, z: rz - Math.sin(b.heading) * out });
             sights.push({ x: b.x, y: y + 0.9, z: b.z }, { x: rx, y: yOf(rx, rz) + 1.6, z: rz });
         }
+        points.push(...shoulders);
         const edgeY = visible - 0.04;
         const bendOf = v => Math.atan(Math.abs(T.groupY) * Math.tan((v * r) / 2));
         // (the road's sight lines read the land far off by `land`, cheaper than the drawn ground, which looks for the
