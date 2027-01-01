@@ -1180,7 +1180,8 @@ class WorldEnvironment {
         const points = this.route.points;
         const edges = this.data.edges || [];
         const classOf = id => (edges[id] ? edges[id].cls : null);
-        const styles = RoadSurface.styles(points.map(p => ({ s: p.s, heading: p.heading, bits: p.bits, cls: classOf(p.edgeId) })));
+        const cls = RoadSurface.evenClasses(points.map(p => ({ s: p.s, width: p.width, cls: classOf(p.edgeId) })));
+        const styles = RoadSurface.styles(points.map((p, i) => ({ s: p.s, heading: p.heading, bits: p.bits, cls: cls[i] })));
         const E = RoadSurface.EDGE;
         for (const junction of this.graph.junctions || []) {
             for (const pass of junction.passes) {

@@ -47,6 +47,8 @@ class RoadSurface {
             // asphalt's edge, where its edge line would run); the side road's own lines stop clearM short of it
             giveWay: { widthM: 0.3, dashM: 0.5, gapM: 0.5, backM: 0.05, clearM: 1 },
             // swissTLM3D road classes and the carriageway width each stands for (m)
+            // (the ride's short changes of class: evenClasses)
+            evenGapM: 1000, evenRunM: 600, evenLeastM: 7,
             classWidthM: {
                 'Autobahn': 11, 'Autostrasse': 9, '10m Strasse': 10, '8m Strasse': 8, '6m Strasse': 6, '4m Strasse': 4,
                 '3m Strasse': 3, 'Ausfahrt': 6, 'Einfahrt': 6, 'Verbindung': 4, 'Dienstzufahrt': 3, 'Platz': 0, 'Markierte Spur': 3
@@ -213,6 +215,30 @@ class RoadSurface {
     static realWidth(cls) {
         const width = RoadSurface.MARKINGS.classWidthM[cls];
         return width === undefined ? 4 : width;
+    }
+
+    // The ride's road classes with the short changes evened out. The real road narrows for a few hundred metres and has no
+    // lines there; the game draws the ride as wide as before, and its lines stopped and started again. So a stretch
+    // without lines under evenGapM between two with them has them too (where it is drawn wide enough), and then one with
+    // them under evenRunM between two without has none. `rows` [{s, width, bits, cls}]; the classes, a row each
+    static evenClasses(rows) {
+        const { evenGapM, evenRunM, evenLeastM, edge } = RoadSurface.MARKINGS;
+        const out = rows.map(r => r.cls);
+        const even = (wanted, mostM, cls, fits = () => true) => {
+            const runs = [];
+            rows.forEach((r, i) => {
+                const has = RoadSurface.realWidth(out[i]) >= edge.minWidthM, last = runs[runs.length - 1];
+                if (last && last.has === has) last.b = i; else runs.push({ has, a: i, b: i });
+            });
+            runs.forEach((q, k) => {
+                if (q.has !== wanted || k === 0 || k === runs.length - 1 || rows[q.b].s - rows[q.a].s > mostM) return;
+                for (let i = q.a; i <= q.b; i++) if (!fits(rows[i])) return;
+                for (let i = q.a; i <= q.b; i++) out[i] = cls;
+            });
+        };
+        even(false, evenGapM, '6m Strasse', r => r.width >= evenLeastM);
+        even(true, evenRunM, '4m Strasse');
+        return out;
     }
 
     // The centre and edge style of each row: [{centre, left, right}]. `rows` carry {s, heading, bits} and `cls` (or
