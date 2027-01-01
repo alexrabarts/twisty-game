@@ -6660,9 +6660,9 @@ document.addEventListener('keydown', (event) => {
 // The rider mode's key in a ride (Game.stepRiderMode). Not while a dialog is open: the dialog stack owns the keys
 // then (js/modals.js), and the menu and the pause panel step the mode themselves. Not while a name is typed
 document.addEventListener('keydown', (event) => {
-    // (the car's key in debug mode is the same one: it changed the mode of a standing bike as well)
-    if (typeof DriveCar !== 'undefined' && typeof RiderModes !== 'undefined' && RiderModes.STEP_KEY === DriveCar.KEY && Game.debugEnabled(window.location.search) && window.game && window.game.worldRun) return;
     if (typeof RiderModes === 'undefined' || event.code !== RiderModes.STEP_KEY || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !window.game) return;
+    // (the car's key in debug mode is the same one: it changed the mode of a standing bike as well)
+    if (typeof DriveCar !== 'undefined' && RiderModes.STEP_KEY === DriveCar.KEY && Game.debugEnabled(window.location.search) && window.game && window.game.worldRun) return;
     if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
     if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
     window.game.stepRiderMode();
