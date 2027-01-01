@@ -71,8 +71,9 @@ describe('in a bend', () => {
         return { most: most * 180 / Math.PI, after: Math.abs(c.slide) * 180 / Math.PI, turn: Math.abs(c.turn), swung: Math.abs(c.yaw - heading) };
     };
 
-    test.each([0, 4, 8, 12])('full lock and full throttle from %d m/s, first gear: the tail comes out over 20 degrees and never past 50', (speed) => {
-        const { most, after, turn } = slides(speed, { seconds: 5 });
+    test.each([0, 4, 8, 12])('most of the lock and full throttle from %d m/s, first gear: the tail comes out over 20 degrees and never past 50', (speed) => {
+        // (all of the lock is a doughnut, which has no such limit)
+        const { most, after, turn } = slides(speed, { steer: 0.88, seconds: 5 });
         expect(most).toBeGreaterThan(20);
         expect(most).toBeLessThan(50);
         // (let go, it is straight again)
@@ -125,10 +126,56 @@ describe('in a bend', () => {
             return { side: side / n, along: along / n, whole: Math.hypot(side, along) / n };
         };
         const turn = pulls(1, 0), half = pulls(1, 0.5), full = pulls(1, 1), straight = pulls(0, 1);
-        for (const each of [turn, half, full, straight]) { expect(each.whole).toBeGreaterThan(1.05); expect(each.whole).toBeLessThan(1.65); }
-        expect(half.side).toBeGreaterThan(turn.side * 0.85);
-        expect(full.side).toBeGreaterThan(turn.side * 0.55);
+        for (const each of [turn, half, full, straight]) { expect(each.whole).toBeGreaterThan(1.05); expect(each.whole).toBeLessThan(1.85); }
+        // (the player: "car steering authority seems to drop to almost nothing under braking", and "0.95g isn't enough
+        // either - should be more like 1.2")
+        expect(half.side).toBeGreaterThan(turn.side * 0.95);
+        expect(full.side).toBeGreaterThan(turn.side * 0.85);
+        expect(full.along).toBeGreaterThan(1.05);
         expect(full.along).toBeGreaterThan(straight.along * 0.65);
+    });
+
+    test('braked first and turned after, from 60, 100 and 160 km/h, it still comes round', () => {
+        for (const [kmh, least] of [[60, 24], [100, 26], [160, 15]]) {
+            let from = 0;
+            const c = drive(car({ speed: kmh / KMH }), 1.2, (t) => ({ brake: 1, steer: t < 0.3 ? 0 : 1 }), (t, at) => { if (t < 0.3) from = at.yaw; });
+            expect((c.yaw - from) * 180 / Math.PI).toBeGreaterThan(least);
+        }
+    });
+
+    test.each([1, -1])('full lock and full throttle from a stand hold a doughnut (%d), and letting go ends it', (way) => {
+        const c = car(), xs = [], zs = [];
+        drive(c, 9, () => ({ steer: way, throttle: 1 }), (t, at) => { if (t > 5) { xs.push(at.x); zs.push(at.z); } });
+        expect(c.yaw * way / (2 * Math.PI)).toBeGreaterThan(2.3);
+        for (const all of [xs, zs]) expect(Math.max(...all) - Math.min(...all)).toBeLessThan(6);
+        expect(Math.abs(Math.atan2(c.vs, c.vf))).toBeGreaterThan(0.8);
+        drive(c, 3, () => ({ throttle: 0.5 }));
+        expect(c.loop).toBe(0);
+        expect(c.vf).toBeGreaterThan(3);
+        expect(Math.abs(c.turn)).toBeLessThan(0.1);
+        expect(Math.abs(c.vs)).toBeLessThan(0.5);
+    });
+
+    test('without the help the front wheels go only where the hands turn them, and a slide is caught by hand', () => {
+        const hands = (t, c) => {
+            if (t < 0.8) return { steer: 1, throttle: 1 };
+            const slide = Math.atan2(c.vs, c.vf);
+            return { steer: slide < -0.1 ? -1 : slide > 0.1 ? 1 : 0, throttle: 0.3 };
+        };
+        const loose = car({ speed: 50 / KMH });
+        loose.free = true;
+        drive(loose, 2, () => ({ steer: 1, throttle: 1 }), (t, c) => { if (t > 0.3) expect(c.steer).toBeGreaterThan(0); });
+        expect(Math.abs(Math.atan2(loose.vs, loose.vf))).toBeGreaterThan(0.6);
+        const caught = car({ speed: 50 / KMH });
+        caught.free = true;
+        drive(caught, 4, hands);
+        expect(Math.abs(caught.turn)).toBeLessThan(0.05);
+        expect(caught.vf).toBeGreaterThan(10);
+        // (no fishtail of its own at speed)
+        const fast = car({ speed: 160 / KMH });
+        fast.free = true;
+        drive(fast, 3, (t) => ({ steer: t < 0.25 ? 1 : 0, throttle: 0.5 }));
+        expect(Math.abs(fast.turn)).toBeLessThan(0.02);
     });
 
     test('the handbrake throws the tail out, and it comes back', () => {

@@ -698,7 +698,9 @@ paved place) and draws the marks.
 
 ## The car to drive (`js/world/drivecar.js`)
 
-- **The brakes.** A braked tyre holds `SPEC.bite` (1.4) times along what it holds to the side, so the circle is an ellipse while the brakes are on: 100 km/h to rest in 24 m (33 on the tyres' own grip felt weak to the player), 28 m with full lock on.
+- **The brakes.** A braked tyre holds `SPEC.bite` (1.4) times along what it holds to the side, so the circle is an ellipse while the brakes are on: 100 km/h to rest in 24 m (33 on the tyres' own grip felt weak to the player), 30 m with full lock on. Braked and turned at once it holds more both ways (`keen`) and the lock takes off part of the front brakes (`yields`): about 1.2 g each way from 100 km/h.
+- **Doughnut** (`loop`): full lock and full throttle held for half a second in first gear under 13 m/s. Nothing catches the tail; about 13 km/h, 70 degrees of slide, a circle of 3 m. Letting go ends it.
+- **Without the help** (`free`, when the rider mode's `assist` is `off`: Track): no opposite lock by itself, no stability control, no limit on wheelspin. The front wheels go only where the hands turn them.
 - `CarPhysics.envelope(turn, pull)`: one grip circle for each tyre. The angle of what is asked (`atan2` of pulling or braking against turning) shares the grip between the two, so a car can brake hard in a bend and gives up only a part of its turning for it.
 - The hands ask for a share of the front tyres' grip, not for an angle. The front wheels follow the way the front axle goes plus that slip, so they never go far past the peak (understeer) and counter-steer by themselves in a slide.
 - `slideFor(v, lock)`: how far the tail may go before the stability control acts. Wide at walking pace with full lock and full throttle, 3 to 4 degrees over 90 km/h. Under it, the engine breaks the rear loose in first gear, less in second.

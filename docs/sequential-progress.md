@@ -5192,3 +5192,12 @@ The owner: "start the rest of the graphics fixes next - prioritise the atmospher
 - First try: too strong, it washed out the sky. It is rounded off toward the sun and leaves the open sky alone. Second: by day its white took the blue from the land past 8 km (`world-haze`, 3 failures). The day's air is blue now, and the probe passes (1 failure on main before, the land at 1 to 3 km too dark).
 - Cost: 0.17 ms at 2880 x 1800 on the laptop, blur included (the pass drawn 20 and 60 times in turns). Not measured on a phone. WebGL and WebGPU give the same picture.
 - The car stops from 100 km/h in 24.5 m (33 before) and from 200 km/h in 94 m (126): a braked tyre holds 1.4 times along.
+
+## The car turns under brakes, does doughnuts, and has a mode without help (2027-01-01)
+
+The owner: "car steering authority seems to drop to almost nothing under braking", "the car should be able to doughnut. currently the slide seems to max out at a certain angle", "i think 0.95g isn't enough either - should be more like 1.2", "maybe the doughnut is stopped by steering assist? i think remove that for now, or make it a driving mode", "even in track mode i still see the car counter steer".
+
+- Brakes first and the lock after, from 100 km/h: 0.71 g of turning with 1.29 g of braking before, 1.13 g with 1.22 g now.
+- The stability control and the automatic opposite lock held the slide at about 30 degrees. Full lock and full throttle held in first gear now mean a doughnut, and nothing catches it. `drivecar.test.js` held first gear under 50 degrees; it does so now with a little less than all of the lock.
+- The rider mode Track turns all of the car's help off. At 160 km/h a tap on the keys still settles by itself; at 50 to 70 km/h the throttle brings the tail out, and a second of it without opposite lock is a spin.
+- H in debug mode also stepped the rider mode of a standing bike. It opens the car only, now; the pause panel changes the mode.
