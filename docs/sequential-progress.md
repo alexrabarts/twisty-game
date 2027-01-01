@@ -5522,3 +5522,29 @@ The owner: "we should be using WebGPU wherever possible, not behind a flag".
 ## No slow motion for a mountain bicycle's everyday jumps (1 January 2027)
 
 The owner: "don't go slow motion on every jump with the mtb as that will be a common occurrence". Any flight over 1.2 m had the film. On the trail bicycle it takes 4 m, and a minute since the film before (`JumpCine.bigFor`); the other bikes are as they were. The replay is offered for a jump that had its film, so it comes up less often there too.
+
+## The trail bicycle squats, hops and skids (1 January 2027)
+
+The owner: "let's have Shift as a sort of squat into the seat, then releasing it can produce a bunny hop" and "the mtb shouldn't oversteer on pedalling but it should give satisfying skids under braking (similar feel)".
+
+- Shift held squats, let go hops: 0.86 m from a full squat, 0.2 m from a short one. Space still lifts the front; on a phone and a controller the wheelie button is the hop on this bicycle.
+- Full pedalling in a turn on grass swung the rear out by 35 degrees. It is 0 now. A braked turn swings it by 40 degrees on grass and 22 on tarmac, and the bicycle goes on where it points as the brake is let go.
+- It took 0.8 s to stop from 47 km/h on grass (16 m/s2). With the wheel locked it takes 2 s; a light brake still holds as before.
+- Measured on a flat plane and looked at in rides on lookout-andermatt. Not tried on a phone or with a controller, and not listened to.
+
+## The earth over a railway tunnel's mouth, and the rock of cut faces (2027-01-01)
+
+The owner's picture at km 5.8 of Iseltwald to Lauterbrunnen: a sheet of grass stood in the air over the lake road, with the tunnel's lining open under it, and the blocks of the cutting stood on a smooth ground.
+
+- `RailMesh.cover` laid its bank at 1:1.5 for 15 m and stopped there, land or no land. On a side where the bank does not meet the land within `BANK_GAP_M`, or a road stops it, a stone wall now holds the earth from the tube's edge to the land, along the tube and across its end. About 35 of the portals in the nine railway files have such a side. The headwall's wings go down to the land as well.
+- `GroundTex`: a face cut between two nodes of gentle land has their normal, so the rock's texture was drawn out down it into grey clay. The texture now reads the face as it is drawn.
+- Checked: `rail-bank` 9/9 (two new tests), `gpu-glsl`, `gpu-stock`, `groundtex`; `world-rail-roads` has the same four reds as before the change. Pictures of the place in both renderers and of three other portals. Frame time and a phone not measured.
+
+## The trail bicycle goes where it likes on a road leg (2027-01-01)
+
+The owner: "allow mtb's to cut corners on the road legs … effectively shortcut their way down the mountain and potentially post a competitive time … change the camera so it always follows behind and don't put the rider out of bounds". The rules are in `.agent/system/handling.md`, "Where it may go on a road leg".
+
+- A pilot that heads straight for the road 600 to 900 m on rode parts of five legs. On stacked hairpins the old land rule put the bicycle up or down 4 to 16 m to a road's height: 51 put-backs in 271 s on Lookout to Andermatt. On the drawn ground it was 6 in 185 s. The camera was never more than 0.3 rad off the bicycle's heading in the last rides.
+- One ride was taken through the finish and into the stop scene (Furka to Hospental, from km 15.9). No leg was ridden freely from start to finish.
+- Checked: `world-run` (two new tests), `side-ride`, `ghost-trace`, `board-contract`, `pedals`, `world-runtime`, `world-ghost-ride`, `world-offroad`, `world-low-speed`, `crash`, `debug-keys`, `world-legs`, functions 38/38. `world-offroad-bikes` and `world-wall-brush` have the one red each that they have on `main`.
+- The online board refuses a time with cuts until the functions are deployed. The best time in the browser counts at once.

@@ -165,7 +165,9 @@ class InputHandler {
     }
 
     // The keys that lift the front, and how long one press may do it (s): a key held longer lifts it no second time
+    // (on the trail bicycle Shift is the squat, and the front comes up on Space alone)
     static get WHEELIE_KEYS() { return ['Space', 'ShiftLeft', 'ShiftRight']; }
+    static get SQUAT_KEYS() { return ['ShiftLeft', 'ShiftRight']; }
     static get WHEELIE_S() { return 1; }
 
     // A lost keyup (Alt-Tab while holding a key) would leave it held forever
@@ -295,11 +297,20 @@ class InputHandler {
         return Math.max(this.brakeInput, this.pad ? this.pad.brake : 0, this.thumb('brake'), this.headset('brake'));
     }
     
-    getWheelieInput() {
+    // The squat of a bicycle that hops: Shift, and the button of a phone or a controller that lifts another bike's front
+    getSquatInput() {
+        if (this.virtualControls) this.updateInputs();
+        const keys = InputHandler.SQUAT_KEYS.some(k => this.keys[k]) || !!(this.virtualControls && this.virtualControls.getKey('Space'));
+        return keys || (this.pad && this.pad.wheelie) ? 1 : 0;
+    }
+
+    // `squats`: a bike whose squat has the other ways in (getSquatInput)
+    getWheelieInput(squats = false) {
         // Update inputs before returning
         if (this.virtualControls) {
             this.updateInputs();
         }
+        if (squats) return this.keys.Space && performance.now() - (this.wheeliePressedAt || 0) <= InputHandler.WHEELIE_S * 1000 ? 1 : 0;
         const held = this.wheelieInput && this.keys && InputHandler.WHEELIE_KEYS.some(k => this.keys[k]) && !(this.virtualControls && this.virtualControls.getKey('Space'));
         const keys = held && performance.now() - (this.wheeliePressedAt || 0) > InputHandler.WHEELIE_S * 1000 ? 0 : this.wheelieInput;
         return this.pad ? Math.max(keys, this.pad.wheelie) : keys;

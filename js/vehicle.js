@@ -3493,7 +3493,9 @@ class Vehicle {
             this.speed += this.worldDrive(this.speed) * throttleInput * deltaTime * wheeliePenalty * weatherMultipliers.acceleration * spin;
         }
         if (brakeInput > 0) {
-            this.speed -= this.worldBrakeDecel(weatherMultipliers) * Math.min(1, brakeInput) * deltaTime;
+            // (a locked tyre holds less than one that still turns)
+            const slid = this.skidShare ? 1 - (1 - this.pedals.kind.skid.holds) * this.skidShare : 1;
+            this.speed -= this.worldBrakeDecel(weatherMultipliers) * Math.min(1, brakeInput) * slid * deltaTime;
         }
         // Engine braking with the throttle closed, down to idleSpeed; under it the bike rolls down at rollDecel
         let engine = 0;
@@ -3563,6 +3565,8 @@ class Vehicle {
     // step there, and above it this method is the lean model alone, unchanged.
     updateWorldPhysics(deltaTime, steeringInput) {
         const world = this.worldPhysics;
+        const skid = this.pedals && !this.cine ? this.pedals.kind.skid : null;
+        if (this.pedals && !this.cine) this.pedals.spring(this, deltaTime);
         const g = 9.81;
         const u = Math.max(-1, Math.min(1, steeringInput));
         const v = this.speed;
@@ -3580,6 +3584,9 @@ class Vehicle {
             this.lastDemand = 0;
             this.lowsideTimerMs = 0;
             this.wetBrakeTimerMs = 0;
+            // (a bicycle's rider brings it straight again under him before it lands)
+            if (skid) this.slideAngle *= Math.exp(-5 * deltaTime);
+            this.skidShare = 0;
             return;
         }
 
@@ -3598,7 +3605,9 @@ class Vehicle {
         // An off-road bike on the land (not the verge, which has the road's grip) with the throttle open steps its
         // rear out past the grip instead of falling: hold is how much of that this bike has now, 0 for a road bike,
         // on the carriageway, with the throttle shut or the brake on hard
-        const hold = this.offroad > 0 && this.runoff && !this.isJumping && this.worldBrake <= world.slideBrake
+        // (a bicycle's legs cannot spin its tyre: its rear steps out as the brake locks the wheel, on any ground: Pedals skid)
+        const grab = this.skidShare = skid ? this.pedals.skids(this) : 0;
+        const hold = skid ? grab : this.offroad > 0 && this.runoff && !this.isJumping && this.worldBrake <= world.slideBrake
             ? this.offroad * this.worldThrottle : 0;
         const capLean = hold > 0 ? Math.atan(Math.tan(capEff) * (1 + world.slideLean * hold)) : capEff;
         // At walking pace the rider lays the bike over and counterbalances: the limit rises to lowLeanDeg. Not on the
@@ -3611,6 +3620,8 @@ class Vehicle {
         // Under fallSpeed the steering turns the handlebar and leans the bike no further than stopLean x tipLeanDeg: a
         // rider with a foot down does not lay the bike over. A lean it already has (a U-turn that ran out of speed) is
         // kept, and tips it as before
+        // (a rider who skids a bicycle stands it up more, and lets the rear do the turning)
+        if (grab > 0) leanLimit *= 1 - 0.35 * grab;
         if (v < world.fallSpeed) leanLimit = Math.min(leanLimit, Math.max(Math.abs(lean), world.stopLean * world.tipLeanDeg * Math.PI / 180));
 
         // The steering torque falls with speed as the legacy speedFactor does, and picking the bike up is quicker
@@ -3716,18 +3727,33 @@ class Vehicle {
         const used = this.lastDemand / tanCap;
         if (hold > 0 && used > 1) turn /= used;
         turn *= 1 - world.wetWash * this.wetFront(deltaTime, used);
+        // (the locked wheel's swing turns it instead: with both it came right round within a second)
+        if (grab > 0) turn *= 1 - 0.4 * grab;
         if (this.crashed) return;
         this.yawAngle += v * turn * deltaTime;
         if (hold > 0 || this.slideAngle !== 0) {
             const over = hold > 0 ? Math.max(0, used - (1 - world.slideOnset * hold)) : 0;
-            const want = Math.sign(turn) * Math.min(world.slideMaxDeg * Math.PI / 180, world.slideGain * over * hold);
-            const lag = Math.abs(want) > Math.abs(this.slideAngle) ? world.slideRiseS : world.slideFallS;
+            let want = Math.sign(turn) * Math.min(world.slideMaxDeg * Math.PI / 180, world.slideGain * over * hold);
+            // (steered, a locked rear wheel swings round whatever the lean; held straight it wags a little)
+            if (skid) {
+                const most = skid.mostDeg * Math.PI / 180, by = u * skid.steerDeg * Math.PI / 180 + 0.05 * Math.sin(this.distanceTraveled * 0.8);
+                want = Math.max(-most, Math.min(most, want + by * grab));
+            }
+            const out = Math.abs(want) > Math.abs(this.slideAngle), was = this.slideAngle;
+            const lag = skid ? (out ? skid.riseS : skid.fallS) : out ? world.slideRiseS : world.slideFallS;
             this.slideAngle += (want - this.slideAngle) * (1 - Math.exp(-deltaTime / lag));
+            // (and the bicycle comes round after its rear: a little as it slides, and as the tyre bites it goes where it
+            // points. Never a tighter turn than turnMs2)
+            if (skid) {
+                const bitten = Math.abs(this.slideAngle) < Math.abs(was) ? (was - this.slideAngle) * skid.bites * (1 - grab) : 0;
+                const most = skid.turnMs2 / Math.max(3, v) * deltaTime;
+                this.yawAngle += Math.max(-most, Math.min(most, this.slideAngle * skid.comes * grab * deltaTime + bitten));
+            }
             if (want === 0 && Math.abs(this.slideAngle) < 1e-3) this.slideAngle = 0;
         }
 
         // (`landHold`: a trail bicycle's tyres slide and bite again on the land, where another bike's let go)
-        const keep = this.runoff && world.landHold ? world.landHold : 0;
+        const keep = (this.runoff || this.slideAngle !== 0) && world.landHold ? world.landHold : 0;
         if (this.lastDemand > (world.lowsideMargin + world.slideRoom * hold + keep) * tanCap) {
             this.lowsideTimerMs += deltaTime * 1000;
             if (this.lowsideTimerMs >= world.lowsideMs) {
@@ -4127,8 +4153,13 @@ class Vehicle {
             const dt = this.currentDeltaTime || 1 / 60;
             // (and an off-road bike's rider stands on the pegs over the land, by the bike's trait)
             const pegs = world && this.runoff && this.offroad > 0 && !this.crashed && this.speed > world.landStandSpeed ? world.landStand * this.offroad : 0;
-            const standTarget = this.isJumping && !this.crashed ? this.riderStandFactor : pegs;
-            const standRate = standTarget > this.riderStandFactor ? 5.5 : 4;
+            // (squatting into the seat of a bicycle he is down off the pedals; as it hops he springs up to his full height,
+            // and then draws it up under him)
+            const hopped = this.hopped && this.isJumping && !this.crashed, squat = this.squatInput > 0 && this.pedals && this.pedals.kind.hop && !this.crashed ? 1 : 0;
+            this.squatShown = (this.squatShown || 0) + (squat - (this.squatShown || 0)) * (1 - Math.exp(-dt * (squat ? 14 : 20)));
+            if (this.squatShown < 1e-3) this.squatShown = 0;
+            const standTarget = squat ? 0 : hopped ? ((this.airTime || 0) < 0.16 ? 1 : 0.5) : this.isJumping && !this.crashed ? this.riderStandFactor : pegs;
+            const standRate = squat || hopped ? 15 : standTarget > this.riderStandFactor ? 5.5 : 4;
             this.riderStandFactor += (standTarget - this.riderStandFactor) *
                 Math.min(1, standRate * dt);
 
@@ -4137,6 +4168,13 @@ class Vehicle {
             this.rider.position.z = this.riderBasePos.z - stand * 0.05;
             // Unbend from the riding posture toward upright, knees braced
             this.rider.rotation.x = this.riderBaseRotX - stand * 0.4;
+            // (the hips back and down behind the saddle, the chest low over the bar)
+            if (this.squatShown) {
+                const row = Vehicle.BODY.squat;
+                this.rider.position.y -= row.down * this.squatShown;
+                this.rider.position.z -= row.back * this.squatShown;
+                this.rider.rotation.x += row.bend * this.squatShown;
+            }
         }
         
         // Rotate wheels and discs based on speed: the rear by its own radius,
@@ -4147,7 +4185,9 @@ class Vehicle {
         this.wheelRotation += rotationSpeed * (this.currentDeltaTime || 1/60);
         const frontRotation = front === rear ? this.wheelRotation : this.wheelRotation * rear / front;
         // In a power slide the rear tyre spins faster than the bike travels
-        if (this.slideAngle !== 0) this.wheelSlip += rotationSpeed * this.worldPhysics.slideSpin * Math.abs(this.slideAngle) * (this.currentDeltaTime || 1/60);
+        // (a bicycle's is locked by its brake, and stands still)
+        if (this.pedals && this.pedals.kind.skid) this.wheelSlip -= rotationSpeed * Math.min(1, (this.skidShare || 0) * 2) * (this.currentDeltaTime || 1/60);
+        else if (this.slideAngle !== 0) this.wheelSlip += rotationSpeed * this.worldPhysics.slideSpin * Math.abs(this.slideAngle) * (this.currentDeltaTime || 1/60);
         // (a wheel that a hit has bent is jammed, and the bars stay as the hit left them: Wreck)
         const jam = this.fall && this.fall.body && this.fall.jam;
         if (!jam || !jam.rear) {
@@ -4396,7 +4436,7 @@ class Vehicle {
             const felt = Vehicle.feltAccel(this.speed - (Number.isFinite(this.postureSpeed) ? this.postureSpeed : this.speed), dt, this.group.rotation.x);
             // (in the air the body stays as it took off)
             if (!this.isJumping) {
-                const share = (this.landShare || 0) + ((this.runoff ? 1 : 0) - (this.landShare || 0)) * (1 - Math.exp(-dt * Vehicle.BODY.land.rate));
+                const share = (this.landShare || 0) + ((this.runoff || this.skidShare > 0.15 ? 1 : 0) - (this.landShare || 0)) * (1 - Math.exp(-dt * Vehicle.BODY.land.rate));
                 this.landShare = share < 0.005 ? 0 : share;
             }
             Vehicle.stepPosture(state, Vehicle.postureTarget(this.speed, felt, this.postureGoal || (this.postureGoal = {})), dt);
@@ -4471,6 +4511,12 @@ class Vehicle {
             const now = Math.hypot(x - end.x, hipY + up * cb - on * sb - end.y, hipZ + up * sb + on * cb - end.z);
             return now <= Math.max(most * arm.reach, Math.hypot(root.x - end.x, root.y - end.y, root.z - end.z)) + 1e-9;
         });
+    }
+
+    // Where the rear tyre meets the ground, the slide's own swing in it
+    rearSpot() {
+        const back = this.axles ? Math.abs(this.axles.rear[1]) : 0.68, yaw = this.yawAngle + this.slideAngle, at = this.rearAt || (this.rearAt = new THREE.Vector3());
+        return at.set(this.position.x - Math.sin(yaw) * back, this.position.y, this.position.z - Math.cos(yaw) * back);
     }
 
     // How much more than a hard road the ground at (x, z) holds what slides on it: 1 on a road, SlideMarks.SOFT_GRIP on
@@ -5132,7 +5178,8 @@ class Vehicle {
             this.drawRiderFall();
             return;
         }
-        const leaned = rider.rotation.z !== 0 || rider.position.x !== (this.riderBasePos ? this.riderBasePos.x : 0) || !!this.riderPlain || this.riderStandFactor > 1e-3;
+        const off = this.riderStandFactor > 1e-3 || this.squatShown > 0;
+        const leaned = rider.rotation.z !== 0 || rider.position.x !== (this.riderBasePos ? this.riderBasePos.x : 0) || !!this.riderPlain || off;
         const turned = rig.turn.w !== 1;
         // (a bicycle's feet go round with its pedals)
         const pedals = this.figure ? this.pedals : null;
@@ -5145,7 +5192,7 @@ class Vehicle {
         // (a rider in a posture holds the grips and the pegs where the rider without it would: Vehicle.postureRider)
         // (and one who stands a little on the pegs off the road holds them where he does sitting: his hands rose off the
         // grips with him)
-        const plain = this.riderPlain, base = this.riderStandFactor > 1e-3 ? this.riderBasePos : null;
+        const plain = this.riderPlain, base = off ? this.riderBasePos : null;
         hold.q.setFromEuler(hold.euler.set(base ? this.riderBaseRotX : plain ? plain.x : rider.rotation.x, 0, 0));
         hold.at.set(this.riderBasePos ? this.riderBasePos.x : 0, base ? base.y : plain ? plain.y : rider.position.y, base ? base.z : plain ? plain.z : rider.position.z);
         hold.plain.compose(hold.at, hold.q, hold.one);
@@ -5443,6 +5490,10 @@ class Vehicle {
         this.brushNew = false;
         this.worldBrake = 0;
         this.slideAngle = 0;
+        this.skidShare = 0;
+        this.squatShown = this.squatInput = 0;
+        this.hopped = false;
+        if (this.pedals) this.pedals.charge = this.pedals.downS = 0;
         this.footDown = false;
         this.footT = 0; // The stop pose snaps off: a reset rides away
         // (and the posture: the rider sits as built)
@@ -5549,6 +5600,8 @@ class Vehicle {
         const pass = this.worldPhysics && typeof ground.passRideY === 'function' ? ground.passRideY(loc, this.position.y) : null;
         if (pass !== null) return pass;
         let zone = ground.zoneAt(loc, ground.halfRoad(loc));
+        const free = this.freeGround ? this.freeZone(zone, loc) : null;
+        if (free) return free.y;
         if (this.worldPhysics) zone = this.worldZone(zone, loc);
         // A side road past the ride's carriageway is its own surface (WorldGround.heightAt reads WorldGround.sideRoadY),
         // not the ride's height beside it: near a junction the two are the same, a side road far from the ride is not
@@ -5646,6 +5699,25 @@ class Vehicle {
         return best;
     }
 
+    // A bicycle's rider jumps it off the ground, `up` m/s over what the ground gives it, its front first (`nose` rad/s).
+    // Off a lip the wheels have just left it adds to the throw
+    hop(up, nose) {
+        const c = this.groundContact;
+        if (!this.worldPhysics || this.crashed || !c) return;
+        this.hopped = true;
+        if (this.isJumping) {
+            this.jumpVelocityY += up;
+            this.jumpAngularVel -= nose;
+            return;
+        }
+        this.isJumping = true;
+        this.jumpVelocityY = (c.on ? c.vy : 0) + up;
+        this.jumpStartHeight = this.position.y;
+        this.jumpRotation = this.jumpStartRotation = c.pitch;
+        this.jumpAngularVel = c.rate - nose;
+        this.airWheel = this.airTime = this.groundLoad = this.airGap = 0;
+    }
+
     // The suspension's give of this bike (Vehicle.AIR travelM, by its jump power)
     airTravel() {
         const air = Vehicle.AIR;
@@ -5661,6 +5733,70 @@ class Vehicle {
     // The physics' ground under a world bike now (into `out`): its middle `y`, the slope along the heading between the
     // two contacts a wheelbase apart (`slope`, rise over run). A contact read steeper than GROUND.steepMost from the
     // middle is against a face (a wall's foot, a parapet, a lip), not under the tyre: the line goes on from the middle
+    // Whether the bike rides the drawn ground wherever it is: the trail bicycle, which goes where it likes (Game.roaming).
+    // The other bikes' rules are the ride's: past its edge there is a wall, a drop or open land, and a bike that stands
+    // somewhere else on the slope, between two hairpins or under one, was put up or down 4 to 16 m to that road's height
+    get freeGround() {
+        return !!(this.worldPhysics && this.pedals && this.pedals.roams && !this.options.crew);
+    }
+
+    // FREE: metres over a tube's road from which a bike is on the hill over it; the most the bike may be over and under
+    // the road and still meet a wall at its edge (from on top of the wall it rides off it), and how deep that wall is;
+    // metres under a deck from which it is under it; and the step up in the ground that is a face, over `climb` of run
+    static get FREE() { return Vehicle.freeRule || (Vehicle.freeRule = Object.freeze({ tubeM: 5.5, wallUpM: 1, wallDownM: 1.5, wallDeepM: 1.5, deckM: 2.5, faceM: 0.9, climb: 1.5 })); }
+
+    // The ground and the zone of a free rider at `loc`: {zone, y}, or null where the ride's own rule holds (in a tube, and
+    // at a wall beside the road for a bike on the road)
+    freeZone(zone, loc, roadY = loc.roadY) {
+        const ground = this.environment.ground, F = Vehicle.FREE;
+        if (!Number.isFinite(roadY) || typeof ground.heightAt !== 'function' || typeof ground.landY !== 'function') return null;
+        const half = ground.halfRoad(loc), reach = Math.abs(loc.lateral), up = this.position.y - roadY, at = ground.position(loc);
+        const out = this.freeOut || (this.freeOut = { zone: null, y: 0 });
+        const land = () => {
+            out.y = ground.landY(at.x, at.z, roadY);
+            out.zone = { kind: 'runoff', side: ground.openSide, sign: zone.sign, start: 0 };
+            return out;
+        };
+        if (ground.roofedAt(loc)) {
+            if (up < F.tubeM && reach <= half + WorldGround.BENCH_M + F.wallDeepM) return null;
+            if (reach <= half + WorldGround.WORKS_REACH_M) return land();
+        }
+        if (reach <= half) {
+            if (up < -F.deckM && ground.landY(at.x, at.z, roadY) < roadY - F.deckM) return land();
+            out.y = roadY;
+            out.zone = zone;
+            return out;
+        }
+        if (zone.kind === 'wall' && up < F.wallUpM && up > -F.wallDownM && reach <= zone.start + F.wallDeepM) return null;
+        const place = this.freeLoc || (this.freeLoc = {});
+        Object.assign(place, { index: loc.index, lateral: loc.lateral, along: loc.along, t: loc.t, roadY, width: undefined, flags: loc.flags, x: at.x, z: at.z });
+        out.y = ground.heightAt(place, false);
+        // (a side road on its deck over the bike)
+        if (out.y > this.position.y + F.deckM && ground.sideRoadY(at.x, at.z) !== null && ground.landY(at.x, at.z, roadY) < out.y - F.deckM) return land();
+        out.zone = zone.kind === 'road' ? zone : this.worldSurface({ kind: 'runoff', side: ground.openSide, sign: zone.sign, start: zone.start }, place);
+        return out;
+    }
+
+    // A free rider against a face: the ground under the wheels is faceM or more higher a step on (the outer side of a
+    // wall, a deck's abutment). Under wallBrush.slowMs the bicycle stops there, and faster it is a crash. Whether it was
+    meetFace(c, y, dt) {
+        const F = Vehicle.FREE, pos = this.position, ran = Math.hypot(pos.x - c.x, pos.z - c.z);
+        if (!Number.isFinite(c.under) || !(y > c.under + F.faceM + F.climb * ran) || !(y > pos.y + F.faceM)) return false;
+        pos.x = c.x;
+        pos.z = c.z;
+        const sin = Math.sin(this.yawAngle), cos = Math.cos(this.yawAngle), rule = this.worldPhysics.wallBrush;
+        if (this.speed >= ((rule && rule.slowMs) || 0)) {
+            this.hitFrom(-sin, -cos);
+            this.worldCrash('Hit the wall', null, 'wall');
+            this.velocity.set(-sin * this.speed * 0.2, 0.5, -cos * this.speed * 0.2);
+            return true;
+        }
+        this.speed = 0;
+        this.velocity.x = this.velocity.z = 0;
+        if (this.isJumping) pos.y = Math.max(c.under, pos.y - Vehicle.AIR.gravity * dt * dt);
+        return true;
+    }
+
     worldGroundUnder(out) {
         const pos = this.position, half = this.wheelbase / 2;
         const sin = Math.sin(this.yawAngle), cos = Math.cos(this.yawAngle);
@@ -5705,8 +5841,10 @@ class Vehicle {
         // GROUND.steepMost): not land the bike rides off but two surfaces of the data meeting (a track over the land, a
         // zone's edge). The wheels go down onto it as the height used to (no throw), and a drop's edge is a crash of its
         // own (checkWallCollision)
+        if (this.freeGround && this.meetFace(c, under.y, dt)) return;
         const ran = Math.hypot(pos.x - c.x, pos.z - c.z);
-        const stepped = Number.isFinite(c.under) && under.y < c.under - Vehicle.GROUND.steepMost * ran - this.airTravel();
+        // (a free rider goes off the edge of whatever it is, and flies)
+        const stepped = !this.freeGround && Number.isFinite(c.under) && under.y < c.under - Vehicle.GROUND.steepMost * ran - this.airTravel();
         c.under = under.y;
         c.x = pos.x;
         c.z = pos.z;
@@ -5837,7 +5975,7 @@ class Vehicle {
         const hard = this.airHardMs();
         this.lastJumpRotation = this.jumpRotation - (this.jumpStartRotation || 0);
         this.lastLanding = { airS: this.airTime || 0, into, pitchDeg: rotation / deg, leanDeg: lean / deg, speed: v, rough: false, crash: null };
-        this.isJumping = false;
+        this.isJumping = this.hopped = false;
         this.position.y = y;
         this.jumpVelocityY = 0;
         this.jumpRotation = 0;
@@ -5854,7 +5992,7 @@ class Vehicle {
         // own rule there says whether they let go (a rider wide on a verge fell over a skip of 2 cm)
         const grip = Math.max(0.01, this.worldMultipliers().lateralFriction);
         const skip = (this.airTime || 0) < air.shortS && into <= air.roughShare * hard;
-        const side = skip ? Infinity : this.runoff && this.worldPhysics.landHold ? air.sideDeg * deg : Math.min(Math.atan(Math.tan(this.worldPhysics.leanCapDeg * deg) * grip), into > air.roughShare * hard ? air.sideDeg * deg : Infinity);
+        const side = skip ? Infinity : this.worldPhysics.landHold ? air.sideDeg * deg : Math.min(Math.atan(Math.tan(this.worldPhysics.leanCapDeg * deg) * grip), into > air.roughShare * hard ? air.sideDeg * deg : Infinity);
         if (rotation > air.roughNoseDeg * deg) {
             down();
             this.worldCrash(`Bad landing angle: front wheel first, ${Math.round(rotation / deg)}° nose down`, null, 'nose');
@@ -6448,7 +6586,8 @@ class Vehicle {
         this.landSteep = steep;
         const land = this.landValues();
         // (in the air neither clock runs: the land under a flight is not ridden. A landing on it starts them again)
-        this.landSteepS = steep > land.landSteepSlope && !aloft ? this.landSteepS + deltaTime : 0;
+        // (a free rider slides down what is too steep to hold, and flies off an edge: freeGround)
+        this.landSteepS = steep > land.landSteepSlope && !aloft && !this.freeGround ? this.landSteepS + deltaTime : 0;
         this.landFastS = this.speed > land.landCrashSpeed && !aloft ? this.landFastS + deltaTime : 0;
         if (this.landSteepS >= world.landSteepS) {
             this.worldCrash(this.landAlong < -land.landSteepSlope ? 'Went over the edge of a steep drop' : 'Rode onto a slope too steep to hold', null, this.landAlong < -land.landSteepSlope ? 'drop' : 'steep');
@@ -6467,6 +6606,8 @@ class Vehicle {
     // the foot of the wall that holds it, which is as thick there as it is drawn: `foot` is its outer face (m from the
     // ride's line). A bike that slides on its side stops 2 * WALL_BACK_M before it: its rider lies up to that far ahead of it
     worldZone(zone, loc, roadY = loc.roadY, body = null) {
+        const free = body === null && this.freeGround ? this.freeZone(zone, loc, roadY) : null;
+        if (free) return free.zone;
         const y = body === null ? this.position.y : body, foot = y < roadY - Vehicle.SLIDE_CLIMB_M;
         // On a side road that passes over or under the ride, nothing of the ride's stands in the way
         const over = this.environment.ground;
@@ -7749,7 +7890,9 @@ Vehicle.AXLE = new THREE.Vector3(1, 0, 0);
 // `rate` (1/s) is how fast a rider changes from one to the other
 Vehicle.BODY = Object.freeze({
     roll: 0.35, shift: 0.16, full: 0.87, usual: 0.57,
-    land: Object.freeze({ up: 0.7, most: 0.5, full: 0.6, bow: 0.4, bowMost: 1, seat: 0.17, out: 0.05, head: 0.7, rate: 4 })
+    land: Object.freeze({ up: 0.7, most: 0.5, full: 0.6, bow: 0.4, bowMost: 1, seat: 0.17, out: 0.05, head: 0.7, rate: 4 }),
+    // A bicycle's rider squatting before a hop (Pedals.spring): the hips `down` and `back` (m), the chest `bend` rad lower
+    squat: Object.freeze({ down: 0.07, back: 0.17, bend: 0.3 })
 });
 // The rider's posture from the bike's own state (.agent/system/handling.md, "The rider's posture"). Drawn only. Three
 // shares, each 0 to 1 and each eased by a critically damped spring of `hz` (no step): `pull`, the bike's felt

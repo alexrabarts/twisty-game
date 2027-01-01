@@ -123,7 +123,7 @@ function createAccounts({ db, now = Date.now, HttpsError, worlds = boards.worlds
             return error.message;
         }
         if (unpacked.boardId !== boardId || unpacked.bike !== bike || unpacked.timeMs !== timeMs) return 'the trace is of another ride';
-        const r = boards.ruleFor(boardId, undefined, undefined, worlds);
+        const r = boards.roams(boardId, bike, worlds) ? boards.roamRule(boardId, bike, worlds) : boards.ruleFor(boardId, undefined, undefined, worlds);
         if (timeMs < r.minTotalMs || timeMs > r.maxTotalMs) return 'the time is outside the stage\'s limits';
         return null;
     }

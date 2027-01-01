@@ -714,6 +714,10 @@ paved place) and draws the marks.
 A row of `BIKE_MODELS` with `pedal` is a bicycle: `vehicle.pedals` is then a `Pedals`, and it is the only thing that knows it.
 `Pedals.KINDS` holds the numbers. Steve's trail bicycle (`bike21_trail`) is the one in the game.
 
+**Squat and hop** (`Pedals.spring`, `Vehicle.hop`, `KINDS.trail.hop`). Shift held squats the rider into the seat, all the way in 0.45 s. Letting go jumps the bicycle 1.8 to 4.2 m/s up by how far down he was: 0.17 to 0.9 m. Let go up to 0.14 s after a lip still counts, and adds to the throw. The button that lifts the front on a phone or a controller is the squat on this bicycle; Space lifts the front. The body is `Vehicle.BODY.squat`.
+
+**Skids** (`Pedals.skids`, `KINDS.trail.skid`). Pedalling never steps the rear out: the power slide of the off-road motorbikes is not this bicycle's. A brake past 0.3 locks the rear wheel, all of it at 0.8. The rear swings by the steering up to 42 degrees on the land, 24 on a hard road, the bicycle comes round after it, and as the brake is let go it goes on the way it points. A locked wheel keeps 40 % of the brake on the land. It draws a line on any ground, throws dirt on the land and a thin smoke on tarmac.
+
 - **Drive.** A push from rest that turns into a power (`wattsPerKg`) and fades to nothing at `spunOutMs`. About 60 km/h on the
   flat: faster than a real rider, so that the group and the clock still make sense. No engine, no gearbox; a freewheel clicks.
 - **Off the road.** `world.landHold` marks it. On the land no lean at a walking pace, no speed on grass and no slope under
@@ -725,3 +729,13 @@ A row of `BIKE_MODELS` with `pedal` is a bicycle: `vehicle.pedals` is then a `Pe
 - **The body** is the road cyclist's (`js/world/cyclists.js`), skinned over the hidden parts of the motorbike rider. Whatever moves
   those parts (walk, fall, mount, scene) moves it. Its head is level at rotation 0. `vehicle.figure` says that it is on.
 - `tests/unit/pedals.test.js` holds these rules.
+
+### Where it may go on a road leg
+
+`Game.roaming` (the trail bicycle on a world leg, on two wheels) turns off the cut rule, the off-route rule and the wrong-way rule. `WorldRun.roam` passes the timing lines a way across the land left out where it meets the road again; only the finish has to be reached, on the road and within 4 m of its height.
+
+- The camera stays behind the bicycle's own heading (`worldCameraInput`: `track`, never `atRide`).
+- After a crash `roamPose` puts the rider back on their own line, 12 m further back for each crash in a row.
+- The only edge is that of the detailed land (`SideRide.edge`): it slows the bicycle and then holds it. Nobody is put back.
+- `Vehicle.freeGround`: the bicycle rides the drawn ground wherever it is (`freeZone`), flies off an edge, slides down what is too steep to hold, and meets a step of 0.9 m or more as a wall (`meetFace`: it stops under 6 m/s, and crashes faster).
+- The server judges a time of this bicycle by `roamRule` (`functions/lib/boards.js`): no line has a least time, and the whole ride takes at least the straight distance from start to finish at 1.2 times its top speed.

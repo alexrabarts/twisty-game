@@ -60,6 +60,63 @@ describe('off the road', () => {
     });
 });
 
+// The bicycle on a flat plane, held on the land or on the road
+function rideOn(land, speed) {
+    const v = new game.Vehicle(new THREE.Scene(), null, steve, ID, { model: false });
+    v.environment = { physics: game.WorldPhysics, route: { unitCount: 0, fromUnits: u => u, project: () => ({ index: -1 }), sample: () => ({ grade: 0, flags: {} }) } };
+    v.leanDare = 1;
+    v.speed = speed;
+    v.surfaceAt = () => 0;
+    v.position.y = 0;
+    return (steer, throttle, brake, squat = 0) => {
+        v.runoff = land ? { drag: 0.35, grip: 0.9, floorSpeed: 6 } : null;
+        v.squatInput = squat;
+        v.update(1 / 60, steer, throttle, brake, 0);
+        v.worldContact(1 / 60);
+        return v;
+    };
+}
+
+describe('skids and hops', () => {
+    test.each([[true, 30], [false, 15]])('pedalling never steps the rear out, and a braked turn swings it (land %s)', (land, least) => {
+        const push = rideOn(land, 13);
+        for (let i = 0; i < 120; i++) expect(push(1, 1, 0).slideAngle).toBe(0);
+        const brake = rideOn(land, 13);
+        let most = 0, v;
+        for (let i = 0; i < 60; i++) most = Math.max(most, (v = brake(1, 0, 1)).slideAngle);
+        expect(most * 180 / Math.PI).toBeGreaterThan(least);
+        expect(most * 180 / Math.PI).toBeLessThan(60);
+        for (let i = 0; i < 90; i++) v = brake(0, 0, 0);
+        expect(Math.abs(v.slideAngle)).toBeLessThan(0.02);
+        expect(v.crashed).toBe(false);
+    });
+
+    test('a locked wheel takes longer to stop than one that turns', () => {
+        const S = game.Pedals.KINDS.trail.skid, stop = (brake) => {
+            const step = rideOn(true, 13);
+            let v = step(0, 0, brake), n = 1;
+            while (v.speed > 2 && n < 600) { v = step(0, 0, brake); n++; }
+            return n * brake;
+        };
+        expect(stop(1)).toBeGreaterThan(stop(S.from) * 1.3);
+    });
+
+    test('the longer the squat the higher the hop, leaned over or not, and a tap is none', () => {
+        const hop = (steps, steer = 0) => {
+            const step = rideOn(false, 10);
+            let top = 0, v;
+            for (let i = 0; i < 150; i++) { v = step(steer, 0, 0, i >= 30 && i < 30 + steps ? 1 : 0); top = Math.max(top, v.position.y); }
+            expect([v.crashed, v.isJumping]).toEqual([false, false]);
+            return top;
+        };
+        expect(hop(1)).toBe(0);
+        expect(hop(10)).toBeGreaterThan(0.2);
+        expect(hop(40)).toBeGreaterThan(hop(10) + 0.3);
+        expect(hop(40)).toBeLessThan(1);
+        expect(hop(40, 1)).toBeCloseTo(hop(40), 1);
+    });
+});
+
 describe('the body on it', () => {
     test('is the cyclist, with every limb its own length, the feet on the pedals all the way round', async () => {
         await game.Pedals.load();
