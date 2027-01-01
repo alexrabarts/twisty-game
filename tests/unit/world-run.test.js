@@ -843,3 +843,24 @@ describe('the metres between the line and the end stop', () => {
         expect(ride(9, { crashed: true }).at).toBe(600);
     });
 });
+
+// The trail bicycle on a road leg: any way down is the ride, and only the finish has to be reached
+describe('WorldRun.roam, a ride that goes where it likes', () => {
+    const made = () => new WorldRun(new WorldRoute(samplesOf(straight(700)), { stages: [{ id: 'a', name: 'A', from: 0, to: 600 }] }),
+        [{ s: 0, stage: 'a', kind: 'start' }, { s: 200, stage: 'a', kind: 'gate' }, { s: 400, stage: 'a', kind: 'gate' }, { s: 600, stage: 'a', kind: 'end' }], WorldPhysics);
+
+    test('a way across the land is no cut, and the lines it left out are passed where it meets the road again', () => {
+        const run = made();
+        expect(run.roam({ s: 100, off: 0, up: 0 })).toEqual([]);
+        expect(run.roam({ s: 300, off: 90, up: -40 })).toEqual([]);
+        expect(run.roam({ s: 450, off: 2, up: 0 })).toEqual([1, 2]);
+        expect(run.finished).toBe(false);
+    });
+
+    test('the finish counts from any side on the road, and not from the valley under it', () => {
+        const run = made();
+        expect(run.roam({ s: 601, off: 3, up: -20 })).toEqual([]);
+        expect(run.roam({ s: 601, off: 30, up: 0 })).toEqual([]);
+        expect(run.roam({ s: 601, off: 6, up: 0.5 })).toEqual([1, 2, 3]);
+    });
+});

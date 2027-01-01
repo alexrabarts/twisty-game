@@ -729,3 +729,13 @@ A row of `BIKE_MODELS` with `pedal` is a bicycle: `vehicle.pedals` is then a `Pe
 - **The body** is the road cyclist's (`js/world/cyclists.js`), skinned over the hidden parts of the motorbike rider. Whatever moves
   those parts (walk, fall, mount, scene) moves it. Its head is level at rotation 0. `vehicle.figure` says that it is on.
 - `tests/unit/pedals.test.js` holds these rules.
+
+### Where it may go on a road leg
+
+`Game.roaming` (the trail bicycle on a world leg, on two wheels) turns off the cut rule, the off-route rule and the wrong-way rule. `WorldRun.roam` passes the timing lines a way across the land left out where it meets the road again; only the finish has to be reached, on the road and within 4 m of its height.
+
+- The camera stays behind the bicycle's own heading (`worldCameraInput`: `track`, never `atRide`).
+- After a crash `roamPose` puts the rider back on their own line, 12 m further back for each crash in a row.
+- The only edge is that of the detailed land (`SideRide.edge`): it slows the bicycle and then holds it. Nobody is put back.
+- `Vehicle.freeGround`: the bicycle rides the drawn ground wherever it is (`freeZone`), flies off an edge, slides down what is too steep to hold, and meets a step of 0.9 m or more as a wall (`meetFace`: it stops under 6 m/s, and crashes faster).
+- The server judges a time of this bicycle by `roamRule` (`functions/lib/boards.js`): no line has a least time, and the whole ride takes at least the straight distance from start to finish at 1.2 times its top speed.
