@@ -96,6 +96,7 @@ const GlslMaterials = (() => {
         both('SHADOWMAP_TYPE_PCF', receives(material, object, renderer));
         const colors = material.vertexColors === true, alphas = colors && !!attributes.color && attributes.color.itemSize === 4;
         if (object.isInstancedMesh) d.USE_INSTANCING = '';
+        if (object.isSkinnedMesh) d.USE_SKINNING = '';
         if (object.isInstancedMesh && object.instanceColor) d.USE_INSTANCING_COLOR = '';
         if (attributes.normal) d.HAS_NORMAL = '';
         if (colors) d.USE_COLOR = '';
@@ -226,6 +227,9 @@ attribute mat4 instanceMatrix;
 #ifdef USE_INSTANCING_COLOR
 attribute vec3 instanceColor;
 #endif
+#ifdef USE_SKINNING
+attribute vec4 skinIndex; attribute vec4 skinWeight;
+#endif
 attribute vec3 position; attribute vec3 normal; attribute vec2 uv;
 #ifdef USE_UV1
 attribute vec2 uv1;
@@ -272,6 +276,19 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
         return everywhere.get(key);
     }
 
+    // A skinned mesh's bones (js/world/cyclists.js, js/pedals.js), worked out once a frame as three's WebGL renderer does
+    const posed = new WeakMap();
+    function bonesOf(object) {
+        const read = ({ object: { skeleton } }) => {
+            if (!skeleton.boneTexture) skeleton.computeBoneTexture();
+            if (posed.get(skeleton) !== GpuStill.frame) { posed.set(skeleton, GpuStill.frame); skeleton.update(); }
+            return skeleton.boneTexture;
+        };
+        const node = THREE.TSL.texture(read({ object }));
+        node.mergeable = false;
+        return node.onObjectUpdate(read);
+    }
+
     // Each name the text declares, as a node
     function globals({ material, scene, renderer, lights, object, crowded, place, reads }) {
         const T = THREE.TSL, shared = new Map(), lightOf = lightNames(lights), hold = { c: new THREE.Color(), v: new THREE.Vector2() };
@@ -286,6 +303,7 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             // (the table three's WebGL renderer gives its standard material: how much light a rough surface throws back)
             dfgLUT: () => T.texture(THREE.getDFGLUT()),
             isOrthographic: () => T.bool(false), receiveShadow: () => uniform('bool', f => f.object.receiveShadow === true),
+            bindMatrix: () => uniform('mat4', f => f.object.bindMatrix), bindMatrixInverse: () => uniform('mat4', f => f.object.bindMatrixInverse), boneTexture: () => bonesOf(object),
             fadeOfObject: () => uniform('float', f => GpuStill.fadeOf(f.object)),
             fogColor: () => uniform('vec3', f => f.scene.fog.color, false), fogDensity: () => uniform('float', f => f.scene.fog.density, false),
             fogNear: () => uniform('float', f => f.scene.fog.near, false), fogFar: () => uniform('float', f => f.scene.fog.far, false),
@@ -501,6 +519,8 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
         if (/^instance(Matrix|Color)$/.test(name)) return T.referenceAttribute(name, type);
         const own = geometry.attributes[name];
         if (!own) return T[type](0);
+        // (whole numbers in the geometry)
+        if (name === 'skinIndex') return T.vec4(T.attribute(name, 'uvec4'));
         if (!crowded || PLAIN.has(name) || own.isInstancedBufferAttribute || own.isInterleavedBufferAttribute) return T.attribute(name, type);
         const node = T.referenceAttribute(name, type);
         node.getAttribute = object => packed(object.geometry).attributes.get(name);

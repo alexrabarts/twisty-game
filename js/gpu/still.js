@@ -98,8 +98,8 @@ const GpuStill = {
                 const first = render !== frame.renderId, { object, material } = draw;
                 render = frame.renderId;
                 // (an effect's values may change between two draws of one frame; a sprite and a point are placed by more
-                // than their matrix)
-                if (material.isShaderMaterial || object.isSprite || object.isPointSquares) return S.FULL;
+                // than their matrix, a skinned mesh by its bones)
+                if (object.isSkinnedMesh || material.isShaderMaterial || object.isSprite || object.isPointSquares) return S.FULL;
                 const version = stamp(material, frame), fade = S.fadeOf(object), m = object.matrixWorld.elements, target = frame.renderer.getRenderTarget();
                 let was = kept.get(draw);
                 let still = !!was && was.age === S.age && was.version === version && was.receives === object.receiveShadow && was.fade === fade && was.target === target;

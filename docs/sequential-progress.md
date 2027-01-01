@@ -5500,3 +5500,10 @@ The owner: "make sure the auto graphics mode is suitably debounced so we don't f
 - At 34 degrees of lean the body is at 10 degrees on the trail bicycle and the retro. An arm too short for that gets less of it.
 - Drawn only: no handling changes. A ghost still leans as on a road.
 - Also: a rider who stands a little on the pegs off the road (the off-road bikes) took the hands 4 cm off the grips. They stay on.
+
+## Bones in WebGPU, and a standing rider's arms (2027-01-01)
+
+- The reader of the game's shaders for WebGPU had no skinning: every cyclist was drawn stiff, and the mountain biker's body stood
+  a metre over the bicycle. It has it now (`bonesOf` in `js/gpu/materials.js`), and a skinned mesh is sent at every draw.
+- A rider up on the pegs off the road had arms 21 % too long since the change before this one. The body bends at the hips until
+  both hands reach (`Vehicle.BODY.land.bowMost`): 0.97 of the arm on the mountain bike.
