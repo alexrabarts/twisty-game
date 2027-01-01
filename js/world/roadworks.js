@@ -561,7 +561,7 @@ class Roadworks {
         this.route = env.route;
         const junctionS = [];
         for (const j of (env.graph && env.graph.junctions) || []) for (const pass of j.passes) junctionS.push(pass.sIn);
-        this.sites = Roadworks.plan(this.route, Roadworks.worksStations(Roadworks.checkpointStations(stations || [])), junctionS);
+        this.sites = env.trail ? [] : Roadworks.plan(this.route, Roadworks.worksStations(Roadworks.checkpointStations(stations || [])), junctionS);
         this.closed = this.sites.filter(site => site.closed);
         this.clock = 0;
         this.occupied = new Map();

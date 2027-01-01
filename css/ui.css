@@ -3411,6 +3411,12 @@ body.reveal-lit .unlock-reveal .reveal-flash {
     transition: transform var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 
+.map-pin-trail {
+    border-radius: 7px;
+    background: #6fc06a;
+    color: #0c1f0b;
+}
+
 .map-pin[data-state="locked"] {
     background: color-mix(in srgb, var(--c-gold) 45%, #39414e);
     color: var(--c-text);

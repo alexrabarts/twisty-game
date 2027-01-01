@@ -21,8 +21,8 @@ describe('the legs and their folders', () => {
     test('the tour is the list: its legs in ride order, then the legs shipped before it', () => {
         expect(WorldLegs.LIST.filter(l => l.n).map(l => l.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
         expect(WorldLegs.LIST.filter(l => !l.planned && l.n).map(l => l.id)).toEqual(['airolo-lookout', 'lookout-andermatt', 'andermatt-goeschenen', 'goeschenen-susten', 'susten-gadmen', 'gadmen-innertkirchen', 'innertkirchen-iseltwald', 'iseltwald-lauterbrunnen', 'lauterbrunnen-grindelwald', 'grindelwald-scheidegg', 'scheidegg-innertkirchen', 'innertkirchen-guttannen', 'guttannen-grimsel', 'grimsel-furka', 'furka-hospental', 'hospental-oberalp', 'oberalp-disentis', 'disentis-bunker']);
-        expect(WorldLegs.LIST.slice(-2).map(l => l.id)).toEqual(['gotthard-north', 'tremola']);
-        expect(WorldLegs.groups().map(g => g.pass)).toEqual(['Gotthard', 'Schöllenen', 'Susten', 'Bernese Oberland', 'Grimsel', 'Furka', 'Oberalp', 'Val Medel', 'Earlier legs']);
+        expect(WorldLegs.LIST.slice(-3).map(l => l.id)).toEqual(['gotthard-north', 'tremola', 'oberalp-trail']);
+        expect(WorldLegs.groups().map(g => g.pass)).toEqual(['Gotthard', 'Schöllenen', 'Susten', 'Bernese Oberland', 'Grimsel', 'Furka', 'Oberalp', 'Val Medel', 'Earlier legs', 'Mountain bike trails']);
     });
 
     test('every built leg is a stage of the manifest in its own folder, and the Tremola stays in world/', () => {
@@ -34,6 +34,17 @@ describe('the legs and their folders', () => {
             const manifest = JSON.parse(fs.readFileSync(path.join(REPO, base, 'manifest.json'), 'utf8'));
             expect(manifest.stages.map(s => s.id)).toContain(leg.id);
         }
+    });
+
+    test('a mountain bike trail opens with the trail bicycle alone, and is never the leg offered next', () => {
+        const all = store(JSON.stringify(WorldLegs.LIST.filter(l => l.id !== 'oberalp-trail').map(l => l.id)));
+        expect(WorldLegs.isOpen('oberalp-trail', { storage: all })).toBe(false);
+        const was = WorldLegs.trailsOpen;
+        WorldLegs.trailsOpen = () => true;
+        expect(WorldLegs.isOpen('oberalp-trail', { storage: store() })).toBe(true);
+        expect(WorldLegs.suggested({ storage: all })).toBe('airolo-lookout');
+        expect(WorldLegs.after('oberalp-trail', { storage: store() })).toBe('airolo-lookout');
+        WorldLegs.trailsOpen = was;
     });
 
     test('each leg of the tour starts at the stop where the built leg before it ended', () => {

@@ -609,7 +609,7 @@ class RoadSurface {
             // (the towns' paving on the verge: TownGround)
             if (typeof TownGround !== 'undefined') TownGround.injectVerge(shader);
         };
-        material.customProgramCacheKey = () => `world-road-near-19${typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        material.customProgramCacheKey = () => `world-road-near-20${typeof TownGround !== 'undefined' ? '-town' : ''}`;
         if (RoadSurface.works) RoadSurface.setWorks(RoadSurface.works);
         RoadSurface.near = material;
         if (RoadSurface.divert) RoadSurface.setDivert(RoadSurface.divert);
@@ -995,6 +995,8 @@ roadRough = mix(roadRough, roadBareRough, roadSett);
 // The worn lane: old asphalt gone pale and grey, darker patches over it, its edges crumbled to grit
 // A way to a building (js/world/access.js) carries roadKind.x -1: its edge is soft and its ruts are its width's
 float roadWay = step(vRoadKind.x, -0.5);
+// (and a mountain bike trail -2: one band of bare trodden earth, TrailWorks)
+float roadSingle = step(vRoadKind.x, -1.5);
 float roadWornK = max(vRoadKind.x, 0.0), roadGravelK = vRoadKind.y;
 if (roadWornK > 0.0) {
     float wornPatch = smoothstep(0.6, 0.64, landNoise(vec2(roadS * 0.22 + 5.0, roadLat * 0.7)) + (landNoise(vec2(roadS * 3.1, roadLat * 3.1)) - 0.5) * 0.05);
@@ -1015,16 +1017,18 @@ if (roadGravelK > 0.0) {
     float wayWander = (landNoise(vec2(roadS * 0.06, roadSide * 7.0 + 3.0)) - 0.5) * roadHalf * 0.32 + (landNoise(vec2(roadS * 0.31, roadSide * 3.0)) - 0.5) * 0.12;
     float wayRutW = roadHalf * 0.16 * (0.65 + 0.7 * landNoise(vec2(roadS * 0.23, roadSide * 9.0 + 1.0)));
     float wayRutD = roadHalf < 0.9 ? (abs(roadLat) - wayWander * 0.5) / max(roadHalf * 0.45, 0.1) : (abs(roadLat) - roadHalf * 0.55 - wayWander) / max(wayRutW, 0.08);
+    wayRutD = mix(wayRutD, (abs(roadLat) - wayWander * 0.5) / max(roadHalf * 0.85, 0.1), roadSingle);
     rutD = mix(rutD, wayRutD, roadWay);
     // (and broken along their length, each wheel's on its own, so the pair does not read as rails)
     float wayRutK = smoothstep(0.2, 0.65, landNoise(vec2(roadS * 0.18, roadSide * 5.0 + 11.0)) * 0.75 + landNoise(vec2(roadS * 1.1, roadLat * 2.0)) * 0.25);
+    wayRutK = max(wayRutK, roadSingle * (0.75 + 0.25 * grain));
     float rut = exp(-rutD * rutD) * mix(1.0, wayRutK, roadWay);
     float tuftG = landNoise(vec2(roadS * 2.7, roadLat * 2.7)) * 0.7 + landNoise(vec2(roadS * 9.0, roadLat * 9.0)) * 0.3;
     float middle = 1.0 - smoothstep(0.12, 0.38, abs(roadLat) + (tuftG - 0.5) * 0.3);
     float rim = smoothstep(roadHalf - 0.4, roadHalf - 0.05, abs(roadLat) + (tuftG - 0.5) * 0.3);
     // (a farm track's crown is grass in long patches and its sides are grown over in places; a footpath has neither)
     float wayPatch = landNoise(vec2(roadS * 0.12, 21.0)) * 0.7 + landNoise(vec2(roadS * 0.5, roadLat * 0.5 + 4.0)) * 0.3;
-    float wayMiddle = (1.0 - smoothstep(roadHalf * 0.18, roadHalf * 0.42, abs(roadLat) + (tuftG - 0.5) * 0.35)) * smoothstep(0.3, 0.55, wayPatch) * step(0.9, roadHalf);
+    float wayMiddle = (1.0 - smoothstep(roadHalf * 0.18, roadHalf * 0.42, abs(roadLat) + (tuftG - 0.5) * 0.35)) * smoothstep(0.3, 0.55, wayPatch) * step(0.9, roadHalf) * (1.0 - roadSingle);
     float wayRim = smoothstep(roadHalf * (0.55 + 0.25 * wayPatch), roadHalf * 0.98, abs(roadLat) + (tuftG - 0.5) * 0.4);
     middle = mix(middle, wayMiddle, roadWay);
     rim = mix(rim, wayRim, roadWay);
@@ -1033,6 +1037,7 @@ if (roadGravelK > 0.0) {
     stone *= mix(1.0, 0.7 + 0.5 * landNoise(vec2(roadS * 0.35, roadLat * 0.9 + 8.0)), roadWay);
     vec3 track = mix(stone, stone * mix(0.78, 0.55, roadWay), rut * 0.75);
     track = mix(track, roadGrass * (0.75 + 0.5 * tuftG), grass);
+    track *= mix(vec3(1.0), vec3(1.16, 1.0, 0.82) * (0.8 + 0.4 * tuftG), roadSingle);
     roadAlbedo = mix(roadAlbedo, track, roadGravelK);
     roadRough = mix(roadRough, mix(0.97, 0.88, rut), roadGravelK);
 }
@@ -1241,8 +1246,8 @@ if (roadVerge > 0.0) {
     // (a way has no rim of pale gravel: its edge is darker grit and grass that thins out into the land within
     // a third of a metre, which shows through)
     // (in the grit's warm tone, not the road's cool gravel: that drew a blue-grey skirt over the turf)
-    roadAlbedo = mix(roadAlbedo, mix(roadGravel * vec3(0.9, 0.78, 0.6) * 0.6, roadGrass * (0.6 + 0.4 * tuft), 0.75), roadWay * roadVerge);
-    roadAlpha = mix(roadAlpha, 1.0 - smoothstep(-0.15, 0.2, roadOut + (tuft - 0.5) * 0.3), roadWay);
+    roadAlbedo = mix(roadAlbedo, mix(roadGravel * vec3(0.9, 0.78, 0.6) * 0.6, roadGrass * (0.6 + 0.4 * tuft), mix(0.75, 0.15 + 0.5 * tuft, roadSingle)), roadWay * roadVerge);
+    roadAlpha = mix(roadAlpha, 1.0 - smoothstep(-0.15, 0.2, roadOut + (tuft - 0.5) * 0.3), roadWay * (1.0 - roadSingle));
 }
 // (a way's gravel is the dull grey-brown of a farm track, and far off takes the land's tone more, so it is not a
 // bright line across a slope)

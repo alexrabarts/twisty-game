@@ -408,7 +408,7 @@ class RoadMesh {
             const o = RoadMesh.hold([-h - vn, -h, h, h + vp], curve[k]).offsets;
             const y = row.y + RoadMesh.LIFT_M;
             const at = offset => { const p = RoadMesh.place(row, offset); return [p.x, holdY ? holdY(p.x, y, p.z, row) : y, p.z]; };
-            return { bits: row.bits, i: row.i, s: row.s, fill: !!row.fill, l: at(o[0]), r: at(o[3]), lc: at(o[1]), rc: at(o[2]), mouth: RoadMesh.mouthOf(row), viaduct: !!row.viaduct };
+            return { bits: row.bits, way: row.way === true, i: row.i, s: row.s, fill: !!row.fill, l: at(o[0]), r: at(o[3]), lc: at(o[1]), rc: at(o[2]), mouth: RoadMesh.mouthOf(row), viaduct: !!row.viaduct };
         });
     }
 
@@ -578,7 +578,7 @@ class RoadMesh {
                 plane.set([p.x - origin[0], p.z - origin[1]], at * 2);
                 road.set([h, sett[k], row.centre ?? C.none, built[k]], at * 4);
                 pad.set([row.padN || 0, row.padP || 0, padKind], at * 3);
-                if (worn) kind.set([worn[k], gravel[k]], at * 2);
+                if (worn) kind.set([row.way ? -2 : worn[k], gravel[k]], at * 2);
                 // Across a side road's mouth a continuous edge line is broken (RoadSurface.MARKINGS.mouth). The ride's
                 // verge is left out where a junction's paving lies beside the row (`pavedL`, `pavedR`) and where a side
                 // road crosses it (`cutL`, `cutR`: the ride's metres it covers, WorldEnvironment.rowsOf, in this ribbon's
@@ -603,7 +603,7 @@ class RoadMesh {
             const at = c => [positions[c], positions[c + 1], positions[c + 2]];
             // (a viaduct's row, so a wall into its end reaches its face: RoadMesh.edgeWorks `borrowed`. A far ribbon keeps
             // the bridge's reach, as its verge is not drawn to the face)
-            sides.push({ bits: row.bits, i: row.i, s: row.s, l: at(l), r: at(r), lc: at(l + 3), rc: at(r - 3), mouth: RoadMesh.mouthOf(row), viaduct: !!row.viaduct });
+            sides.push({ bits: row.bits, way: row.way === true, i: row.i, s: row.s, l: at(l), r: at(r), lc: at(l + 3), rc: at(r - 3), mouth: RoadMesh.mouthOf(row), viaduct: !!row.viaduct });
         });
         // Where a side road's markings stop at each end (`roadPaintCut`: the metres along before which and after which its
         // lines are not drawn, for each column): inside the carriageway of a road with the right of way over it
@@ -837,7 +837,7 @@ class RoadMesh {
             const [vn, vp] = RoadMesh.verges(row);
             const h = row.width / 2;
             const held = RoadMesh.hold([-h - vn, h + vp], curve[k]).offsets;
-            return { bits: row.bits, i: row.i, s: row.s, l: at(held[0]), r: at(held[1]), lc: at(offsets[0]), rc: at(offsets[1]), mouth: RoadMesh.mouthOf(row) };
+            return { bits: row.bits, way: row.way === true, i: row.i, s: row.s, l: at(held[0]), r: at(held[1]), lc: at(offsets[0]), rc: at(offsets[1]), mouth: RoadMesh.mouthOf(row) };
         });
         // A side road's structures and edge works stand at the verge's outer edge at every level of detail
         // (WorldEnvironment.buildSide), so its far ribbon reaches the verge's edge too, in the road's flat colour (two
@@ -1794,7 +1794,8 @@ class RoadMesh {
     // for the foot of a wall the run needs there whatever the land says (a gap closed between two runs), `on` whether
     // a wall that stands at the row before goes on here
     static wallEnd(side, key, foot, guard, forced = false, on = false) {
-        if (side.bits & 7) return null;
+        // (nobody walls a mountain bike trail: its banks are the hill's own, TrailWorks)
+        if (side.bits & 7 || side.way) return null;
         const o = RoadMesh.outward(side)[key];
         const p = side[key];
         const f = foot.wall(p[0], p[1], p[2], o[0], o[1], forced, on);
@@ -4532,6 +4533,8 @@ class RoadMesh {
         triangles += RoadMesh.addRoofTurf(group, roofs, groundAt, foot && foot.colour);
         // (a viaduct's rows carry its layout, WorldEnvironment.viaducts: its stone in place of a bridge's concrete)
         for (const [from, to, ends] of clip(2)) {
+            // (a trail's bridge is TrailWorks.trestle)
+            if (rows[from].way) continue;
             structures.push(rows[from].viaduct ? [RoadMesh.viaduct(rows, from, to, rows[from].viaduct, { lod, land: foot && foot.land ? foot.land : null, ends }), 'viaduct'] : [RoadMesh.bridge(rows, from, to, groundAt, guard, ends), 'bridge']);
             yield;
         }

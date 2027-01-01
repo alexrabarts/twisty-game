@@ -812,6 +812,19 @@
    -7997.6
   ]
  },
+ "world-oberalp-trail-v1": {
+  "start": [
+   5591.8,
+   2373.3,
+   -2712.7
+  ],
+  "gates": [],
+  "finish": [
+   10013.8,
+   1531.9,
+   -3363.4
+  ]
+ },
  "world-scheidegg-innertkirchen-v1": {
   "start": [
    -37245.1,

@@ -124,7 +124,8 @@ class TerrainMesh {
     }
 
     // The land's material, patched so that a clump's vertices fade by clumpShare. A land vertex's share is 1 and over: what
-    // is over 1 is its scrub (scrubShares), read by the land's own shader (LandShade.patch), so it takes no varying more
+    // is over 1 is its scrub (scrubShares), read by the land's own shader (LandShade.patch), so it takes no varying more.
+    // A clump's is under 1 when it is whole too, which tells the land's shader that it is a tree and no steep rock (GroundTex)
     static clumpFade(material) {
         const before = material.onBeforeCompile;
         const key = `${material.customProgramCacheKey()}|clump`;
@@ -139,13 +140,13 @@ vClump = 1.0 + scrub;
 if (clump.z > 0.0) {
 	vec2 clumpTile = floor(clump.xy / ${m}) * ${m};
 	float clumpD = length(max(max(clumpTile - uLodBike, uLodBike - (clumpTile + ${m})), 0.0));
-	vClump = min(clump.z, 1.0) * smoothstep(uWoodFrom, uWoodFrom + ${band}, distance(clump.xy, uLodBike)) * (1.0 - smoothstep(uLodLimits.y - ${band}, uLodLimits.y, clumpD));
+	vClump = 0.999 * min(clump.z, 1.0) * smoothstep(uWoodFrom, uWoodFrom + ${band}, distance(clump.xy, uLodBike)) * (1.0 - smoothstep(uLodLimits.y - ${band}, uLodLimits.y, clumpD));
 }`);
             shader.fragmentShader = shader.fragmentShader
                 .replace('#include <common>', '#include <common>\n#define LAND_SCRUB\nvarying float vClump;')
                 .replace('#include <alphatest_fragment>', `${TerrainMesh.SHORE_GLSL}\n#include <alphatest_fragment>`)
                 .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) >= vClump ) discard;`);
+if ( vClump < 0.998 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) >= vClump ) discard;`);
         };
         material.customProgramCacheKey = () => key;
         material.needsUpdate = true;

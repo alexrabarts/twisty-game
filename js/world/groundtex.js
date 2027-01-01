@@ -731,6 +731,10 @@ if (uGround > 0.0) {
         if (facetLen > 1e-12) {
             facet *= (facet.y < 0.0 ? -1.0 : 1.0) / facetLen;
             float sheer = smoothstep(0.42, 0.54, 1.0 - facet.y);
+#ifdef LAND_SCRUB
+            // (a crown clump of the far woods is in the same mesh and as steep: read so, whole forests stood pink as rock)
+            sheer *= step(0.9995, vClump);
+#endif
             cutFace = sheer * (1.0 - smoothstep(0.42, 0.54, 1.0 - up.y));
             up = normalize(mix(up, facet, sheer));
         }

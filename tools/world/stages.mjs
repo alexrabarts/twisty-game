@@ -21,7 +21,7 @@ export function stageDefs(route, ids) {
   }
   // A slice names waypoints of the route and points off it (route.points: stops the D1 line does not pass)
   const named = [...wp, ...(route.points ?? [])];
-  const slices = Object.entries(route.slices ?? {}).map(([id, s]) => ({ id, name: s.name, waypoints: s.waypoints.map(i => named.find(w => w.id === i)), stops: s.stops ?? null }));
+  const slices = Object.entries(route.slices ?? {}).map(([id, s]) => ({ id, name: s.name, waypoints: s.waypoints.map(i => named.find(w => w.id === i)), stops: s.stops ?? null, ...(s.trail ? { trail: true } : {}) }));
   if (ids.length === 1 && ids[0] === 'all') return all;
   return ids.map(id => {
     const found = slices.find(s => s.id === id) ?? all.find(s => s.id === id);

@@ -5548,3 +5548,12 @@ The owner: "allow mtb's to cut corners on the road legs … effectively shortcut
 - One ride was taken through the finish and into the stop scene (Furka to Hospental, from km 15.9). No leg was ridden freely from start to finish.
 - Checked: `world-run` (two new tests), `side-ride`, `ghost-trace`, `board-contract`, `pedals`, `world-runtime`, `world-ghost-ride`, `world-offroad`, `world-low-speed`, `crash`, `debug-keys`, `world-legs`, functions 38/38. `world-offroad-bikes` and `world-wall-brush` have the one red each that they have on `main`.
 - The online board refuses a time with cuts until the functions are deployed. The best time in the browser counts at once.
+
+## The Oberalp trail, a leg for the trail bicycle (2027-01-01)
+
+The owner: "Add MTB tracks as special legs that unlock with the MTB itself" and "add things like berms, wooden berms, wooden plank platforms, wooden drop offs, sculpted jumps, banners, course markers, etc to the mountain bike trails".
+
+- `worlds/trail`, stage `oberalp-trail`: 6.3 km and 841 m down from the crest over the Oberalp pass, past Tschamut, to Selva. The line follows mapped paths; what stands on it is made by rule (`TrailWorks`, js/world/trail.js; `.agent/system/world.md`, "The mountain bike trails").
+- A pilot rode the whole of it in parts at 11 m/s, in both renderers between them, and most of its lower half at 15 m/s. What that found and is fixed: a marker post threw the rider; a restart stood the bicycle on top of a berm, where it fell 54 times running; the timber berms were too short for their bends (now 3 m wide, and up before the bend begins); stone walls lined the trail.
+- The far woods stood pink on every leg since PR 344: the crown clumps are in the land's mesh, and its shader took their steep sides for a cut rock face. A clump's share stays under 1 now, and the shader leaves it out.
+- Not ridden from start to finish in one go by a person. Frame time and a phone not measured. The online board of the trail needs the functions' deploy.

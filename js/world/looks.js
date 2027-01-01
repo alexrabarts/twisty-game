@@ -304,6 +304,8 @@ Object.defineProperties(WorldLooks, {
             'hospental-oberalp': Object.freeze({ from: 'furka-hospental', photos: 0 }),
             'oberalp-disentis': Object.freeze({ from: 'furka-hospental', photos: 0 }),
             'disentis-bunker': Object.freeze({ from: 'furka-hospental', photos: 0 }),
+            // (the mountain bike trail over the same pass)
+            'oberalp-trail': Object.freeze({ from: 'furka-hospental', photos: 0 }),
             // Legs 7 to 11 (the Bernese Oberland): the bright green meadows of the photos at Iseltwald,
             // Lauterbrunnen and Grindelwald
             'innertkirchen-iseltwald': Object.freeze({ from: 'airolo-lookout', palette: Object.freeze({ grass: [0.285, 0.335, 0.175], dry: [0.385, 0.38, 0.22], rock: [0.5, 0.48, 0.44], scree: [0.56, 0.54, 0.5] }), sceneryScale: 1, photos: 12 }),

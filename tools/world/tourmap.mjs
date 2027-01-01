@@ -163,7 +163,13 @@ export function build(plan, height, tour = readTour(), root = ROOT) {
     return { legs, places };
 }
 
-export function render({ legs, places }) {
+// The mountain bike trails' own rides (WorldTour.TRAILS), by id
+export function buildTrails(tour = readTour(), root = ROOT) {
+    return tour.TRAILS.map(row => ({ id: row.id, line: simplify(rideLine(root, row), TOLERANCE_M).map(round) }));
+}
+
+export function render({ legs, places, trails = buildTrails() }) {
+    const trailLines = trails.map(t => `        '${t.id}': [${t.line.map(p => `[${p.join(',')}]`).join(',')}]`).join(',\n');
     const lines = legs.map(leg => `        ${leg.n}: [${leg.line.map(p => `[${p.join(',')}]`).join(',')}]`).join(',\n');
     const named = places.map(p => `        { name: '${p.name}', kind: '${p.kind}', side: '${p.side}', x: ${p.x}, z: ${p.z} }`).join(',\n');
     return `// WorldMapData: the tour map's lines and places, written by tools/world/tourmap.mjs (do not edit by hand). Each leg of the
@@ -174,6 +180,10 @@ export function render({ legs, places }) {
 const WorldMapData = Object.freeze({
     legs: Object.freeze({
 ${lines}
+    }),
+    // (the mountain bike trails, by id)
+    trails: Object.freeze({
+${trailLines}
     }),
     places: Object.freeze([
 ${named}
@@ -187,6 +197,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { WorldMap
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const argv = process.argv.slice(2);
     const planFile = option(argv, 'plan');
+    // `--trails`: the trails alone are made again, and the legs and places stay as the file has them
+    if (argv.includes('--trails')) {
+        const file = path.join(ROOT, 'js', 'world', 'tourmap-data.js');
+        const { WorldMapData } = new Function('module', `${fs.readFileSync(file, 'utf8')}\nreturn module.exports;`)({ exports: {} });
+        const legs = Object.entries(WorldMapData.legs).map(([n, line]) => ({ n: Number(n), line }));
+        fs.writeFileSync(file, render({ legs, places: WorldMapData.places }));
+        process.exit(0);
+    }
     if (!planFile) {
         process.stderr.write('usage: node tools/world/tourmap.mjs --plan <tour plan json> [--cache <dir>] [--out <file>]\n');
         process.exit(2);

@@ -66,17 +66,18 @@ describe('the map data', () => {
         expect(one.down).toBeLessThan(30);
     });
 
-    test('the map holds the tour\'s legs alone: a line for each and none more, and no line for an earlier leg', () => {
+    test('the map holds the tour\'s legs and the trails: a line for each and none more, and no line for an earlier leg', () => {
+        expect(Object.keys(WorldMapData.trails)).toEqual(WorldTour.TRAILS.map(t => t.id));
         expect(Object.keys(WorldMapData.legs).map(Number)).toEqual(WorldTour.LEGS.map(l => l.n));
-        for (const leg of WorldLegs.LIST.filter(l => !l.n)) expect(WorldMap.lineOf(leg)).toBe(null);
-        expect(WorldMap.entries({ storage: store() }).map(e => e.id)).toEqual(WorldLegs.LIST.filter(l => l.n).map(l => l.id));
+        for (const leg of WorldLegs.LIST.filter(l => !l.n && !l.trail)) expect(WorldMap.lineOf(leg)).toBe(null);
+        expect(WorldMap.entries({ storage: store() }).map(e => e.id)).toEqual(WorldLegs.LIST.filter(l => l.n || l.trail).map(l => l.id));
     });
 });
 
 describe('the entries', () => {
     test('each row of the list has its state from WorldLegs\' rule; each tour row with a line has a pin, apart from the others', () => {
         const entries = WorldMap.entries({ storage: store() });
-        expect(entries.map(e => e.id)).toEqual(WorldLegs.LIST.filter(l => l.n).map(l => l.id));
+        expect(entries.map(e => e.id)).toEqual(WorldLegs.LIST.filter(l => l.n || l.trail).map(l => l.id));
         for (const entry of entries) {
             const want = WorldLegs.find(entry.id).planned ? 'planned' : WorldLegs.isOpen(entry.id, { storage: store() }) ? 'open' : 'locked';
             expect([entry.id, entry.state]).toEqual([entry.id, want]);
@@ -197,7 +198,7 @@ describe('the map on the menu', () => {
             const pin = document.querySelector(`#world-legs .map-pin[data-leg="${leg.id}"]`);
             expect(pin.textContent).toBe(String(leg.n));
         }
-        for (const leg of WorldLegs.LIST.filter(l => !l.n)) {
+        for (const leg of WorldLegs.LIST.filter(l => !l.n && !l.trail)) {
             expect(document.querySelector(`#world-legs [data-leg="${leg.id}"]`)).toBe(null);
             expect(document.getElementById('world-legs').textContent).not.toContain(leg.name);
         }
@@ -245,7 +246,7 @@ describe('the map on the menu', () => {
             line.dispatchEvent(new MouseEvent('click', { bubbles: true }));
             pin.focus();
             press('Enter');
-            expect(document.querySelector('#world-legs .map-state').textContent).toMatch(/Coming later|Finish leg \d+ to open/);
+            expect(document.querySelector('#world-legs .map-state').textContent).toMatch(/Coming later|Finish leg \d+ to open|Opens with the trail bicycle/);
         }
         expect(picked).not.toHaveBeenCalled();
     });

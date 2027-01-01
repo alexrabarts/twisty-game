@@ -305,6 +305,9 @@ class WorldEnvironment {
         // (and the ride's own way over a bridge or through a tunnel, where the land's zones know no road: the bank beside
         // it is laid back as beside any road, TerrainMesh.laidBack)
         data.reshape(tile => this.markWay(tile));
+        // A mountain bike trail's berms, jumps and course things (js/world/trail.js): what is built on it is the physics' ground
+        this.trail = typeof TrailWorks !== 'undefined' ? TrailWorks.make(this) : null;
+        this.ground.works = this.trail;
         this.physics = WorldPhysics;
         this.roadWidth = this.route.points.length ? this.route.points[0].width : 10;
         this.trusted = data.trusted;
@@ -503,9 +506,15 @@ class WorldEnvironment {
         }
         yield;
         // The road signs (RoadSigns): placed by rule from the data, drawn near the bike, faded in and out with the scenery
-        if (typeof RoadSigns !== 'undefined') {
+        // (a trail has its own markers)
+        if (typeof RoadSigns !== 'undefined' && !this.trail) {
             this.roadSigns = new RoadSigns(this);
             this.group.add(this.roadSigns.group);
+        }
+        if (this.trail) {
+            this.group.add(this.trail.group);
+            const before = this.scenery.props;
+            this.scenery.props = { at: (x, z, margin = 0) => this.trail.at(x, z, margin) || before.at(x, z, margin) };
         }
         yield;
         // No marker stone stands in a roadworks site, from its first thing to its last; each tile draws the stones of
@@ -1213,6 +1222,8 @@ class WorldEnvironment {
                 }
             }
         }
+        // (a trail is trodden earth with no line on it: RoadSurface's `roadWay`, and a plank bridge of its own)
+        if (this.trail) points.forEach((p, i) => { if (p.trail) Object.assign(styles[i], { centre: RoadSurface.CENTRE.none, left: E.none, right: E.none, unlined: true, way: true }); });
         this.styles = styles;
         // (no edge line on a side of the ride with a sidewalk: TownGround.restyle)
         if (this.town) this.town.restyle(styles);
@@ -4632,6 +4643,7 @@ class WorldEnvironment {
         if (this.roadworks) this.roadworks.update(position, Number.isFinite(dtSec) ? dtSec : 0);
         if (this.placeMesh) this.placeMesh.update(position);
         if (this.carPark) this.carPark.update(position);
+        if (this.trail && this.placeMesh) this.trail.update(position, budgetMs === Infinity);
         if (this.roadSigns) this.roadSigns.update(position, false, Number.isFinite(dtSec) && dtSec > 0);
         // (a window built whole has its railway whole too: what the railway draws sets how far out the land keeps its
         // detail, RailWorld.payLand, and built by the wall clock a busy host held other land than an idle one)

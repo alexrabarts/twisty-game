@@ -481,6 +481,10 @@ class Game {
         this.beginTunedRide();
         this.selectedCharacter = this.tourSystem.getSelectedCharacter ? this.tourSystem.getSelectedCharacter() : null;
         this.environment = environment;
+        // A mountain bike trail is ridden on the trail bicycle, by its own rider, whoever was chosen on the menu
+        const trail = environment.trail && this.tourSystem.trailRider ? this.tourSystem.trailRider() : null;
+        this.trailBike = trail ? trail.bike : null;
+        if (trail) this.selectedCharacter = trail.character;
         // The old forts at the top of leg 3's hidden track (js/world/forts.js): loaded with the stage, placed when the land is in
         this.forts = null;
         if (typeof WorldForts !== 'undefined' && typeof SceneAssets !== 'undefined') {
@@ -670,7 +674,7 @@ class Game {
         // A new ride: every marker and road sign knocked over on the last one stands again
         if (this.environment.roadworks) this.environment.roadworks.reset();
         if (this.environment.roadSigns && this.environment.roadSigns.reset) this.environment.roadSigns.reset();
-        for (const part of [this.environment.placeMesh, this.environment.carPark, this.farmyard]) if (part && part.mend) part.mend();
+        for (const part of [this.environment.placeMesh, this.environment.carPark, this.farmyard, this.environment.trail]) if (part && part.mend) part.mend();
         Barrier.mend(this.environment.scenery);
         this.worldRun.begin(this.environment.startS);
         this.worldStartHeld = !!start.inBay;
@@ -3787,6 +3791,7 @@ class Game {
     // The bike the selected rider rides: their pick on the rider select
     selectedBike() {
         if (!this.selectedCharacter || !this.tourSystem.getSelectedBike) return null;
+        if (this.trailBike) return this.trailBike;
         return this.tourSystem.getSelectedBike(this.selectedCharacter.id);
     }
 
@@ -5526,7 +5531,8 @@ class Game {
         const streak = this.worldCrashStreak || 0;
         // A free rider goes on from the own line, road or land
         if (this.roaming) {
-            const pose = this.roamPose(streak * Game.ROAM.backStepM);
+            const further = streak * Game.ROAM.backStepM, trail = environment.trail;
+            const pose = (trail && trail.restartPose(vehicle.projection, environment.physics.restartBackM + further)) || this.roamPose(further);
             if (pose) {
                 this.restartOnTrack(pose, reason);
                 this.onTrack = false;

@@ -13,7 +13,7 @@ import { resolveCacheDir, findGpkg } from './cache.mjs';
 import { CREDIT, ringsOf, thin } from '../streams/extract.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const FOLDERS = ['world', 'airolo', 'gotthard', 'susten', 'haslital', 'furka', 'medel', 'oberland', 'grindelwald', 'scheidegg'];
+const FOLDERS = ['world', 'airolo', 'gotthard', 'susten', 'haslital', 'furka', 'medel', 'oberland', 'grindelwald', 'scheidegg', 'trail'];
 // Metres past the outermost tiles that are read; the least lake and island (km2); how far a shore may lie from its points
 export const RULE = Object.freeze({ pastM: 14000, lakeKm2: 0.01, isleKm2: 0.004, lineM: 6 });
 

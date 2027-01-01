@@ -80,7 +80,7 @@ function mappedHeight(pts, cum, arc) {
 
 // edge: { srcPts, srcCum, hasZ, x, z, srcS, structure, surface }; demAt(x, z) gives metres or NaN.
 // Sets edge.y (Float64Array) and edge.flags (Uint8Array).
-export function profileEdge(edge, demAt, spacing = edge.spacing ?? SPACING_M) {
+export function profileEdge(edge, demAt, spacing = edge.spacing ?? SPACING_M, smoothM = SG_WINDOW_M) {
   const n = edge.x.length;
   const flags = new Uint8Array(n).fill(structureFlags(edge.structure));
   const structured = flags.map(f => (f & ROOFED ? 1 : 0));
@@ -95,7 +95,7 @@ export function profileEdge(edge, demAt, spacing = edge.spacing ?? SPACING_M) {
     y = median(dem, spacing, MEDIAN_WINDOW_M);
     interpolateRuns(y, structured);
   }
-  edge.y = savitzkyGolay(y, spacing);
+  edge.y = savitzkyGolay(y, spacing, smoothM);
   edge.flags = flags;
   return edge;
 }
