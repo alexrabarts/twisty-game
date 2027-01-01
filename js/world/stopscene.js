@@ -105,6 +105,7 @@ class StopScene {
     static get EYE_CLEAR_M() { return 1.6; }
     // How far the visor turns up about its own middle (rad)
     static get VISOR_UP() { return 1.1; }
+    static get VISOR_CLEAR() { return 1.09; }
 
     // The height of each bar, px, for a screen w x h
     static barPx(w, h) {
@@ -913,7 +914,16 @@ class StopScene {
     static openHelmet(bike) {
         const { visor } = bike;
         if (!visor) return null;
-        const kept = { position: visor.position.clone(), rotation: visor.rotation.clone(), head: null };
+        const kept = { position: visor.position.clone(), rotation: visor.rotation.clone(), scale: visor.scale.clone(), material: visor.material, head: null };
+        // (the shell is longer than it is wide: turned up at its own size the visor ran into it, and its edge looked torn.
+        // And it is a tinted pane: opaque, it was a grey plate against the sky)
+        visor.scale.multiplyScalar(StopScene.VISOR_CLEAR);
+        if (!Array.isArray(visor.material)) {
+            visor.material = visor.material.clone();
+            visor.material.transparent = true;
+            visor.material.opacity = 0.5;
+            visor.material.depthWrite = false;
+        }
         visor.rotation.x -= StopScene.VISOR_UP;
         visor.position.y += 0.012;
         visor.position.z -= 0.008;
@@ -928,6 +938,9 @@ class StopScene {
         if (!kept || !bike.visor) return;
         bike.visor.position.copy(kept.position);
         bike.visor.rotation.copy(kept.rotation);
+        bike.visor.scale.copy(kept.scale);
+        if (bike.visor.material !== kept.material) bike.visor.material.dispose();
+        bike.visor.material = kept.material;
         if (kept.head && kept.head.parent) kept.head.parent.remove(kept.head);
         kept.head = null;
     }
