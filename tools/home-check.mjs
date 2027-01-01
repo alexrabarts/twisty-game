@@ -223,7 +223,7 @@ async function run(browser, port, name) {
         const names = ['ALP', 'BEX', 'CORSO', 'DOT', 'EMBER', 'FLINT'], bikes = ['bike18_ybr125', 'bike02_speed_triple'];
         const stand = { fetchLeaderboard: async (id, limit) => ({
             success: true, ghosts: [],
-            entries: id.includes('furka-hospental') ? [] : Array.from({ length: Math.min(limit, 34) }, (_, i) => ({ rank: i + 1, playerName: names[(i * 5 + id.length) % (3 + id.length % 4)], totalTime: 412345 + id.length * 9000 + i * 3217, bike: bikes[i % 2], verified: i % 3 === 0, restarts: 0 }))
+            entries: id.includes('disentis-bunker') ? [] : Array.from({ length: Math.min(limit, 34) }, (_, i) => ({ rank: i + 1, playerName: names[(i * 5 + id.length) % (3 + id.length % 4)], totalTime: 412345 + id.length * 9000 + i * 3217, bike: bikes[i % 2], verified: i % 3 === 0, restarts: 0 }))
         }) };
         window.addEventListener('DOMContentLoaded', () => { service = Boards.mount; Boards.mount = box => service(box, stand); Boards.stand = stand; });
     });

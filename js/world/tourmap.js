@@ -12,6 +12,8 @@ const WorldMap = {
     STORE: 'twistyWorldBest',
     // Room round the lines and places (m), and more east and west, where the names stand beside their places
     MARGIN_M: 1500,
+    // and more under the southernmost leg, whose pin stood over the rim (the heights reach no further to the north west)
+    FOOT_ROOM_M: 1500,
     NAME_ROOM_M: 2600,
     // A climb or a descent counts once the road has gone 10 m one way (noise in the height model is not climb)
     CLIMB_STEP_M: 10,
@@ -19,9 +21,11 @@ const WorldMap = {
     HIT_PX: 18,
     // The relief is drawn once at this width (px) and scaled
     RELIEF_W: 720,
-    // A map box narrower than this (a phone) draws the map this much wider than the box, and it pans
+    // A map box narrower than this (a phone) draws the map wider than the box, and it pans: as high as the box, within
+    // these times its width
     PAN_BELOW_PX: 520,
-    PAN_ZOOM: 1.7,
+    PAN_ZOOM: 2.1,
+    PAN_ZOOM_MOST: 2.6,
 
     data() { return typeof WorldMapData !== 'undefined' ? WorldMapData : { legs: {}, places: [] }; },
 
@@ -74,7 +78,7 @@ const WorldMap = {
         if (!Number.isFinite(x0)) return { x0: -1000, z0: -1000, x1: 1000, z1: 1000 };
         const m = WorldMap.MARGIN_M;
         const r = WorldMap.NAME_ROOM_M;
-        return { x0: x0 - m - r, z0: z0 - m, x1: x1 + m + r, z1: z1 + m };
+        return { x0: x0 - m - r, z0: z0 - m, x1: x1 + m + r, z1: z1 + m + WorldMap.FOOT_ROOM_M };
     },
 
     // The best time of a leg (ms), or null
@@ -289,6 +293,20 @@ const WorldMap = {
                 known++;
                 heights[v] = s.h;
                 cover[v * 3] = s.forest; cover[v * 3 + 1] = s.rock; cover[v * 3 + 2] = s.ice;
+            }
+        }
+        // A strip at the map's side that no height grid reaches takes the land beside it: it showed as a dark square
+        for (let j = 0; j < h; j++) {
+            for (const [from, step] of [[0, 1], [w - 1, -1]]) {
+                let n = 0;
+                while (n < w * 0.1 && Number.isNaN(heights[j * w + from + n * step])) n++;
+                const of = j * w + from + n * step;
+                if (!n || Number.isNaN(heights[of])) continue;
+                for (let k = 0; k < n; k++) {
+                    const v = j * w + from + k * step;
+                    heights[v] = heights[of];
+                    for (let c = 0; c < 3; c++) cover[v * 3 + c] = cover[of * 3 + c];
+                }
             }
         }
         // The far levels are 250 m and 800 m grids: drawn as they are, their cells show as facets. Two passes of a box
@@ -620,6 +638,28 @@ const WorldMap = {
             return true;
         };
 
+        // A pin keeps its place (WorldMap.placePins, in metres) where that is clear on this screen of the pins before it, of the
+        // places' marks and of the frame's edge, else slides along its leg to the nearest place that is: with 18 legs on a
+        // phone, pins stood on each other and over the map's rim
+        const placePins = () => {
+            const edge = frame.getBoundingClientRect();
+            if (!edge.width) return;
+            const marks = [...names.querySelectorAll('.map-mark')].map(mark => mark.getBoundingClientRect()).map(r => [(r.left + r.right) / 2, (r.top + r.bottom) / 2]);
+            const set = [];
+            for (const [id, pin] of buttons) {
+                const entry = byId.get(id), half = pin.offsetWidth / 2;
+                if (!half) return;
+                const slides = entry.line ? Array.from({ length: 23 }, (_, k) => WorldMap.pointAt(entry.line, 0.06 + k * 0.04)) : [];
+                const places = [entry.pin, ...slides.sort((a, b) => Math.hypot(a.x - entry.pin.x, a.z - entry.pin.z) - Math.hypot(b.x - entry.pin.x, b.z - entry.pin.z))]
+                    .map(p => ({ x: p.x, z: p.z, at: [edge.left + ((p.x - box.x0) / W) * edge.width, edge.top + ((p.z - box.z0) / H) * edge.height] }));
+                // (the chosen pin is drawn larger, so each keeps a little more than its own width clear)
+                const room = ({ at: [x, y] }) => Math.min(x - edge.left, edge.right - x, y - edge.top, edge.bottom - y) > half * 1.25 && !set.some(([u, v]) => Math.max(Math.abs(u - x), Math.abs(v - y)) < half * 2.15);
+                const place = places.find(q => room(q) && !marks.some(([u, v]) => Math.hypot(u - q.at[0], v - q.at[1]) < half + 5)) || places.find(room) || places[0];
+                pin.style.left = `${((place.x - box.x0) / W) * 100}%`;
+                pin.style.top = `${((place.z - box.z0) / H) * 100}%`;
+                set.push(place.at);
+            }
+        };
         // The frame keeps the box's shape inside whatever room the layout gives it
         // A name stands on its own side unless a pin, another name or the frame's edge is there: then on the first
         // side that is clear (the towns, passes and views first, so a named road gives way to them)
@@ -634,14 +674,15 @@ const WorldMap = {
             [...labels.filter(l => !l.classList.contains('map-place-road')), ...labels.filter(l => l.classList.contains('map-place-road'))].forEach((label) => {
                 const set = side => sides.forEach(k => label.classList.toggle(`side-${k}`, k === side));
                 const order = [label.dataset.side, ...['e', 'w', 's', 'n', 'ne', 'nw', 'se', 'sw'].filter(k => k !== label.dataset.side)];
+                label.hidden = false;
                 let side = order.find((k) => {
                     set(k);
                     const r = label.getBoundingClientRect();
                     return within(r) && !taken.some(t => meet(t, r));
                 });
                 set(side || label.dataset.side);
-                // A named road with no clear side is left out: the line and the card name it already
-                label.hidden = !side && label.classList.contains('map-place-road');
+                // A name with no clear side is left out: half under a pin it cannot be read, and the card names the leg's ends
+                label.hidden = !side;
                 if (!label.hidden) taken.push(label.getBoundingClientRect());
             });
         };
@@ -656,7 +697,7 @@ const WorldMap = {
             // A phone's map is drawn larger than its box and pans under a finger: whole, its pins would meet
             // (on its side the box is wide enough and too low: there the map is as wide as the box)
             const whole = Math.min(space.width / W, space.height / H);
-            const zoom = space.width < WorldMap.PAN_BELOW_PX ? WorldMap.PAN_ZOOM : W * whole < WorldMap.PAN_BELOW_PX ? Math.max(1.01, WorldMap.PAN_BELOW_PX * 1.2 / space.width) : 1;
+            const zoom = space.width < WorldMap.PAN_BELOW_PX ? Math.min(WorldMap.PAN_ZOOM_MOST, Math.max(WorldMap.PAN_ZOOM, (space.height * W) / (H * space.width))) : W * whole < WorldMap.PAN_BELOW_PX ? Math.max(1.01, WorldMap.PAN_BELOW_PX * 1.2 / space.width) : 1;
             const scale = zoom > 1 ? (space.width * zoom) / W : whole;
             room.classList.toggle('pans', zoom > 1);
             frame.style.width = `${Math.floor(W * scale)}px`;
@@ -664,6 +705,7 @@ const WorldMap = {
             // The ends are dots of a fixed size on screen
             ends.querySelectorAll('circle').forEach(c => c.setAttribute('r', String(5 / Math.max(scale, 1e-6))));
             panel.style.setProperty('--map-scale', String(scale));
+            placePins();
             placeNames();
             // (only the first fit brings the chosen pin into view: a later one keeps the pan the player made)
             if (zoom > 1 && !panned) reveal(chosen);
