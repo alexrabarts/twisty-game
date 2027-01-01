@@ -23,6 +23,9 @@
 // (data.js) before the first frame: the route contract is synchronous.
 class WorldEnvironment {
     // Half-width of the gate band, beyond the road edge
+    // A side road this much higher or lower than the ride's edge, at most, makes a fork with it (foot.forked)
+    static get FORK_RISE_M() { return 1; }
+
     static get GATE_REACH_M() { return 6; }
 
     // The camera's far plane in a world: past the far land's 40 km reach. Depth steps hardly change with the far plane
@@ -2840,6 +2843,17 @@ class WorldEnvironment {
             return low;
         };
         if (aprons) foot.mouth = atMouth;
+        // Whether the ride's verge is drawn on both sides at row i: not cut for a side road's mouth or its paving
+        if (aprons) foot.verged = i => {
+            const style = Number.isFinite(i) && this.roadStyles ? this.roadStyles()[i] : null;
+            return !style || !(style.mouthL || style.mouthR || style.pavedL || style.pavedR || style.cutL || style.cutR);
+        };
+        // Whether a side road about as high as (x, y, z) runs within `reach` metres of it
+        if (aprons) foot.forked = (x, y, z, reach) => {
+            let near = false;
+            this.carriageways.each(x, z, reach, r => { near = near || (r.road !== -1 && Math.abs(r.y - y) < WorldEnvironment.FORK_RISE_M); }, true);
+            return near;
+        };
         // How far the ride's s lies from the nearest end of one of its bridges (no viaduct): its approach's fill is laid
         // at the batter out to the land (RoadMesh.edgeWorks `approach`)
         if (aprons) foot.bridgeEnd = s => RoadMesh.bridgeEndDistance(this.route.points, s, this);

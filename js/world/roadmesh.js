@@ -3564,6 +3564,29 @@ class RoadMesh {
             }
         }
         for (const key of ['l', 'r']) if (banked[key]) bankEnd(banked[key].end);
+        // Last, what the rules above left open under the verge beside a junction. Each of them leaves ground out where another
+        // lays it, and in the corner between two roads there were places none took: a slit down to land up to 0.9 m lower
+        // (disentis-bunker km 0.7), or the cut edge of the asphalt's corner over it
+        if (landAt && !foot.landLow) {
+            const beside = (k, key) => {
+                if (!(sides.owner >= 0)) return !!(paved[k] && paved[k][key]);
+                if (k < 0 || k >= sides.length || sides[k].bits & 7) return false;
+                const c = sides[k][key + 'c'], p = sides[k][key];
+                return !!foot.cornerAt && !!c && (foot.cornerAt(...c) !== null || foot.cornerAt(...p) !== null);
+            };
+            const forked = (...places) => !!foot.forked && places.some(p => foot.forked(...p, RoadMesh.VERGE_CLOSE.nearM));
+            for (let k = drawFrom; k < drawTo; k++) for (const key of ['l', 'r']) {
+                const a = sides[k], b = sides[k + 1];
+                if ((a.bits & 7 && b.bits & 7) || !a[key + 'c'] || !b[key + 'c'] || !([-2, -1, 0, 1, 2, 3].some(d => beside(k + d, key)) || forked(a[key], b[key]))) continue;
+                yield;
+                RoadMesh.closeVerge(apron, [a[key + 'c'], b[key + 'c'], b[key], a[key]], [apron, paving, wall, stone], {
+                    land: landAt, tint: tintAt, road: foot.sideDrawn || (() => null),
+                    under: (p, c, away) => beneath(underAt(p), asphaltAt(p, c[1], away)),
+                    verge: !!foot.verged && foot.verged(a.i) && foot.verged(b.i),
+                    taken: (x, y, z) => (sides.owner >= 0 && !!foot.lane && foot.lane(x, y, z) !== null) || (!!foot.inRide && sides.owner >= 0 && foot.inRide(x, y, z) !== null)
+                });
+            }
+        }
         // The parapets, each run of them one continuous rail along the edge
         // (a wall whose style's guard is a steel rail, StructureStyles.WALLS, carries the rail in its parapet's place: the
         // same height, the same outer face, the structures' material)
@@ -3592,6 +3615,84 @@ class RoadMesh {
         // roads' walls read it, WorldEnvironment.runParapet)
         const walls = RoadMesh.wallRuns(sides, plan, drawFrom, drawTo).map(run => Object.assign(run, { rail: run.rows.map(k => parapetOn(k, run.key)), style: wallStyleOf(run.rows[0], run.key).name }));
         return { apron, wall, stone, paving, walls };
+    }
+
+    // Ground under a piece of verge (`quad`: the carriageway's edge from row to row, then the verge's edge back) wherever
+    // nothing lies within `gapM` under it: not the works laid so far (`laid`), the land (`land`) nor another road's surface
+    // (`road`). In cells of `cellM`, from under the verge (`under`), and from each open side a bank down to what lies there
+    static get VERGE_CLOSE() { return { cellM: 0.5, gapM: 0.12, stepM: 0.05, outM: 0.1, lapM: 0.08, landM: 0.07, dropM: 0.15, nearM: 3 }; }
+    static closeVerge(out, [ca, cb, pb, pa], laid, { land, tint, road, under, taken, verge = false }) {
+        const V = RoadMesh.VERGE_CLOSE, mix = (u, v, t) => u.map((c, i) => c + (v[i] - c) * t);
+        const long = Math.max(Math.hypot(cb[0] - ca[0], cb[2] - ca[2]), Math.hypot(pb[0] - pa[0], pb[2] - pa[2])), wide = Math.max(Math.hypot(pa[0] - ca[0], pa[2] - ca[2]), Math.hypot(pb[0] - cb[0], pb[2] - cb[2]));
+        const nu = Math.max(1, Math.ceil(long / V.cellM)), nv = Math.max(1, Math.ceil(wide / V.cellM));
+        if (wide < 0.3) return 0;
+        const xs = [ca[0], cb[0], pa[0], pb[0]], zs = [ca[2], cb[2], pa[2], pb[2]], box = [Math.min(...xs) - 1, Math.min(...zs) - 1, Math.max(...xs) + 1, Math.max(...zs) + 1];
+        let tris = null;
+        const near = () => {
+            tris = [];
+            for (const { positions: q } of laid) for (let i = 0; i + 8 < q.length; i += 9) {
+                if (Math.max(q[i], q[i + 3], q[i + 6]) < box[0] || Math.min(q[i], q[i + 3], q[i + 6]) > box[2] || Math.max(q[i + 2], q[i + 5], q[i + 8]) < box[1] || Math.min(q[i + 2], q[i + 5], q[i + 8]) > box[3]) continue;
+                const d = (q[i + 5] - q[i + 8]) * (q[i] - q[i + 6]) + (q[i + 6] - q[i + 3]) * (q[i + 2] - q[i + 8]);
+                if (Math.abs(d) > 1e-6) tris.push([q, i, d]);
+            }
+        };
+        // The highest of them at (x, z) no higher than `y`, or null
+        const top = (x, z, y) => {
+            const ground = land(x, z), side = road(x, y, z);
+            // (the land is drawn up to a hand lower than it is read)
+            let best = ground === null ? null : ground > y - V.landM ? y : ground - (V.gapM - V.landM);
+            if (side !== null && side <= y + 0.1) best = best === null ? side : Math.max(best, side);
+            if (best !== null && y - best <= V.gapM) return best;
+            if (!tris) near();
+            for (const [q, i, d] of tris) {
+                const u = ((q[i + 5] - q[i + 8]) * (x - q[i + 6]) + (q[i + 6] - q[i + 3]) * (z - q[i + 8])) / d, v = ((q[i + 8] - q[i + 2]) * (x - q[i + 6]) + (q[i] - q[i + 6]) * (z - q[i + 8])) / d, w = 1 - u - v;
+                if (u < 0 || v < 0 || w < 0) continue;
+                const h = u * q[i + 1] + v * q[i + 4] + w * q[i + 7];
+                if (h <= y + 0.02 && (best === null || h > best)) best = h;
+            }
+            return best;
+        };
+        const at = (u, v) => mix(mix(ca, cb, u / nu), mix(pa, pb, u / nu), v / nv);
+        const open = new Set(), id = (u, v) => u * 64 + v;
+        for (let u = 0; u < nu; u++) for (let v = 0; v < nv; v++) {
+            // (read on a grid of places: by its middle and corners alone, a slit a hand wide stayed open)
+            const places = [0.05, 0.35, 0.65, 0.95].flatMap(a => [0.05, 0.35, 0.65, 0.95].map(b => at(u + a, v + b)));
+            if (places.some(p => taken(...p))) continue;
+            // (`under` keeps it under a road that lies in part of the cell)
+            if (places.some(p => { if (road(...p) !== null) return false; const h = top(p[0], p[2], p[1]); return h === null || p[1] - h > V.gapM; })) open.add(id(u, v));
+        }
+        if (!open.size) return 0;
+        // (where the verge is drawn over the corner's asphalt or a slope well under it, the ground lies under the verge itself, and its
+        // open side comes down to that: under the asphalt, it left the verge standing in the air with a dark line under its edge)
+        const lay = (u, v, clear) => {
+            const p = at(u, v), q = under(p, mix(ca, cb, u / nu), (wide * v) / nv);
+            return verge && clear && p[1] - q[1] > V.dropM ? [p[0], p[1] - RoadMesh.APRON_UNDER_M, p[2]] : q;
+        };
+        // (each reaches `lapM` on under what lies beside it: laid edge to edge, a hairline stayed open between the two)
+        const lu = (V.lapM * nu) / Math.max(long, 0.1), lv = (V.lapM * nv) / wide;
+        for (const c of open) {
+            const u = Math.floor(c / 64), v = c % 64, v0 = Math.max(0, v - lv), corners = [[u - lu, v0], [u + 1 + lu, v0], [u + 1 + lu, v + 1 + lv], [u - lu, v + 1 + lv]], clear = corners.every(([a, b]) => road(...at(a, b)) === null), ring = corners.map(([a, b]) => lay(a, b, clear)), middle = at(u + 0.5, v + 0.5);
+            RoadMesh.quad(out, ...ring, ring.map(tint));
+            for (const [i, j, du, dv] of [[0, 1, 0, -1], [1, 2, 1, 0], [2, 3, 0, 1], [3, 0, -1, 0]]) {
+                // (its inner side lies under the road)
+                if (v + dv < 0 || (u + du >= 0 && u + du < nu && open.has(id(u + du, v + dv)))) continue;
+                const p = ring[i], q = ring[j];
+                let nx = q[2] - p[2], nz = p[0] - q[0];
+                const n = Math.hypot(nx, nz) || 1, way = ((p[0] + q[0]) / 2 - middle[0]) * nx + ((p[2] + q[2]) / 2 - middle[2]) * nz < 0 ? -1 : 1;
+                nx *= way / n; nz *= way / n;
+                const foot = e => {
+                    const h = top(e[0] + nx * V.outM, e[2] + nz * V.outM, e[1] + 0.02);
+                    if (h === null || e[1] - h < V.stepM) return h === null ? null : e;
+                    // (at 1:1, or upright where a road lies there)
+                    const run = e[1] - h, x = e[0] + nx * run, z = e[2] + nz * run, y = road(x, e[1], z) === null && !taken(x, e[1], z) ? top(x, z, e[1]) : null;
+                    return y === null ? [e[0] + nx * 0.02, h - V.stepM, e[2] + nz * 0.02] : [x, Math.min(y, e[1]) - V.stepM, z];
+                };
+                const fp = foot(p), fq = foot(q);
+                if (!fp || !fq || (fp === p && fq === q)) continue;
+                RoadMesh.quad(out, p, q, fq, fp, [tint(p), tint(q), tint(fq), tint(fp)]);
+            }
+        }
+        return open.size;
     }
 
     // The edge works of a ribbon as one mesh, added to `group` ('road-works': the apron in the land's material
