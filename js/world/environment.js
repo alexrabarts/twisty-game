@@ -4221,6 +4221,7 @@ class WorldEnvironment {
         const foot = this.edgeFoot(missing, { aprons: false });
         // (the ride's own tunnels and galleries: no side road's wall, ground or paving stands inside one, RoadMesh)
         foot.inRideTube = (x, y, z) => TerrainMesh.inTube(rideBoxes, x, y, z);
+        foot.rideTubeTop = (x, y, z, more) => TerrainMesh.tubeTop(rideBoxes, x, y, z, more);
         const ends = box ? this.rideWallEnds(box, WorldEnvironment.WALL_JOIN_M + 60, missing) : [];
         foot.joined = (x, y, z) => ends.some(end => { const d = Math.hypot(end.p[0] - x, end.p[2] - z); return d < WorldEnvironment.WALL_JOIN_M && d > 0.05 && Math.abs(end.p[1] - y) <= 1; });
         triangles += yield* RoadMesh.addEdgeWorksSteps(group, sides, foot, structures, this.carriageways, walls => { const pieces = this.wallJoins(walls, box, missing, k); this.deckJoins(walls, deckEnds, pieces).forEach(parapet); return pieces; });

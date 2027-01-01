@@ -1641,6 +1641,12 @@ if ( vClump < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06
         return false;
     }
 
+    // The height of the roof over a point that lies in one of `tubes`' boxes (inTube), or null
+    static tubeTop(tubes, x, y, z, more = 0) {
+        for (const tube of tubes) if (TerrainMesh.inTube([tube], x, y, z, more)) return tube.floor[0] + tube.floor[1] * x + tube.floor[2] * z + tube.roof + TerrainMesh.TUBE_OVER_M;
+        return null;
+    }
+
     // The land's triangles less every tube's box: what lies inside a box's walls and ends, higher than TUBE_UNDER_M
     // under its floor and lower than TUBE_OVER_M over its roof, is left out, and a triangle the box cuts is cut along
     // the box's faces (its pieces keep their colour mixed from the corners). `lists` are runs of the index (three

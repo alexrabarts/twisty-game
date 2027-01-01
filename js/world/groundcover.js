@@ -451,6 +451,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
             const half = g.halfRoad(loc), reach = Math.abs(loc.lateral);
             const band = g.wallBand(loc, half);
             if (band && reach < band.to + GroundCover.WALL_CLEAR_M) return null;
+            // (nor on a town's sidewalk, or where one is still to be drawn: flowers stood in the asphalt by the kerb)
+            if (env.town && env.town.sidewalkOver(loc, half, reach - radius)) return null;
             // (not at a structure: a junction's asphalt and a side road are refused below, by what is drawn)
             if (verge && [loc.index, loc.index + 1].some(i => !env.route.points[i] || env.route.points[i].bits & 7)) return null;
             // (nor beside a stopping place: its hard standing is the verge there, and tufts stood in the painted bays)

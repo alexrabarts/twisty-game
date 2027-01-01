@@ -1133,6 +1133,35 @@ class RoadMesh {
         turf.dispose();
     }
 
+    static get OVER_TUBE_M() { return 4; }
+
+    // A side road's retaining wall over the ride's tunnel ends at the tunnel's roof (`top(x, y, z)`: the roof over a point
+    // in the tube, null outside): its foot is the land the importer left at the road's height in there, and the wall of
+    // the road above came down through the roof as a pillar at the edge of the lane (goeschenen-susten, 17.95 km)
+    static overTube(stone, top) {
+        const p = stone.positions, key = i => `${p[i]},${p[i + 1]},${p[i + 2]}`, raised = new Map();
+        // (asked 2 m over each corner: a foot may lie just under the tube's floor)
+        const over = (i, more) => top(p[i], p[i + 1] + 2, p[i + 2], more);
+        for (let i = 0; i < p.length; i += 3) { const y = over(i, 0); if (y !== null && y > p[i + 1]) raised.set(key(i), y); }
+        if (!raised.size) return;
+        // (and the next corner along, within the thickness of the tube's own wall: left low, the face slants through the lane's side)
+        const beside = new Map();
+        for (let t = 0; t < p.length; t += 9) {
+            if (![t, t + 3, t + 6].some(i => raised.has(key(i)))) continue;
+            for (const i of [t, t + 3, t + 6]) { const y = raised.has(key(i)) ? null : over(i, RoadMesh.OVER_TUBE_M); if (y !== null && y > p[i + 1]) beside.set(key(i), y); }
+        }
+        for (const [k, y] of beside) raised.set(k, y);
+        // (what lay in the tube as a whole is flat now, and is left out)
+        const gone = new Set();
+        for (let t = 0; t < p.length; t += 9) {
+            const to = [t, t + 3, t + 6].map(i => raised.get(key(i)));
+            to.forEach((y, k) => { if (y !== undefined) p[t + k * 3 + 1] = y; });
+            if (to.every(y => y !== undefined)) gone.add(t / 9);
+        }
+        if (!gone.size) return;
+        for (const [name, size] of [['positions', 9], ['shades', 9], ['face', 12]]) stone[name] = stone[name].filter((_, i) => !gone.has(Math.floor(i / size)));
+    }
+
     // The wing walls in front of a portal: along each wall's line from the portal out TUBE_MOUTH_M (`lines`: the wall
     // feet [l, r] of each row outward, the portal's first), from the road up to the land outside the line where it
     // stands over the road. The land between the lines is cut there as in the tube (TerrainMesh.tubeClip): the faces
@@ -1164,14 +1193,17 @@ class RoadMesh {
     // walls' lines (TerrainMesh.tubeClip, a box marked `mouth`) and the wing walls close its sides, but nothing lay
     // between the verge and the wing: where the land stood over the road there, the cut left a slot down to nothing
     // beside the road (leg 4 s 22 522 and leg 3 s 3 200, at a gallery's portal: 571 and 162 pixels seen through).
-    // Only where the land stood at or over the floor there (`groundAt`): where it falls away it was not cut
+    // Only where the land stood at or over the floor there (`groundAt`): where it falls away it was not cut. Where no
+    // wing stands on the line (wings: the land no higher than the road) it is ground, `out.ground`, drawn as the land
+    // beside it: as concrete it lay in the meadow as a white strip (leg 6, 4.24 km)
     static mouthFloor(out, rows, at, step, groundAt = null) {
         if (!groundAt) return;
         const W = RoadMesh.TUBE_WALL_M, drop = 0.03;
-        const up = (a, b, c, d) => {
+        const ground = out.ground || (out.ground = { positions: [], shades: [] });
+        const up = (into, a, b, c, d) => {
             const n = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
-            if (n >= 0) RoadMesh.quad(out, a, b, c, d, RoadMesh.COLORS.concrete);
-            else RoadMesh.quad(out, d, c, b, a, RoadMesh.COLORS.concrete);
+            if (n >= 0) RoadMesh.quad(into, a, b, c, d, RoadMesh.COLORS.concrete);
+            else RoadMesh.quad(into, d, c, b, a, RoadMesh.COLORS.concrete);
         };
         const at3 = (row, o) => [row.x + o * Math.cos(row.heading), row.y - drop, row.z - o * Math.sin(row.heading)];
         let walked = 0;
@@ -1187,7 +1219,7 @@ class RoadMesh {
                 const pa2 = at3(a, sign * oa), pb2 = at3(b, sign * ob);
                 const ga = groundAt(pa2[0], pa2[2]), gb = groundAt(pb2[0], pb2[2]);
                 if (!(Number.isFinite(ga) && ga > pa2[1] - 0.05) && !(Number.isFinite(gb) && gb > pb2[1] - 0.05)) continue;
-                up(at3(a, sign * ia), at3(a, sign * oa), at3(b, sign * ob), at3(b, sign * ib));
+                up(ga > a.y + 0.05 || gb > b.y + 0.05 ? out : ground, at3(a, sign * ia), at3(a, sign * oa), at3(b, sign * ob), at3(b, sign * ib));
             }
         }
     }
@@ -3635,6 +3667,7 @@ class RoadMesh {
         runs.forEach((run, i) => {
             const part = parts[i];
             for (const wall of part.walls) walls.push(Object.assign(wall, { owner: run.owner ?? -1 }));
+            if (run.owner >= 0 && foot.rideTubeTop) RoadMesh.overTube(part.stone, foot.rideTubeTop);
             face.push(...part.stone.face);
             // (a wall's steel rail carries its marks, StructureShade, as a structure part does)
             if (StructureShade.marks(part.wall)) structureMarks.push([works.wall.positions.length / 3, part.wall.mark]);
@@ -3674,6 +3707,12 @@ class RoadMesh {
             own('paving', works.paving.positions.length - start, piece.owner ?? -1);
         }
         if (!works.apron.positions.length && !works.wall.positions.length && !works.stone.positions.length && !works.paving.positions.length && !extra.some(part => part.positions.length)) return 0;
+        for (const { ground, owner } of extra) {
+            if (!ground) continue;
+            works.apron.positions.push(...ground.positions);
+            for (let v = 0; v < ground.positions.length; v += 3) works.apron.shades.push(...RoadMesh.landTint(foot, ground.positions.slice(v, v + 3)));
+            own('apron', ground.positions.length, owner ?? -1);
+        }
         for (const part of extra) {
             // (a viaduct's stone in its own group, in the stone's material)
             const into = part.viaduct ? works.arch : works.wall;
