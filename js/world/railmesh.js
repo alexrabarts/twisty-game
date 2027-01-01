@@ -1146,8 +1146,10 @@ class RailMesh {
             const a = Math.PI - (Math.PI * k) / 6;
             arch.push([Math.cos(a) * half, spring + Math.sin(a) * (roof - spring)]);
         }
-        RailMesh.masonry(out, P(-wl, floor - 1), P(-half, floor - 1), P(-half, spring), P(-wl, spring));
-        RailMesh.masonry(out, P(half, floor - 1), P(wr, floor - 1), P(wr, spring), P(half, spring));
+        // (each wing's feet in the land, where the hill falls away beside the mouth)
+        const foot = u => { const p = P(u, 0), y = this.landAt(p[0], p[2]); return y === null ? floor - 1 : Math.max(floor - 9, Math.min(floor - 1, y - fr.y - 0.5)); };
+        RailMesh.masonry(out, P(-wl, foot(-wl)), P(-half, foot(-half)), P(-half, spring), P(-wl, spring));
+        RailMesh.masonry(out, P(half, foot(half)), P(wr, foot(wr)), P(wr, spring), P(half, spring));
         for (let k = 0; k < arch.length - 1; k++) {
             const [u0, v0] = arch[k], [u1, v1] = arch[k + 1];
             const t0 = -wl + ((u0 + half) / (2 * half)) * (wl + wr), t1 = -wl + ((u1 + half) / (2 * half)) * (wl + wr);
@@ -1171,14 +1173,16 @@ class RailMesh {
             j += into;
         }
         // (over the section's own roof: the land is cut to that, WorldRail.tubes)
-        this.cover(pc, i, into, half, S.roof);
+        this.cover(out, pc, i, into, half, S.roof);
         const end = RailMesh.frame(pc, j);
         RailMesh.quad(out, RailMesh.at(end, -half, floor), RailMesh.at(end, half, floor), RailMesh.at(end, half, roof), RailMesh.at(end, -half, roof), C.void);
     }
 
     // The earth over a tunnel's first metres where the land lies lower than its roof: a bank over it in the land's colours,
-    // 1:1.5 down to the land at its sides and past its lining. With none the dark lining lay in the open as a black box
-    cover(pc, i, into, half, roof) {
+    // 1:1.5 down to the land at its sides and past its lining. With none the dark lining lay in the open as a black box.
+    // On a side where the hill falls away faster than that bank, or a road is in its way, a wall of stone holds the earth
+    // from the tube's edge down to the land: the bank ended in the air 10 m out over the lake road before Interlaken
+    cover(out, pc, i, into, half, roof) {
         const rows = [], side = half + 0.3, colour = p => (this.colourAt && this.colourAt(p[0], p[2])) || RoadMesh.APRON_LINEAR;
         const land = p => { const y = this.landAt(p[0], p[2]); return y === null ? Infinity : y; };
         // From `p` down along (dx, dz) at 1:1.5 to the land, or to the edge of a road
@@ -1191,6 +1195,7 @@ class RailMesh {
             }
             return q;
         };
+        const met = q => land(q) > q[1] - RailMesh.BANK_GAP_M, bared = p => land(p) < p[1];
         for (let j = i, walked = 0; j >= 0 && j < pc.n; j += into) {
             const fr = RailMesh.frame(pc, j);
             let up = roof + 0.3;
@@ -1200,6 +1205,23 @@ class RailMesh {
             if (walked >= RailMesh.LINING_M || j + into < 0 || j + into >= pc.n) break;
             walked += Math.abs(pc.s[j + into] - pc.s[j]);
         }
+        // (a side is the one or the other all along: a bank next to a wall left the end of the bank open)
+        const held = {};
+        for (const [side, top] of [['left', 'l'], ['right', 'r']]) {
+            held[side] = rows.some(row => row.bare && !met(row[side]));
+            if (held[side]) for (const row of rows) row[side] = row[top];
+        }
+        // The stone under the edge from a to b, facing (nx, nz), its foot in the lowest land under it
+        const wall = (a, b, nx, nz) => {
+            const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 1.5)), at = t => a.map((v, k) => v + (b[k] - v) * t);
+            for (let k = 0, u = 0; k < n; k++) {
+                const p = at(k / n), q = at((k + 1) / n), len = Math.hypot(q[0] - p[0], q[2] - p[2]);
+                const foot = c => { const y = Math.min(land(c), land([c[0] + nx * 0.4, 0, c[2] + nz * 0.4])); return Math.min(c[1], Number.isFinite(y) ? y - 0.5 : c[1]); };
+                const fp = foot(p), fq = foot(q);
+                if (p[1] - fp > 0.01 || q[1] - fq > 0.01) RailMesh.masonry(out, [p[0], fp, p[2]], [q[0], fq, q[2]], q, p, { u: [u, u + len], n: [[nx, nz], [nx, nz]] });
+                u += len;
+            }
+        };
         const quad = (a, b, c, d) => RoadMesh.quad(this.bank, a, b, c, d, [colour(a), colour(b), colour(c), colour(d)]);
         const face = (a, b, c, d) => (into > 0 ? quad(a, b, c, d) : quad(b, a, d, c));
         for (let k = 0; k + 1 < rows.length; k++) {
@@ -1208,14 +1230,24 @@ class RailMesh {
             face(a.l, b.l, b.r, a.r);
             face(a.left, b.left, b.l, a.l);
             face(a.r, b.r, b.right, a.right);
+            if (held.left) wall(a.l, b.l, -a.fr.rx, -a.fr.rz);
+            if (held.right) wall(a.r, b.r, a.fr.rx, a.fr.rz);
         }
         const last = rows[rows.length - 1];
         if (!last.bare) return;
-        const dx = Math.sin(last.fr.heading) * into, dz = Math.cos(last.fr.heading) * into, el = down(last.l, dx, dz), er = down(last.r, dx, dz);
+        const dx = Math.sin(last.fr.heading) * into, dz = Math.cos(last.fr.heading) * into, { rx, rz } = last.fr;
+        const el = down(last.l, dx, dz), er = down(last.r, dx, dz);
+        if (!met(el) || !met(er)) {
+            for (const [a, b] of [[last.left, last.l], [last.l, last.r], [last.r, last.right]]) if (bared(a) || bared(b)) wall(a, b, dx, dz);
+            return;
+        }
         face(last.l, el, er, last.r);
-        face(last.left, el, el, last.l);
-        face(last.r, er, er, last.right);
+        if (held.left) wall(last.l, el, -rx, -rz); else face(last.left, el, el, last.l);
+        if (held.right) wall(last.r, er, rx, rz); else face(last.r, er, er, last.right);
     }
+
+    // How far over the land the foot of a tunnel's bank may end and still count as lying on it
+    static get BANK_GAP_M() { return 0.3; }
 
     // A gallery from sample i to j: the roof, the solid wall on the mountain side, pillars and a parapet on the valley
     // side (the higher land 12 m out either side is the mountain's, chosen once for each run)
