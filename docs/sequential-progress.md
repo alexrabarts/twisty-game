@@ -5209,3 +5209,11 @@ The owner: "the car should be able to flip upside-down in jumps/crashes. it seem
 - The body leant by small angles, held at 52 degrees. `CarTumble` takes over past the springs' range. A ramp under one side at 80 km/h ends on the roof, at 110 km/h the car goes round more than once; a straight ramp at 70 km/h still lands on the wheels. The roof and the sides dent where they strike.
 - The fishtail was in Track, where no help holds the tail: with hands 0.2 s late a slide of 10 to 20 degrees went out 30 to 78 degrees on the other side. Twelve cases at 50 to 110 km/h in each mode: none does now.
 - In a wreck with traffic the thrown car is a body of its own; it is not pushed by the other wrecks while it turns.
+
+## A four-door saloon of about 2000, and less roll for the car to drive (2027-01-01)
+
+The owner: a model of an old four-door family saloon, and "a bit less body roll" for the car to drive.
+
+- `saloon00` is traced from a side and a front drawing; the side was 3 % too tall against the real height and was corrected first. The drawing has no rear view: the boot, the lamps' shape from behind and the plate are from memory.
+- Its 4 % of the traffic on a pass (6 % in a valley) came from the hatchbacks, estates, vans and the later saloon. That changes each leg's fixed draw of traffic.
+- Anti-roll bars [37, 24.5] kN/m (21, 9): 1.2 degrees at 0.8 g (1.7). Twice the old bars alone moved the balance to the front and took the slide away.
