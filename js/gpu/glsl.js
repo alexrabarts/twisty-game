@@ -460,7 +460,15 @@ const GlslNodes = (() => {
                 case 'faceforward': return T.faceForward(...args());
                 case 'not': return args()[0].not();
                 case 'saturate': return T.clamp(args()[0], 0, 1);
-                case 'texture2D': case 'texture': case 'textureCube': { const [map, uv, bias] = args(); const node = layered(map, uv); return bias ? node.bias(bias) : node; }
+                case 'texture2D': case 'texture': case 'textureCube': {
+                    const [map, uv, bias] = args();
+                    // (a shadow's map, `uv` with the depth to hold against it: 1 where the light comes through)
+                    if (map.value && map.value.isDepthTexture && map.value.compareFunction) {
+                        const size = T.vec2(T.textureSize(map, T.int(0))), texel = T.ivec2(T.clamp(T.vec2(uv.x, uv.y.oneMinus()).mul(size), T.vec2(0), size.sub(1)));
+                        return T.select(uv.z.lessThanEqual(map.load(texel).r), T.float(1), T.float(0));
+                    }
+                    const node = layered(map, uv); return bias ? node.bias(bias) : node;
+                }
                 case 'texture2DLodEXT': case 'textureLod': { const [map, uv, lod] = args(); return layered(map, uv).level(lod); }
                 case 'texture2DGradEXT': case 'textureGrad': { const [map, uv, dx, dy] = args(); return layered(map, uv).grad(dx, dy); }
                 case 'textureSize': { const [map, lod] = args(); return T.textureSize(map, lod); }

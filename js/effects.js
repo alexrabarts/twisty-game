@@ -40,6 +40,14 @@ const Effects = {
             apply: (game, level) => game.graphics.setEffects({ ao: level === 'high' ? 2 : level === 'low' ? 1 : 0 })
         },
         {
+            id: 'air', name: 'Light in the air', group: 1,
+            hint: 'Sunbeams past trees, houses and tunnel mouths, and haze that glows toward the sun',
+            levels: ['off', 'on'], default: 'on', presets: { low: 'off', balanced: 'on', high: 'on' },
+            cost: { on: 0.2 }, cpu: 0.1, needs: 'depth',
+            switch: 'Graphics.setEffects({ air }): a half-resolution pass that steps through the sun\'s shadow maps and a blur, added in the composite; no material compiles again',
+            apply: (game, level) => game.graphics.setEffects({ air: level === 'on' })
+        },
+        {
             id: 'landDetail', name: 'Land detail', group: 2,
             hint: 'Grass blades, scree and rock grain near the bike, fading with distance',
             levels: ['off', 'on'], default: 'on', presets: { low: 'off', balanced: 'on', high: 'on' },
@@ -298,6 +306,7 @@ const Effects = {
         if (typeof TreeLeaves !== 'undefined') TreeLeaves.frame(game);
         if (typeof CloudSea !== 'undefined') CloudSea.frame(game);
         const g = game.graphics;
+        if (levels.air === 'on' && !Effects.air(game) && g) g.air = null;
         if (!g || !g.setGlare) return;
         // The glare and the wet road by the night and the rain (WeatherSystem.mix, RoadSurface.wetness on a world)
         const mix = game.weatherSystem && game.weatherSystem.mix ? game.weatherSystem.mix : null;
@@ -308,6 +317,32 @@ const Effects = {
         const env = game.environment;
         if (g.setDry) g.setDry(wet > 0.001 && env && env.dryLine && game.camera ? env.dryLine(game.camera.position.x, game.camera.position.z, Graphics.DRY_POINTS, this.dry || (this.dry = { points: [], half: 4 })) : null);
         if (g.setVisor && typeof VisorRain !== 'undefined') g.setVisor(VisorRain.reaching(game));
+    },
+
+    // The air for Graphics.renderAir. `near`: the share of the sun's light a metre of it sends on; `light` and `haze`: how
+    // strong the beams and the glow of the far haze are, by the time of day; `warm`: how
+    // far the sun's colour goes to the orange of a low sun, `cool`: to the blue of clear air under a high one (its glow in
+    // white took the blue from the land past 8 km, which the owner's photos have: world-haze); `mist`: how much of the near air a whole fog adds
+    AIR: {
+        forward: 0.62, mist: 0.006,
+times: { day: { near: 0.0011, light: 0.45, haze: 0.06, warm: 0, cool: 0.8 }, golden: { near: 0.0014, light: 0.5, haze: 0.28, warm: 0.3 }, dawn: { near: 0.0018, light: 0.42, haze: 0.3, warm: 0.6 }, sunset: { near: 0.0018, light: 0.42, haze: 0.3, warm: 0.6 }, twilight: { near: 0.001, light: 0.3, haze: 0.15, warm: 0 }, night: { near: 0, light: 0, haze: 0, warm: 0 } }
+    },
+    air(game) {
+        const g = game.graphics, sun = game.directionalLight;
+        if (!g || !sun || !(game.environment && game.environment.isWorld) || typeof LandShade === 'undefined') return null;
+        const rule = Effects.AIR.times[g.timeKey] || Effects.AIR.times.day, mix = (game.weatherSystem && game.weatherSystem.mix) || {}, share = k => Math.min(1, Math.max(0, mix[k] || 0));
+        // (under rain and snow there is no sun in the air, and a thick cloud spreads it until no beam is left)
+        const fog = share('fog') * Math.max(0, mix.intensity === undefined ? 1 : mix.intensity), open = (1 - share('rain')) * (1 - share('snow')) / (1 + fog * fog * 2);
+        const want = { near: rule.near + Effects.AIR.mist * Math.min(1, fog), beams: rule.light * open, far: rule.haze * open * (1 - Math.min(1, fog)) };
+        // Eased, so a time of day or a weather that changes does not step
+        const air = g.air || (g.air = { ...want, light: 1, forward: Effects.AIR.forward, color: new THREE.Color(), suns: [] });
+        for (const key of ['near', 'beams', 'far']) air[key] += (want[key] - air[key]) * 0.03;
+        air.color.copy(sun.color).lerp(Effects.LOW_SUN || (Effects.LOW_SUN = new THREE.Color(1, 0.5, 0.32)), rule.warm * 0.5).lerp(Effects.CLEAR_AIR || (Effects.CLEAR_AIR = new THREE.Color(0.3, 0.55, 1)), (rule.cool || 0) * (1 - Math.min(1, fog))).multiplyScalar(sun.intensity);
+        air.light = air.beams + air.far > 0.002 ? 1 : 0;
+        air.haze = LandShade.hazeNow();
+        air.suns[0] = sun;
+        air.suns[1] = game.distantLight;
+        return air;
     },
 
     // The clear coat: a second, sharp lobe of the environment and of the sun over every painted part of every vehicle

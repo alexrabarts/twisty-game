@@ -5183,3 +5183,12 @@ The owner: "check gravity. we seem to be able to get too much air up slopes too 
 - One limit changed in `world-jumps.test.js`: the big kicker at 45 m/s gave 30 m of height and gives 27, so the test asks for 25. New tests: off a bank the bike is never faster than at its foot, nor higher than that speed reaches.
 - Lamps: a light knock cracks a lens and a harder one shatters it into shards of its own colour, with a dark socket left. Parts that come off do not glow. The old test of a lamp that came off whole is replaced.
 - Not measured: frame time. Not ridden by hand. The debug car has its own physics and was not checked for the climb.
+
+## Light in the air, and the car's brakes (2027-01-01)
+
+The owner: "start the rest of the graphics fixes next - prioritise the atmospheric lighting" and "give the car better braking performance".
+
+- The worlds had one even haze: the air did not know where the sun or the shade was. A new effect, `air`, gathers the sun's light along each line of sight. Trees, houses and tunnel mouths cut it through the shadow maps to 260 m, and the haze past that glows toward the sun. With the sun behind nothing changes.
+- First try: too strong, it washed out the sky. It is rounded off toward the sun and leaves the open sky alone. Second: by day its white took the blue from the land past 8 km (`world-haze`, 3 failures). The day's air is blue now, and the probe passes (1 failure on main before, the land at 1 to 3 km too dark).
+- Cost: 0.17 ms at 2880 x 1800 on the laptop, blur included (the pass drawn 20 and 60 times in turns). Not measured on a phone. WebGL and WebGPU give the same picture.
+- The car stops from 100 km/h in 24.5 m (33 before) and from 200 km/h in 94 m (126): a braked tyre holds 1.4 times along.

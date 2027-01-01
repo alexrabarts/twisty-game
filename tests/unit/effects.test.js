@@ -420,3 +420,21 @@ describe('the settings dialog', () => {
         delete global.Effects;
     });
 });
+
+describe('the light in the air', () => {
+    const colour = () => ({ copy() { return this; }, lerp() { return this; }, multiplyScalar() { return this; } });
+    const load = () => new Function('THREE', 'LandShade', `${readFileSync(new URL('../../js/effects.js', import.meta.url), 'utf8')}\nreturn Effects;`)({ Color: function () { return colour(); } }, { hazeNow: () => ({}) });
+    const settled = (timeKey, mix = {}, isWorld = true) => {
+        const Effects = load(), game = { graphics: { timeKey }, environment: { isWorld }, weatherSystem: { mix }, directionalLight: { color: colour(), intensity: 1 } };
+        for (let i = 0; i < 400; i++) Effects.air(game);
+        return Effects.air(game);
+    };
+
+    test('a low sun lights it more than a high one, a mist thickens it, and there is none at night, in rain or in snow', () => {
+        const day = settled('day'), dawn = settled('dawn'), mist = settled('day', { fog: 1, intensity: 0.3 });
+        expect(dawn.near * dawn.beams).toBeGreaterThan(day.near * day.beams);
+        expect(mist.near).toBeGreaterThan(day.near * 2);
+        for (const none of [settled('night'), settled('day', { rain: 1 }), settled('day', { snow: 1 })]) expect(none.light).toBe(0);
+        expect(settled('day', {}, false)).toBeNull();
+    });
+});
