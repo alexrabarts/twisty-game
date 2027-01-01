@@ -377,5 +377,14 @@
       46842,
       19738
     ]
+  },
+  "world-oberalp-trail-v1": {
+    "kind": "stage",
+    "gates": 0,
+    "metres": 6270,
+    "floorMs": 111237,
+    "gateFloorsMs": [
+      111237
+    ]
   }
 }

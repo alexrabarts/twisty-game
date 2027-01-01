@@ -21,9 +21,13 @@ const WorldLegs = {
             before = leg.id;
             return row;
         });
-        WorldLegs.cached = Object.freeze([...tour, ...WorldTour.EARLIER.map(leg => ({ id: leg.id, pass: leg.pass, name: leg.name, km: leg.km, note: leg.note, from: leg.from, to: leg.to, open: true }))].map(Object.freeze));
+        WorldLegs.cached = Object.freeze([...tour, ...WorldTour.EARLIER.map(leg => ({ id: leg.id, pass: leg.pass, name: leg.name, km: leg.km, note: leg.note, from: leg.from, to: leg.to, open: true })),
+            ...WorldTour.TRAILS.map((leg, k) => ({ id: leg.id, pass: leg.pass, name: leg.name, km: leg.km, note: leg.note, from: leg.from, to: leg.to, trail: true, tag: `T${k + 1}` }))].map(Object.freeze));
         return WorldLegs.cached;
     },
+
+    // Whether the mountain bike trails are open: once a rider with a trail bicycle is (TourSystem puts its own answer here)
+    trailsOpen: () => false,
 
     find(id) { return WorldLegs.LIST.find(leg => leg.id === id) || null; },
 
@@ -57,13 +61,15 @@ const WorldLegs = {
         if (!leg) return false;
         if (leg.planned) return false;
         if (unlockAll || leg.open || leg === WorldLegs.LIST[0]) return true;
+        if (leg.trail) return WorldLegs.trailsOpen();
         return !!leg.opensAfter && WorldLegs.finished(storage).includes(leg.opensAfter);
     },
 
-    // The leg the menu offers first: the first open leg not yet finished, else the first leg
+    // The leg the menu offers first: the first open leg not yet finished, else the first leg (a trail is never offered: it
+    // stands beside the tour)
     suggested(options = {}) {
         const done = WorldLegs.finished(options.storage === undefined ? WorldLegs.storage() : options.storage);
-        const next = WorldLegs.LIST.find(leg => WorldLegs.isOpen(leg.id, options) && !done.includes(leg.id));
+        const next = WorldLegs.LIST.find(leg => !leg.trail && WorldLegs.isOpen(leg.id, options) && !done.includes(leg.id));
         return (next || WorldLegs.LIST[0]).id;
     },
 

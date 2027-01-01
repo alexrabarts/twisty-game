@@ -3601,7 +3601,8 @@ class Vehicle {
             : tightest;
 
         const grip = Math.max(0.01, this.worldMultipliers().lateralFriction);
-        const capEff = Math.atan(Math.tan(world.leanCapDeg * Math.PI / 180) * (wide > 0 ? grip * (1 + wide) : grip));
+        // (and a berm holds the tyres up by its own lean: Vehicle.bermLean)
+        const capEff = Math.min(Vehicle.BERM_MOST, Math.atan(Math.tan(world.leanCapDeg * Math.PI / 180) * (wide > 0 ? grip * (1 + wide) : grip)) + this.bermLean());
         // An off-road bike on the land (not the verge, which has the road's grip) with the throttle open steps its
         // rear out past the grip instead of falling: hold is how much of that this bike has now, 0 for a road bike,
         // on the carriageway, with the throttle shut or the brake on hard
@@ -5745,6 +5746,14 @@ class Vehicle {
     // metres under a deck from which it is under it; and the step up in the ground that is a face, over `climb` of run
     static get FREE() { return Vehicle.freeRule || (Vehicle.freeRule = Object.freeze({ tubeM: 5.5, wallUpM: 1, wallDownM: 1.5, wallDeepM: 1.5, deckM: 2.5, faceM: 0.9, climb: 1.5 })); }
 
+    // How far the berm under the wheels leans into its bend (radians): a turn on it holds that much more lean. 0 off one
+    static get BERM_MOST() { return 1.13; }
+    bermLean() {
+        const works = this.environment && this.environment.trail, loc = this.projection;
+        if (!works || !loc || !(loc.index >= 0) || this.isJumping) return 0;
+        return Math.min(0.5, Math.abs(works.bankAt(loc.s, loc.lateral, 0)));
+    }
+
     // The ground and the zone of a free rider at `loc`: {zone, y}, or null where the ride's own rule holds (in a tube, and
     // at a wall beside the road for a bike on the road)
     freeZone(zone, loc, roadY = loc.roadY) {
@@ -5760,6 +5769,13 @@ class Vehicle {
         if (ground.roofedAt(loc)) {
             if (up < F.tubeM && reach <= half + WorldGround.BENCH_M + F.wallDeepM) return null;
             if (reach <= half + WorldGround.WORKS_REACH_M) return land();
+        }
+        // What is built on a trail is ridden as the trail is (TrailWorks): a berm, a jump, a deck
+        const works = ground.works && up > -F.deckM ? ground.works.heightAt({ index: loc.index, t: loc.t, lateral: loc.lateral, roadY }, null) : null;
+        if (works !== null && works > roadY + 0.01) {
+            out.y = works;
+            out.zone = reach <= half ? zone : { kind: 'road', side: ground.roadSide, sign: zone.sign, start: reach };
+            return out;
         }
         if (reach <= half) {
             if (up < -F.deckM && ground.landY(at.x, at.z, roadY) < roadY - F.deckM) return land();
@@ -6480,6 +6496,11 @@ class Vehicle {
         const solid = (x, z) => scenery.houseAt(x, z, margin) || (typeof scenery.edgeAt === 'function' ? scenery.edgeAt(x, z, margin, this.position.y) : null);
         const house = scenery && typeof scenery.houseAt === 'function' ? solid(this.position.x, this.position.z) : null;
         if (house) {
+            // (a marker of a mountain bike trail goes over, and the rider rides on)
+            if (house.gives && house.gives(this, this.environment.ground.groundY(house.x, house.z, null))) {
+                this.speed *= 0.9;
+                return false;
+            }
             // A building's face is a wall as any other: the tyres alone at a glance brush it (wallTouch)
             if (house !== true && this.brushHouse(house, world.houseHitM || 0)) return true;
             // At walking pace a building is no crash either (wallBrush.slowMs): the bike is put back the step it came
@@ -6533,7 +6554,7 @@ class Vehicle {
     // road's own shoulder, where a bike rode through it
     atProp() {
         const { scenery } = this.environment, props = scenery && scenery.props, prop = props && props.at ? props.at(this.position.x, this.position.z, 0.6) : null;
-        return !!(prop && prop.strike);
+        return !!(prop && (prop.strike || prop.gives));
     }
 
     worldLand(deltaTime) {

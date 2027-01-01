@@ -59,7 +59,7 @@ const WorldTour = {
     // trail bicycle alone (js/pedals.js). They open with that bicycle and stand outside the tour's order and its count.
     // `trail` is what the way is built of (js/world/trail.js)
     TRAILS: Object.freeze([
-        { id: 'oberalp-trail', folder: 'worlds/trail/', pass: 'Mountain bike trails', name: 'The Oberalp trail down to Selva', km: 6.4, note: 'From the crest over the pass, down past Tschamut on berms, planks and drops.', from: 'The crest over the Oberalp pass', to: 'Selva', trail: true }
+        { id: 'oberalp-trail', folder: 'worlds/trail/', pass: 'Mountain bike trails', name: 'The Oberalp trail down to Selva', km: 6.4, note: 'From the crest over the pass, down past Tschamut on berms, planks and drops.', from: 'The crest over the Oberalp pass', to: 'The village of Selva', trail: true, mid: [9144, -2888.1] }
     ].map(Object.freeze)),
 
     // The tour's legs that are built (a folder holds them), in tour order

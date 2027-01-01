@@ -1062,3 +1062,13 @@ The owner: a leg should end at a place the reference photos show, somewhere the 
 - **High grass.** `high` in a stage's look is how far its grass turns to straw with height (0.75 where none is given; 0.35 on both Susten legs, whose photos are green to the crags).
 - **Cumulus** (`GFX_SKY_BAKE_FRAGMENT`, js/graphics.js) is read through the air's own curl, so a cloud's side is not a straight line, and its last edge is torn.
 - **Pictures.** `twistyDev.viewPose` runs the far trees' fade and the WebGPU tree pass to their end. A picture script that holds the frame loop still shows bare hillsides without it.
+
+## The mountain bike trails
+
+A trail is a stage of its own folder, a row of `WorldTour.TRAILS`, and its route comes from a list of mapped ways (`tools/world/trail.mjs`). It stands beside the tour: no number, no part in the order of the legs, in the count that opens riders or in the podium.
+
+- **Open** while a rider with a trail bicycle is open (`TourSystem.trailRider`, which answers `WorldLegs.trailsOpen`). Whoever was chosen on the menu, that rider rides it on that bicycle (`Game.trailBike`). On the map it is a square green pin, `T1`; on the boards its tab is `T1`.
+- **What is built** (`TrailWorks`, js/world/trail.js) is placed by rule from the line alone, so a new trail needs no list: a berm on a bend of 35 degrees or more, every third sharp one of timber, and rollers, planks, tables, drops, kickers and long jumps in turn where the trail is straight, clear and off the roads. `heightAt` is what the bicycle rides and `build` what is drawn, from one formula.
+- **A way is one band of earth**: `roadKind` -2 in the road's shader. It has no walls (`RoadMesh.wallEnd`), signs, roadworks or traffic.
+- **Markers and flags give way** and cost no fall; the poles of the banners are solid. A fall goes back to the middle of the trail, before whatever is built there (`restartPose`).
+- **A new folder needs** `assets/{farlines,farlakes,rail,streams,towns}/<folder>`, a row in `tools/world/tourmap.mjs --trails`, in `functions/world-courses.json` and `world-gates.json`, and its name in the lists of those tools.

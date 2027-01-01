@@ -2199,6 +2199,9 @@ class Traffic {
         this.carSpacing = 250;
         this.motorcycleSpacing = 150;
 
+        // Nobody else is on a mountain bike trail
+        if (environment.trail) this.noCrew = this.empty = true;
+
         this.initializeCars();
         this.initializeMotorcycles();
         this.clearOfRoadworks();
@@ -2209,14 +2212,14 @@ class Traffic {
     // The traffic's own accidents (js/world/roadwrecks.js)
     startWrecks() {
         if (this.wrecks) this.wrecks.dispose();
-        this.wrecks = typeof RoadWrecks !== 'undefined' && RoadWrecks.on(this.environment) ? new RoadWrecks(this) : null;
-        this.fast = typeof FastCars !== 'undefined' && FastCars.on(this.environment) ? new FastCars(this) : null;
+        this.wrecks = typeof RoadWrecks !== 'undefined' && !this.empty && RoadWrecks.on(this.environment) ? new RoadWrecks(this) : null;
+        this.fast = typeof FastCars !== 'undefined' && !this.empty && FastCars.on(this.environment) ? new FastCars(this) : null;
     }
 
     // Cyclists on the mountain legs (js/world/cyclists.js); the cars and the group pass them with room
     startCyclists() {
         if (this.cyclists) this.cyclists.dispose();
-        this.cyclists = typeof Cyclists !== 'undefined' && Cyclists.on(this.environment) ? new Cyclists(this) : null;
+        this.cyclists = typeof Cyclists !== 'undefined' && !this.empty && Cyclists.on(this.environment) ? new Cyclists(this) : null;
     }
 
     // The world vehicles as the roadworks read them: {vehicle, s, direction, half}
@@ -2369,6 +2372,7 @@ class Traffic {
     }
     
     initializeCars() {
+        if (this.empty) return;
         // A converted leg sends its oncoming cars into the drawn window as the
         // rider goes (followWindow): one each `oncomingEvery` segments
         if (this.environment.sections) {

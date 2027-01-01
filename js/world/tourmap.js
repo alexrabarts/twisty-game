@@ -31,7 +31,7 @@ const WorldMap = {
 
     // The road of a leg of the tour in the order it is ridden ([x, z, y] points), or null
     lineOf(leg, data = WorldMap.data()) {
-        const line = leg.n ? data.legs[leg.n] : null;
+        const line = leg.n ? data.legs[leg.n] : leg.trail && data.trails ? data.trails[leg.id] : null;
         return line && line.length >= 2 ? line : null;
     },
 
@@ -118,12 +118,12 @@ const WorldMap = {
     // climb, best time, where its pin stands, and its state ('open', 'locked' or 'planned', and `done` once finished)
     entries({ unlockAll = false, storage = WorldMap.storage(), data = WorldMap.data() } = {}) {
         const done = WorldLegs.finished(storage);
-        const entries = WorldLegs.LIST.filter(leg => leg.n).map((leg) => {
+        const entries = WorldLegs.LIST.filter(leg => leg.n || leg.trail).map((leg) => {
             const line = WorldMap.lineOf(leg, data);
             const open = WorldLegs.isOpen(leg.id, { unlockAll, storage });
             const state = leg.planned ? 'planned' : open ? 'open' : 'locked';
             return {
-                id: leg.id, n: leg.n || null, pass: leg.pass, name: leg.name, km: leg.km, note: leg.planned ? '' : leg.note,
+                id: leg.id, n: leg.n || null, tag: leg.trail ? leg.tag : String(leg.n), trail: !!leg.trail, pass: leg.pass, name: leg.name, km: leg.km, note: leg.planned ? '' : leg.note,
                 from: leg.from, to: leg.to, state, done: done.includes(leg.id), line,
                 ...WorldMap.climb(line), best: leg.planned ? null : WorldMap.best(leg.id, storage),
                 after: leg.opensAfter ? (WorldLegs.find(leg.opensAfter) || {}).n || null : null
@@ -197,12 +197,14 @@ const WorldMap = {
     // What RIDE says for a leg: the leg it rides, or why it is closed
     rideText(entry) {
         if (entry.state === 'planned') return 'COMING LATER';
+        if (entry.trail) return entry.state === 'locked' ? 'OPENS WITH THE TRAIL BICYCLE' : 'RIDE THE TRAIL →';
         if (entry.state === 'locked') return entry.after ? `FINISH LEG ${entry.after} TO OPEN` : 'NOT OPEN YET';
         return entry.n ? `RIDE LEG ${entry.n} →` : 'RIDE →';
     },
 
     stateText(entry) {
         if (entry.state === 'planned') return 'Coming later';
+        if (entry.state === 'locked' && entry.trail) return 'Opens with the trail bicycle';
         if (entry.state === 'locked') return entry.after ? `Finish leg ${entry.after} to open` : 'Not open yet';
         return entry.done ? 'Finished' : 'Open';
     },
@@ -480,7 +482,7 @@ const WorldMap = {
         const buttons = new Map();
         for (const entry of entries) {
             if (entry.line) {
-                const group = svgEl('g', { class: 'map-leg', 'data-leg': entry.id, 'data-state': entry.state });
+                const group = svgEl('g', { class: entry.trail ? 'map-leg map-trail' : 'map-leg', 'data-leg': entry.id, 'data-state': entry.state });
                 const d = WorldMap.path(entry.line);
                 group.append(svgEl('path', { class: 'map-casing', d }), svgEl('path', { class: 'map-line', d }), svgEl('path', { class: 'map-hit', d }));
                 lines.appendChild(group);
@@ -490,13 +492,13 @@ const WorldMap = {
                 group.addEventListener('click', (event) => { event.stopPropagation(); pick(entry.id); });
             }
             if (entry.pin) {
-                const pin = el('button', 'map-pin', String(entry.n));
+                const pin = el('button', `map-pin${entry.trail ? ' map-pin-trail' : ''}`, entry.tag);
                 pin.type = 'button';
                 pin.dataset.leg = entry.id;
                 pin.dataset.state = entry.state;
                 pin.style.left = `${((entry.pin.x - box.x0) / W) * 100}%`;
                 pin.style.top = `${((entry.pin.z - box.z0) / H) * 100}%`;
-                pin.setAttribute('aria-label', `Leg ${entry.n}: ${entry.name}. ${WorldMap.stateText(entry)}`);
+                pin.setAttribute('aria-label', `${entry.trail ? 'Trail' : 'Leg'} ${entry.trail ? entry.tag.slice(1) : entry.n}: ${entry.name}. ${WorldMap.stateText(entry)}`);
                 if (entry.state !== 'open') pin.setAttribute('aria-disabled', 'true');
                 pins.appendChild(pin);
                 buttons.set(entry.id, pin);
@@ -565,7 +567,7 @@ const WorldMap = {
                 button.setAttribute('aria-pressed', key === chosen ? 'true' : 'false');
             });
             startEnd(entry.line);
-            kicker.textContent = `LEG ${entry.n} · ${String(entry.pass).toUpperCase()}`;
+            kicker.textContent = entry.trail ? String(entry.pass).toUpperCase() : `LEG ${entry.n} · ${String(entry.pass).toUpperCase()}`;
             name.textContent = entry.name;
             note.textContent = entry.from ? `From ${entry.from.charAt(0).toLowerCase()}${entry.from.slice(1)} to ${entry.to.charAt(0).toLowerCase()}${entry.to.slice(1)}` : 'Not built yet';
             lengthValue.textContent = `${entry.km.toFixed(1)} km`;

@@ -138,7 +138,9 @@ const Boards = {
     // Every leg's board, and the riders over all of them. The arrow keys step through them
     open(service) {
         if (typeof Modals === 'undefined') return null;
-        const legs = Boards.legs(), pages = [null, ...legs];
+        const legs = Boards.legs(), trails = typeof WorldTour !== 'undefined' && WorldTour.TRAILS ? WorldTour.TRAILS : [], pages = [null, ...legs, ...trails];
+        // (a mountain bike trail has a board and no points: the podium is the tour's)
+        const named = leg => (leg.trail ? `Trail ${trails.indexOf(leg) + 1}` : `Leg ${leg.n}`);
         const box = Boards.el('div', 'finish-banner boards');
         box.id = 'leaderboards';
         box.setAttribute('aria-label', 'Leaderboards');
@@ -161,7 +163,7 @@ const Boards = {
             tabs.scrollLeft = on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
             name.textContent = leg ? leg.name : 'All legs';
             const best = leg && typeof WorldMap !== 'undefined' ? WorldMap.best(leg.id) : null;
-            note.textContent = leg ? `Leg ${leg.n}, ${leg.km} km.${best ? ` Your best here: ${Boards.time(best)}` : ''}` : `The ten fastest riders of each leg score ${Boards.POINTS.join(', ')} points.`;
+            note.textContent = leg ? `${named(leg)}, ${leg.km} km.${best ? ` Your best here: ${Boards.time(best)}` : ''}` : `The ten fastest riders of each leg score ${Boards.POINTS.join(', ')} points.`;
             list.replaceChildren(Boards.el('p', 'boards-says', 'Reading the board…'));
             const rows = leg ? await Boards.legRows(service, leg) : await Boards.allRows(service);
             // (another leg was chosen, or the dialog closed, while the board was read)
@@ -170,10 +172,10 @@ const Boards = {
             list.scrollTop = 0;
         };
         pages.forEach((leg, k) => {
-            const tab = Boards.el('button', 'boards-tab', leg ? String(leg.n) : 'ALL');
+            const tab = Boards.el('button', 'boards-tab', leg ? (leg.trail ? `T${trails.indexOf(leg) + 1}` : String(leg.n)) : 'ALL');
             tab.type = 'button';
             tab.title = leg ? leg.name : 'All legs';
-            tab.setAttribute('aria-label', leg ? `Leg ${leg.n}: ${leg.name}` : 'All legs');
+            tab.setAttribute('aria-label', leg ? `${named(leg)}: ${leg.name}` : 'All legs');
             tab.addEventListener('click', () => show(k));
             tabs.append(tab);
         });

@@ -6,6 +6,7 @@ class TourSystem {
         // Progression: riders unlock by the count of legs finished (TourSystem.RIDER_UNLOCKS, legsFinished). Everyone
         // starts on Alex's 125 and works up. The world's legs open one by one in their own store (WorldLegs).
         this.characterUnlocks = { ...TourSystem.RIDER_UNLOCKS };
+        if (typeof WorldLegs !== 'undefined') WorldLegs.trailsOpen = () => !!this.trailRider();
         let savedProgress = {};
         try {
             savedProgress = JSON.parse(localStorage.getItem('twistyProgress') || '{}') || {};
@@ -135,6 +136,18 @@ class TourSystem {
         return shut < 0 ? character.bikes.slice() : character.bikes.slice(0, shut);
     }
 
+    // Who rides the mountain bike trails, and on what: the first rider open who has a trail bicycle open,
+    // { character, bike }, or null. The trails are open while there is one (WorldLegs.trailsOpen)
+    trailRider() {
+        const bikes = typeof BIKE_MODELS !== 'undefined' ? BIKE_MODELS : {};
+        for (const character of typeof CHARACTERS !== 'undefined' ? CHARACTERS : []) {
+            if (!this.isCharacterUnlocked(character.id)) continue;
+            const bike = this.openBikes(character.id).find(id => bikes[id] && bikes[id].cls === 'trail');
+            if (bike) return { character, bike };
+        }
+        return null;
+    }
+
     static freeBike(id) {
         return !!(typeof BIKE_MODELS !== 'undefined' && BIKE_MODELS[id] && BIKE_MODELS[id].free);
     }
@@ -232,7 +245,8 @@ class TourSystem {
     // Every leg the rider has finished, once each: the world's legs (WorldLegs, the store that opens the next world leg)
     // and the old legs of a save from before 2026-11-27 (twistyProgress `completedLegs`, which no ride adds to now)
     finishedLegIds() {
-        const world = typeof WorldLegs !== 'undefined' ? WorldLegs.finished() : [];
+        // (a mountain bike trail is not one of the tour's legs, so it brings no rider nearer)
+        const world = typeof WorldLegs !== 'undefined' ? WorldLegs.finished().filter(id => !(WorldLegs.find(id) || {}).trail) : [];
         return [...new Set([...this.completedLegs, ...world])];
     }
 

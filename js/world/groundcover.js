@@ -448,6 +448,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
         if (near.segment && near.segment.edgeId === null) {
             const g = env.ground, loc = GroundCover.loc || (GroundCover.loc = {});
             g.locate(x, z, { start: near.segment.index - 3, end: near.segment.index + 3 }, loc);
+            // (nor through the planks and the earth of a mountain bike trail's berms and jumps)
+            if (env.trail && env.trail.heightAt(loc, null) !== null) return null;
             const half = g.halfRoad(loc), reach = Math.abs(loc.lateral);
             const band = g.wallBand(loc, half);
             if (band && reach < band.to + GroundCover.WALL_CLEAR_M) return null;
