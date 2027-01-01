@@ -30,6 +30,8 @@ BUDGET = 6000
 RED = hexc(0xA8241C)
 WOOD = hexc(0x5A4636)
 STONE = hexc(0x5A5348)
+# (the stones of the shore, dry and pale: seen against the light their faces are in shade, and the darker grey was black)
+DRY = hexc(0x9C958A)
 
 
 def swan():
@@ -107,10 +109,10 @@ def shore():
     x = -3.0
     while x < 3.0:
         w = sh.rng.uniform(0.5, 1.05)
-        rock(sh, (x + w / 2, sh.rng.uniform(0.02, 0.16), sh.rng.uniform(-0.12, 0.12)), w * 0.44, sh.jitter(STONE, 0.12, 0.03))
+        rock(sh, (x + w / 2, sh.rng.uniform(0.02, 0.16), sh.rng.uniform(-0.12, 0.12)), w * 0.44, sh.jitter(DRY, 0.12, 0.03))
         x += w * 0.86
     for _ in range(34):
-        rock(sh, (sh.rng.uniform(-3, 3), sh.rng.uniform(-0.3, -0.05), sh.rng.uniform(-1.7, -0.5)), sh.rng.uniform(0.07, 0.2), sh.jitter(scale(STONE, 0.85), 0.2, 0.04))
+        rock(sh, (sh.rng.uniform(-3, 3), sh.rng.uniform(-0.3, -0.05), sh.rng.uniform(-1.7, -0.5)), sh.rng.uniform(0.07, 0.2), sh.jitter(scale(DRY, 0.85), 0.2, 0.04))
     return sh
 
 

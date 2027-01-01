@@ -564,12 +564,16 @@ float cpNoise(vec2 p) {
     // (worn in patches a metre or so long, ragged only at their edges: a fine noise alone read as scattered dots)
     float cpGrain = cpNoise(cpP * 1.3 + 5.0) * 0.7 + cpNoise(cpP * 9.0) * 0.3;
     vec4 cpD = texture2D(cpDetail, cpP / cpBox.zw);
-    if (cpGrain < vCpWear * 0.55 + cpD.g * 0.3) discard;
-    float cpFade = 0.15 + vCpWear * 0.55 + cpD.g * 0.3;
+    // (where it is worn the asphalt shows through it, and it goes only in specks: cut out at the patch's edge, a line
+    // was a row of dashes from a few metres off)
+    float cpWorn = vCpWear * 0.55 + cpD.g * 0.3, cpGone = 1.0 - smoothstep(cpWorn - 0.06, cpWorn + 0.14, cpGrain);
+    float cpNear = 1.0 - smoothstep(6.0, 20.0, length(vViewPosition));
+    if (cpNoise(cpP * 31.0) < cpGone * 0.3 * cpNear) discard;
+    float cpFade = min(0.82, 0.15 + cpWorn + cpGone * 0.45);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.38, 0.06), vCpYellow);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.23, 0.22), cpFade) * (1.0 - 0.5 * cpD.r);`);
         };
-        material.customProgramCacheKey = () => 'carpark-paint-2';
+        material.customProgramCacheKey = () => 'carpark-paint-3';
         return material;
     }
 
@@ -618,6 +622,10 @@ float cpNoise(vec2 p) {
         const [x0, z0, x1, z1] = area.box;
         for (let x = x0; x <= x1; x += 1) for (let z = z0; z <= z1; z += 1) if (free(x, z, 1)) spots.push({ x, z, d: Math.hypot(x - entry.x, z - entry.z) });
         spots.sort((a, b) => a.d - b.d);
+        // (by a kerb where there is one: a place by the edge that lies open to the road beside it was the middle of one
+        // wide asphalt, and the bin of the Oberalp stood alone in it)
+        const byKerb = spots.filter(s => CarPark.onKerb(area, s.x, s.z, 2.4));
+        if (byKerb.length) spots.splice(0, spots.length, ...byKerb);
         const look = CarPark.lookOf(stop);
         const first = look && look.bin ? { x: look.bin[0], z: look.bin[1] } : spots[0];
         const second = first ? spots.find(s => Math.hypot(s.x - first.x, s.z - first.z) > 4) : null;

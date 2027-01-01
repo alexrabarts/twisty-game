@@ -4784,7 +4784,15 @@ class Game {
             if (!lanes.has(key)) { ground.locate(x, z, null, loc); lanes.set(key, Math.abs(loc.along) < 1 && loc.lateral > -0.6 && loc.lateral <= loc.width / 2); }
             return lanes.get(key);
         };
-        return { paved, oncoming, cars: StopScene.carsOf(env, stop), ground: groundY, aspect: this.camera.aspect, faces: (x, z, reach) => env.cameraFaces(x, z, reach), visible, houses: env.data && env.data.buildings, land: (x, z) => ground.landY(x, z, NaN), stamp };
+        // (as far as the weather at the stop lets one see: a twentieth of the land's own colour is left at 1.73 / density.
+        // Read from the leg's own track, not from the scene: the search starts 2 km before the stop)
+        let seeM = Infinity;
+        if (this.atmosphereTrack) {
+            const sample = this.atmosphereTrack.sample(this.atmosphereUnit(stop.s), {}), look = AtmosphereTrack.weatherMix(sample, {});
+            const density = WeatherSystem.densityOf(look, sample.a.fogDensity);
+            if (density > 0) seeM = 1.73 / density;
+        }
+        return { paved, oncoming, seeM, cars: StopScene.carsOf(env, stop, this.cableCars), ground: groundY, aspect: this.camera.aspect, faces: (x, z, reach) => env.cameraFaces(x, z, reach), visible, houses: env.data && env.data.buildings, land: (x, z) => ground.landY(x, z, NaN), stamp };
     }
 
     // The held view at a leg's end planned ahead (StopScene.prepare): from PREPARE_M before the line, a slice of
