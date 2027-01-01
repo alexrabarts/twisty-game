@@ -135,6 +135,18 @@ const GlslMaterials = (() => {
         return type === 'bool' ? node.greaterThan(0.5) : node;
     }
 
+    // A picture of one texel, which stands in until the real one has come, read as the real one will be. three decides when
+    // the shader is made whether a picture is blended between its texels, by the picture it has then: one made with the
+    // nearest texel (three's default for data) left every picture that came later in steps, with no smaller sizes far off
+    function standIn(texture) {
+        const image = texture.image;
+        if (image && image.width === 1 && image.height === 1 && texture.minFilter === THREE.NearestFilter && !texture.isDepthTexture) {
+            texture.minFilter = texture.magFilter = THREE.LinearFilter;
+            texture.needsUpdate = true;
+        }
+        return texture;
+    }
+
     // (an array of pictures has its own: the kind a shader reads is fixed when it is made)
     function blankTexture(type) {
         if (!blank) {
@@ -300,7 +312,11 @@ ${tone ? `#define TONE_MAPPING\n#include <tonemapping_pars_fragment>\nvec3 toneM
             const built = !material.isShaderMaterial;
             if (samplers.has(type)) {
                 const read = m => (built && MAPS.includes(name) ? m[name] : (program(m, renderer).shader.uniforms[name] || {}).value) || blankTexture(type);
-                return picture(T.texture(read(material)), f => read(f.material));
+                // (bound by its own name: three joins two pictures that start as one texture, and where both began blank the
+                // second read the first's for good)
+                const node = T.texture(standIn(read(material)));
+                node.mergeable = false;
+                return picture(node, f => read(f.material));
             }
             if (built && FROM[name]) return watched(type, f => FROM[name](f.material, name === 'normalScale' ? hold : hold.c));
             if (built && /Transform$/.test(name)) { const map = name === 'uvTransform' ? 'map' : name.replace(/Transform$/, ''); if (MAPS.includes(map)) return watched(type, matrixOf(map)); }

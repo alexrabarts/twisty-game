@@ -173,9 +173,11 @@ void main() {
 }`,
     colour() {
         const T = THREE.TSL, shader = { uniforms: {} }, tree = GlslNodes.parse(GroundTex.tone(shader) + GpuGrass.COLOUR()), nodes = {};
+        // (blended, as the picture that takes its place is: js/gpu/materials.js, standIn)
         const blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1);
+        blank.minFilter = blank.magFilter = THREE.LinearFilter;
         blank.needsUpdate = true;
-        for (const [name, u] of Object.entries(shader.uniforms)) nodes[name] = name[0] === 't' ? T.texture(u.value || blank) : T.uniform(u.value);
+        for (const [name, u] of Object.entries(shader.uniforms)) nodes[name] = name[0] === 't' ? GpuGrass.own(T.texture(u.value || blank)) : T.uniform(u.value);
         return {
             // (the numbers the land is drawn with this frame)
             update() { for (const [name, u] of Object.entries(shader.uniforms)) if (u.value !== null && nodes[name].value !== u.value) nodes[name].value = u.value; },
@@ -188,6 +190,9 @@ void main() {
         };
     },
 
+    // A picture bound by itself: three joins two that start as one texture, and the second would go on reading the first's
+    own(node) { node.mergeable = false; return node; },
+
     // How many of the sun's lights cast (the shadow maps in force): the sun alone, or the far cascade's too
     casts: { value: 0 },
 
@@ -195,7 +200,7 @@ void main() {
     // drawn with: the near map in its box and the far one past it, as Cascades mixes them
     shade() {
         const T = THREE.TSL, blank = new THREE.DepthTexture(1, 1), move = new THREE.Matrix4();
-        const maps = [0, 1].map(() => ({ map: T.texture(blank), into: T.uniform(new THREE.Matrix4()), size: T.uniform(1), bias: T.uniform(0), dark: T.uniform(0) }));
+        const maps = [0, 1].map(() => ({ map: GpuGrass.own(T.texture(blank)), into: T.uniform(new THREE.Matrix4()), size: T.uniform(1), bias: T.uniform(0), dark: T.uniform(0) }));
         const at = (m, p, own) => {
             const c = m.into.mul(T.vec4(p, 1)).xyz.toVar(), lit = T.float(1).toVar();
             const inside = T.min(T.min(c.x, c.x.oneMinus()), T.min(c.y, c.y.oneMinus())).toVar();
