@@ -72,7 +72,7 @@ try {
     // A rider with a second bike open, so the bike row steps: set in the page's store, then a cold load (the page's
     // model cache is the page's own, and the server sends no-store)
     phase = 'setup';
-    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load', timeout: 120000 });
+    await page.goto(`http://127.0.0.1:${port}/?webgl`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction('window.game && window.game.showcaseBikes', { timeout: 120000, polling: 250 });
     await page.evaluate(() => localStorage.setItem('twistyBikeUnlocks', JSON.stringify(Object.fromEntries(CHARACTERS.map(c => [c.id, 2])))));
     fetched.length = 0;

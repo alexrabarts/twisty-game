@@ -43,7 +43,7 @@
             'assets/trees/': 'b794831b',
             'assets/village/': 'a3ee6159',
             'js/audio/': '2629a033',
-            'js/gpu/': 'afdeec40',
+            'js/gpu/': '2710be0e',
             'js/vendor/': '67263ae7',
             'world/': '1e500092',
             'worlds/airolo/': '7095ba31',
@@ -178,9 +178,10 @@
         </div>
     </div>
 
+    <script src="js/renderchoice.js?v=cfbd3658"></script>
     <script>
-        // ?gpu: the WebGPU renderer (js/gpu/), until it takes over from the WebGL one
-        window.TWISTY_GPU = /[?&]gpu\b/.test(location.search) && !!navigator.gpu;
+        // The WebGPU renderer (js/gpu/) where the browser has it, else the WebGL one
+        window.TWISTY_GPU = RenderChoice.gpu(location.search, navigator);
         document.write(`<script src="${window.stamped(`js/vendor/three${window.TWISTY_GPU ? '-gpu' : ''}.js`)}"><\/script>`);
         if (window.TWISTY_GPU) for (const file of ['glsl', 'still', 'materials', 'renderer', 'grass', 'stock', 'forest']) document.write(`<script src="${window.stamped(`js/gpu/${file}.js`)}"><\/script>`);
     </script>
@@ -230,7 +231,7 @@
     <script src="js/particles.js?v=452683c6"></script>
     <script src="js/race.js?v=ba644967"></script>
     <!-- What the page rides (a world or the hill ride): the one reader of ?world -->
-    <script src="js/ridemode.js?v=96b66a35"></script>
+    <script src="js/ridemode.js?v=394010f0"></script>
     <script src="js/garage.js?v=fe5d5be0"></script>
     <script src="js/boards.js?v=1258aa3b"></script>
     <script src="js/tours.js?v=33199947"></script>
@@ -377,6 +378,6 @@
     <script src="js/wreck.js?v=2f79b197"></script>
     <script src="js/gif.js?v=61810903"></script>
     <script src="js/replay.js?v=267ba0bd"></script>
-    <script src="js/main.js?v=f1e00206"></script>
+    <script src="js/main.js?v=11766553"></script>
 </body>
 </html>

@@ -42,6 +42,8 @@ const RideMode = {
         const old = new URLSearchParams(location.search || '');
         const data = old.get('worldData');
         if (data) params.set('worldData', data);
+        // (and the renderer asked for: js/renderchoice.js)
+        for (const name of ['gpu', 'webgl']) if (old.has(name)) params.set(name, '');
         // (debug mode goes on to the fresh page with it)
         if (old.has('debug')) params.set('debug', '');
         return `${location.pathname}?${params.toString()}`;

@@ -1,4 +1,4 @@
-// The WebGPU renderer in the place of the WebGL one, behind ?gpu until it is proven. three's WebGPURenderer lacks some of
+// The WebGPU renderer in the place of the WebGL one, wherever the browser has it (js/renderchoice.js). three's WebGPURenderer lacks some of
 // what the game asks its renderer for; these stand in for them.
 const GpuRenderer = {
     // Whether the page asks for it (index.html then loads three's WebGPU build)
@@ -6,16 +6,29 @@ const GpuRenderer = {
 
     // The renderer, ready to draw, or null where this machine has no WebGPU
     async create() {
-        if (!navigator.gpu || !(await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))) return null;
+        const adapter = navigator.gpu && await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+        // (one that draws on the processor is slower than WebGL)
+        if (!adapter || (adapter.info && adapter.info.isFallbackAdapter) || adapter.isFallbackAdapter) return null;
         // (no samples for the canvas: the scene's own target has them, and only a finished picture comes here)
         const renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', trackTimestamp: /[?&]gputime\b/.test(location.search) });
-        await renderer.init();
+        try { await renderer.init(); } catch (error) { console.warn('WebGPU did not start:', error); return null; }
         if (!renderer.backend.isWebGPUBackend) return null;
+        GpuRenderer.watch(renderer.backend.device);
         GpuRenderer.fit(renderer);
         GlslMaterials.install(renderer);
         GpuRenderer.keep(renderer._nodes, renderer._pipelines);
         if (typeof GpuForest !== 'undefined') GpuForest.renderer = renderer;
         return renderer;
+    },
+
+    // A card that is lost draws nothing more: the page again, on WebGL. A browser may also take the card from a page that
+    // nobody looks at: that one loads again as it was when it is looked at
+    watch(device) {
+        device.lost.then((info) => {
+            if (info.reason === 'destroyed') return;
+            if (document.visibilityState !== 'hidden') { RenderChoice.give(`the card was lost: ${info.message}`); return; }
+            document.addEventListener('visibilitychange', () => location.reload(), { once: true });
+        });
     },
 
     // The shaders and the pipelines kept when nothing draws with them, at most this many of each

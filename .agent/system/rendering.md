@@ -2,6 +2,14 @@
 
 All rendering goes through `Graphics` in `js/graphics.js`. `main.js` never calls `renderer.render` for the game scene.
 
+## Renderer
+
+The game draws with WebGPU wherever the browser has it, and with WebGL elsewhere (the owner, 2027-01-01: "we should be using WebGPU wherever possible, not behind a flag"). `js/renderchoice.js` decides before three.js loads.
+
+- `?webgl` asks for WebGL and `?gpu` for WebGPU. Both go with the rider from leg to leg (`RideMode.worldUrl`).
+- WebGL is also taken in a headset's own browser (a VR ride needs it), where the browser offers no adapter or only one that draws on the processor, and for the rest of the visit once the card was lost (`RenderChoice.give`).
+- A change to a shader, a material or a target is looked at in both. `tools/terrain-check.mjs` reads WebGL's baselines and timers, so its pages ask for `webgl` unless `--query gpu` is given.
+
 ## Colour
 
 - `THREE.ColorManagement.enabled` is set at the top of `graphics.js`, before any `Color` exists. Hex and CSS colours are sRGB. Lighting runs in linear space.

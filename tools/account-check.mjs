@@ -186,7 +186,7 @@ async function openGame(viewport, { authDown = false } = {}) {
         return request.continue();
     });
     page.on('pageerror', error => failures.push(`page error: ${error.message}`));
-    await page.goto(`http://127.0.0.1:${port}/?emulator`, { waitUntil: 'load', timeout: 120000 });
+    await page.goto(`http://127.0.0.1:${port}/?emulator&webgl`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction('window.game && window.playerAccount', { timeout: 120000, polling: 250 });
     return page;
 }

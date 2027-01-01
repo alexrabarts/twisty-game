@@ -430,7 +430,7 @@ async function look() {
     page.on('pageerror', e => errors.push(String(e)));
     try {
         await page.setViewport({ width: w, height: h, deviceScaleFactor: Number(option('scale') || 1) });
-        await page.goto(`http://127.0.0.1:${port}/?debug`, { waitUntil: 'load', timeout: 120000 });
+        await page.goto(`http://127.0.0.1:${port}/?debug&webgl`, { waitUntil: 'load', timeout: 120000 });
         await page.waitForFunction('window.game && window.game.renderer && typeof BikeModels !== "undefined"', { timeout: 120000, polling: 250 });
         await page.evaluate(`window.CREW_LOOK_M = ${CREW_M}`);
         const info = await page.evaluate(stage, spec);

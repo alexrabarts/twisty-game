@@ -227,7 +227,7 @@ async function run(browser, port, name) {
         }) };
         window.addEventListener('DOMContentLoaded', () => { service = Boards.mount; Boards.mount = box => service(box, stand); Boards.stand = stand; });
     });
-    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load', timeout: 120000 });
+    await page.goto(`http://127.0.0.1:${port}/${gpu ? '' : '?webgl'}`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction('window.game && window.game.showcaseBikes && document.querySelector(".tour-selector-overlay")', { timeout: 120000, polling: 250 });
     if (!gpu) await page.evaluate(() => { window.game.renderer.setPixelRatio(0.5); });
     if (viewport.hasTouch) await page.evaluate(() => document.body.classList.add('touch'));
@@ -385,7 +385,7 @@ async function run(browser, port, name) {
         tour.markWorldLegFinished('airolo-lookout');
         tour.markRideFinished('alex', tour.getSelectedBike('alex'));
     });
-    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load', timeout: 120000 });
+    await page.goto(`http://127.0.0.1:${port}/${gpu ? '' : '?webgl'}`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction('window.game && window.game.showcaseBikes && document.getElementById("unlockReveal")', { timeout: 120000, polling: 100 });
     const lit = async () => {
         await page.waitForFunction(() => { const v = window.game.showcaseBikes[window.game.showcaseFocusId]; return v && v.modelled && v.group.visible; }, { timeout: 60000, polling: 50 });
