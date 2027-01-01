@@ -1299,7 +1299,9 @@ reflectedLight.indirectDiffuse *= uIndirect;
         // (its height goes with its size, less than its length does)
         const tall = Math.sqrt(Math.max(0.6, Math.min(2, fit / usual)));
         fit = Math.min(1, fit) * tall;
-        const back = between(B.out, h(15)), rise = between(B.rise, h(13)) * bed * (0.6 + 0.4 * fit), top = over(x, z) + rise;
+        const back = between(B.out, h(15)),
+            // (less toward the rim: an outcrop comes up out of its grass. As high there as in its middle it was a row of teeth)
+            whole = Math.min(1, Math.max(0, (share - 0.3) / 0.6)), rise = between(B.rise, h(13)) * bed * (0.6 + 0.4 * fit) * (0.3 + 0.7 * whole), top = over(x, z) + rise;
         // (as high as it likes, but at least from its top to well under the land at its face: none hangs in the air)
         const high = Math.max(between(B.high, h(14)) * bed * (0.6 + 0.4 * fit), (rise + deep * (1 - back) * tan + 0.3 * bed) / 1.76);
         const m = R.matrix || (R.matrix = new THREE.Matrix4()), q = R.turn || (R.turn = new THREE.Quaternion()), p = R.place || (R.place = new THREE.Vector3()), k = R.size || (R.size = new THREE.Vector3());

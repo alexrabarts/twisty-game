@@ -545,6 +545,9 @@ class WorldRail {
             // within HUB_M of a junction: a mouth's paving carries no zone, and the bed's fill lifted land into it, which
             // world-meets reads as landIn)
             if (h > heights[n] && (protectedBeside(n) || atHub(n))) continue;
+            // (and a fill's slope lifts a road's batter only where it meets the land by the next node: by a track 30 m over the
+            // road before Disentis it ended on the road's bank, whose last nodes stood up as spikes 29 m high)
+            if (zones && zones[n] === 2 && !held[n] && h - heights[n] > cell * WorldRail.BATTER) continue;
             if (Math.abs(h - heights[n]) > 1e-4) {
                 heights[n] = h;
                 moved++;

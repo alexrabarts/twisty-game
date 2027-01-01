@@ -678,6 +678,12 @@ vec2 streamRipple;
     float bar = smoothstep(0.05, 0.6, vStreamEye.z) * smoothstep(3.0, 5.0, halfW) * (1.0 - smoothstep(0.35, 0.7, white));
     if (bar > 0.0) bar *= smoothstep(0.44, 0.50, texture2D(tStreamNoise, vStreamAt.xy / 2300.0 + 0.17).r * 0.8 + 0.2 * stones + 0.16 * (across / halfW - 0.55));
     water *= 1.0 - bar;
+    // From far off a brook is seen in pieces: it runs wide and white over one rock and thin between the stones or under the
+    // scrub before the next. White and as wide from end to end, it was a line painted down the hillside
+    float afar = smoothstep(70.0, 260.0, vStream.y) * (1.0 - smoothstep(3.0, 7.0, halfW));
+    vec2 piece = texture2D(tStreamNoise, vStreamAt.xy / 1300.0 + 0.43).rb * 0.5 + texture2D(tStreamNoise, vStreamAt.xy / 420.0 + 0.11).gr * 0.5;
+    float shown = smoothstep(0.42, 0.60, piece.x);
+    water *= 1.0 - afar * (1.0 - smoothstep(-0.25, 0.25, (0.18 + 0.75 * shown + 0.9 * (stones - 0.5)) * halfW * (1.0 + 0.5 * fall) - across)) * 0.85;
     float bank = (1.0 - smoothstep(halfW * 0.9, vStream.w, abs(vFlow.y) + (stones - 0.5) * 0.7)) * mix(0.75, 0.45, small * close);
     // White where it breaks: in patches down a slow river, in most of a hillside's brook, in all of a fall
     // (and always against a boulder, where it stands and flickers while the river runs past)
@@ -696,6 +702,7 @@ vec2 streamRipple;
     low = mix(low, 0.24 + 0.46 * (1.0 - smoothstep(0.38, 0.62, surge)) + (broad - 0.5) * 0.2 - 0.10 * smoothstep(0.4, 0.75, white), torrent);
     streamFoam = smoothstep(low, low + 0.26 + 0.20 * torrent, run + 0.12 * (1.0 - smoothstep(0.0, soft * 2.0, abs(across - edge))));
     streamFoam = mix(streamFoam * (0.75 + 0.25 * white), 0.55 + 0.45 * smoothstep(0.25, 0.62, run), fall);
+    streamFoam *= 1.0 - afar * mix(0.85, 0.45, fall) * (1.0 - shown * (0.25 + 0.55 * smoothstep(0.38, 0.62, piece.y)));
     vec3 body = mix(uStreamShallow, uStreamDeep, smoothstep(0.4, 5.0, halfW - across));
     // (and full of air where it breaks: pale green-grey, no depth to look into)
     body = mix(body, uStreamFoam * vec3(0.31, 0.40, 0.385), 0.75 * torrent);
@@ -723,6 +730,7 @@ vec2 streamRipple;
     streamWater = water * (1.0 - rock);
     // (a strip held to a pixel lets the land through by as much as it was widened)
     streamAlpha = max(max(max(bank, bar * into), into * smoothstep(0.02, 0.2, deep)), water * mix(0.80, 0.97, max(streamFoam, smoothstep(0.5, 3.0, halfW)))) * vStream.z;
+    streamAlpha *= 1.0 - afar * 0.7 * (1.0 - shown) * (1.0 - 0.6 * fall);
     streamAlpha *= mix(1.0, 1.0 / vStream.x, 0.8) * (1.0 - smoothstep(uStreamFade.x, uStreamFade.y, vStream.y));
     // (the ripples' slopes are down and across the stream, and turn with it)
     vec2 ripple = (one.rg - 0.5) * vec2(0.55, 0.8) + (two.gr - 0.5) * vec2(0.4, 0.55) * (1.0 - 0.6 * calm);
