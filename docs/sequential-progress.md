@@ -5607,3 +5607,15 @@ The third leg told in shots, signed off by the owner: the ride into Wassen, wher
 - The gun position and the rock have a file of their own (`tools/blender/fort.py`): rough stones of the boulders' own stone, turf drawn as the land, long dry grass and heather. The ground there is grass now, where the map has scree.
 - Looked at with the group behind, ahead and late, with every shot skipped, in both renderers, and on a ride. In a skip test without pauses the fort was not loaded, so those two skips are proven by the unit tests alone.
 - Not measured: a phone. Nobody has listened to it.
+
+## The film of the Susten, and the real lay-by under it (2027-01-01)
+
+The fourth leg told in shots, signed off by the owner: out of the last gallery, into the car park, the visor, then three shots at the lay-by 2.3 km before the stop where the photos were taken, and the held view with the result.
+
+- The thistles with the parked bikes, the three thumbs up and the rider in the saddle are in the photos. The gallery, the car park and the visor are made up. The riders are the game's own.
+- The lay-by is on the ride too (it was listed as not done on 2026-12-30). The world's 8 m grid had no room for it: its land is raised to the height of the 2 m survey, the road opens onto it, and a dry-stone edge reaches the rock below. Its outline is read from the survey; that the edge is a stone wall is a guess.
+- A raised visor no longer takes the helmet's vents with it, and the two discs at its sides are not drawn while it is up: they hung in the air beside the head in every scene.
+- Grass and shrubs came through the walls of galleries and tunnels near their mouths: the foot of a rock had grass with no distance from the wall, WebGPU's first coarse grass filled squares of 4 m, and a big shrub kept only a tuft's metre. All three keep clear now.
+- Played with the group behind, late, three ahead and all ahead, in WebGL and WebGPU, and on a ride. One run with three ahead and four browsers at once left out the visor (no clear place between the bikes) and then the lay-by (its land was not there yet); a second run of the same had all seven.
+- A skip in each shot is proven by the unit tests; in the browser every shot but the thumbs was skipped.
+- Not measured: frame time, a phone. Nobody has listened to it.

@@ -60,6 +60,22 @@ class StopArea {
         return [{ at: [-18368.57, -11577.84], returnM: 6, edge: [[-18336.4, -11605.6, 1196.62], [-18335.45, -11601.8, 1196.2], [-18334.72, -11597.98, 1195.77], [-18334.22, -11594.12, 1195.33], [-18333.88, -11590.21, 1194.88], [-18333.66, -11586.28, 1194.42]], shut: 3 }];
     }
 
+    // Hard standing beside the ride that is no stop of the tour: nothing starts, ends or parks there by rule. `fill`: the
+    // land under it is raised to it too. The lay-by 2.3 km under the Susten, where most of the group's photos of this
+    // pass were taken: the 2 m height model has it level with the road, 9 m deep, and the 8 m land of the folder fell 20 m
+    // to the road under it at the carriageway's edge (its nodes there were shaped by the lower road alone)
+    static get WAYSIDE() {
+        return [{
+            id: 'susten-layby', kind: 'wayside', stage: 'goeschenen-susten', fill: true, x: -10315, z: -11431, plane: { y: 2076.2, gx: -0.04, gz: -0.04 },
+            ring: [[-10323.4, -11442.6], [-10321.1, -11435.3], [-10320, -11430.8], [-10319.3, -11426.4], [-10318.9, -11422], [-10318.9, -11418], [-10319, -11414.5], [-10319.7, -11411], [-10315, -11419], [-10311.6, -11423], [-10309.6, -11429], [-10310.2, -11435], [-10313.5, -11441], [-10318, -11444.8], [-10323.4, -11442.6]]
+        }];
+    }
+
+    // Those the ride of this world passes
+    static wayside(route, data = null) {
+        return StopArea.all(StopArea.WAYSIDE, route, data).filter(area => area.strands.length > 0);
+    }
+
     // The areas of a world's stops: one for each place (the end of one leg and the start of the next are one), each
     // with a plane and an outline
     static all(stops, route, data = null) {
@@ -179,6 +195,13 @@ class StopArea {
             return { x, z, y, ox, oz, pad: 0, side: true, shut: k >= shut };
         });
     }
+
+    // The ride's rows the area opens onto, with the side of each (+1 its +lateral side): [{i, sign}]. A wayside area has
+    // no junction to name them, and the ride's wall and parapet stood across its way in (WorldEnvironment.roadStyles)
+    openRows(route = this.route) {
+        return this.strands.flat().filter(e => !e.side && this.edgeDistance(e.x, e.z) <= StopArea.OPEN_M).map(e => ({ i: e.i, sign: e.ox * Math.cos(route.points[e.i].heading) - e.oz * Math.sin(route.points[e.i].heading) > 0 ? 1 : -1 }));
+    }
+    static get OPEN_M() { return 3; }
 
     // How far along the ride the area opens onto it (s of each of its rows there), none for one on a side road
     rideRows(route = this.route) {
@@ -313,7 +336,7 @@ class StopArea {
     static get LOWERED() { return StopArea.lowered || (StopArea.lowered = Object.freeze({ 'disentis-bunker-end': [[19424, 408, 1571.6]] })); }
 
     // Lays a height tile's land under the areas: each node inside an outline or PAD_M round it, away from the ride's
-    // edge, LAND_UNDER_M under the surface (or left where it is lower than that)
+    // edge, LAND_UNDER_M under the surface (or left where it is lower than that, but for one with `fill`)
     static shapeTile(areas, tile) {
         if (!areas || !areas.length || !tile || tile.shapedByStops) return tile;
         tile.shapedByStops = true;
@@ -330,7 +353,7 @@ class StopArea {
                     if (area.edgeDistance(x, z) > pad) continue;
                     if (area.roadOut(x, z) < StopArea.RIDE_KEEP_M) continue;
                     const k = j * n + i, under = area.heightAt(x, z) - StopArea.LAND_UNDER_M;
-                    if (tile.heights[k] > under) tile.heights[k] = under;
+                    if (tile.heights[k] > under || area.stop.fill) tile.heights[k] = under;
                 }
             }
             for (const [x, z, y] of StopArea.LOWERED[area.stop.id] || []) {
@@ -473,7 +496,7 @@ class StopArea {
         // The bank, from each piece of the outline that is the area's outer edge: off the carriageway, and with no paving
         // of the area past it (its mouth laps over the outline, and a skirt there stood up through the mouth's
         // surface where the surface bends between two corners, a dark line on the paving by the opening)
-        const bank = [], shade = [];
+        const bank = [], shade = [], rim = [];
         // (each piece's bank runs square to it: a corner's two feet are joined, or a wedge stood open between them)
         const feet = ring.map(() => []);
         const edge = (x, z, ox, oz) => !this.paved(x + ox * StopArea.SKIRT_OUT_M, z + oz * StopArea.SKIRT_OUT_M) && this.roadOut(x + ox * StopArea.SKIRT_OUT_M, z + oz * StopArea.SKIRT_OUT_M) >= 0;
@@ -496,6 +519,7 @@ class StopArea {
                 const run = StopArea.SKIRT_M * StopArea.BANK_RUN;
                 const pf = [p.x + ox * run, pb, p.z + oz * run], qf = [q.x + ox * run, qb, q.z + oz * run];
                 const a = [p.x, pt, p.z], b = [q.x, qt, q.z];
+                if (stop.fill) { rim.push({ a, b, o: [ox, oz], i, k, last: k === steps - 1 }); continue; }
                 if (k === 0) feet[i].push([a, pf]);
                 if (k === steps - 1) feet[(i + 1) % ring.length].push([b, qf]);
                 const faceUp = (u, v, w) => (v[2] - u[2]) * (w[0] - u[0]) - (v[0] - u[0]) * (w[2] - u[2]) > 0;
@@ -508,7 +532,46 @@ class StopArea {
             const up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0;
             for (const v of up ? [a, b, c] : [a, c, b]) { bank.push(v[0], v[1], v[2]); shade.push(...this.landColour(v[0], v[2])); }
         }
-        return { positions: pos, colors: col, uvs: uv, bank, bankColors: shade };
+        return { positions: pos, colors: col, uvs: uv, bank, bankColors: shade, ...(stop.fill ? this.edge(rim, bank, shade) : {}) };
+    }
+
+    // The edge of an area laid on raised land: a lip of turf EDGE[0] m out and EDGE[1] m down, and under it a dry-stone face
+    // down into the land. (The land's nodes are 8 m apart: between the last raised one and the road below it lies metres
+    // under the outline, and a bank of the usual depth hung in the air.) {face, faceColors, faceUvs}
+    static get EDGE() { return [0.9, 0.35]; }
+    // (half straw: the land's own colour is drawn with its dry fields over it, and a lip without them was a bright green line)
+    static get STRAW() { return [0.17, 0.14, 0.06]; }
+    edge(rim, bank, shade) {
+        const face = [], faceColors = [], faceUvs = [], [run, fall] = StopArea.EDGE;
+        // (one way out at each point of the rim: the mean of its two pieces')
+        const out = new Map(), key = p => `${p[0].toFixed(2)},${p[2].toFixed(2)}`;
+        for (const r of rim) for (const p of [r.a, r.b]) { const o = out.get(key(p)) || [0, 0]; out.set(key(p), [o[0] + r.o[0], o[1] + r.o[1]]); }
+        const foot = p => {
+            const o = out.get(key(p)), len = Math.hypot(...o) || 1, x = p[0] + o[0] / len * run, z = p[2] + o[1] / len * run, top = p[1] - fall;
+            const land = Math.min(...[0, 1, 2].map(k => this.landY(x + o[0] / len * k * 0.5, z + o[1] / len * k * 0.5))) - 4;
+            // (it leans out as it goes down, and reaches the land under its own foot)
+            const lean = 0.06 * Math.max(0, top - land), fx = x + o[0] / len * lean, fz = z + o[1] / len * lean;
+            return { lip: [x, top, z], foot: [fx, Math.min(top - 0.3, land - 0.8, this.landY(fx, fz) - 0.8), fz] };
+        };
+        // (where the verge's grass and flowers grow: FilmProps.verge)
+        this.rim = rim.map(({ a, b, o }) => ({ a, b, o }));
+        let along = 0;
+        const put = (tri, list) => { const [u, v, w] = tri, up = (v[2] - u[2]) * (w[0] - u[0]) - (v[0] - u[0]) * (w[2] - u[2]) > 0; for (const c of up ? tri : [u, w, v]) list(c); };
+        for (const { a, b } of rim) {
+            const p = foot(a), q = foot(b), len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+            for (const tri of [[a, b, q.lip], [a, q.lip, p.lip]]) put(tri, c => { bank.push(...c); shade.push(...this.landColour(c[0], c[2]).map((v, i) => (v + StopArea.STRAW[i]) / 2)); });
+            for (const tri of [[p.lip, q.lip, q.foot], [p.lip, q.foot, p.foot]]) put(tri, c => { face.push(...c); faceColors.push(0.24, 0.225, 0.2); faceUvs.push(c === p.lip || c === p.foot ? along : along + len, c[1]); });
+            along += len;
+        }
+        return { face, faceColors, faceUvs };
+    }
+
+    // The height of the land's grid at (x, z), as shapeTile left it; far down where its tile is not held
+    landY(x, z) {
+        const m = WorldData.TILE_M, n = WorldData.TILE_N, c = WorldData.CELL_M, tx = Math.floor(x / m), tz = Math.floor(z / m), tile = this.data && this.data.tile(`${tx},${tz}`);
+        if (!tile) return this.heightAt(x, z) - StopArea.SKIRT_M;
+        const u = (x - tx * m) / c, v = (z - tz * m) / c, i = Math.min(n - 2, Math.floor(u)), j = Math.min(n - 2, Math.floor(v)), h = (a, b) => tile.heights[(j + b) * n + i + a];
+        return (h(0, 0) * (1 - u + i) * (1 - v + j) + h(1, 0) * (u - i) * (1 - v + j) + h(0, 1) * (1 - u + i) * (v - j) + h(1, 1) * (u - i) * (v - j));
     }
 
     // The bank's colour at (x, z): the land's own linear colour at the node nearest (TerrainMesh.colours, as the road works'
@@ -577,6 +640,14 @@ class StopArea {
                 const banked = RoadMesh.mesh(bank, 'stop-bank', RoadMesh.apronMaterial());
                 banked.userData.stop = area.stop.id;
                 out.push(banked);
+            }
+            if (g.face && g.face.length && typeof RoadMesh !== 'undefined') {
+                const stone = RoadMesh.geometry(g.face, g.faceColors);
+                stone.setAttribute('uv', new THREE.Float32BufferAttribute(g.faceUvs, 2));
+                stone.userData.linearColors = true;
+                const wall = RoadMesh.mesh(stone, 'stop-wall', RoadMesh.stoneMaterial());
+                wall.userData.stop = area.stop.id;
+                out.push(wall);
             }
         }
         return out;

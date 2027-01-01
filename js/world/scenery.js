@@ -4922,6 +4922,8 @@ if ( vFadeCut != 0.0 ) {
         if (this.roads.clearance(x, z, radius + Scenery.CLEAR_M.stone + 1, null, false, near) < radius + Scenery.CLEAR_M.stone) return null;
         if (!near.segment || near.segment.edgeId !== null || near.segment.place || Math.abs(near.segment.index - i) > 6) return null;
         if (this.roads.clearanceOfSides(x, z, rule.mouthM) < rule.mouthM) return null;
+        // (nor across the way into a wayside area)
+        if ((ground.stopAreas || []).some(area => area.stop.fill && area.holds(x, z, 1))) return null;
         const y = this.footY(x, z, i, Scenery.ROADSIDE_STEP_M);
         if (y === null) return null;
         // Its seat: the verge's edge beside it, or the ground at its own middle where that is higher

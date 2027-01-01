@@ -37,6 +37,19 @@ class StopFilm {
                 { kind: 'beers', s: 4, hfov: 58, site: 'andermatt', eye: [-5.6, 14.6, 1.45], to: [-7.3, 15.6, 1.32], glance: [-6.3, 17.3, 0.95], aim: [-6.35, 18.1, 1.3], stand: [[-6.82, 18.2], [-5.88, 18.17]] },
                 { kind: 'hold', s: Infinity }
             ].map(Object.freeze)),
+            // The Susten: out of the last gallery and into the car park, which no photo shows; then back to the lay-by 2.3 km
+            // under it, where the group stopped on three of its tours: the thistles at its edge, a thumb up from each of the three
+            // who stood there, and the one who sat on the bike and looked along the mountains. Places there are [along, right, up]
+            // (layby)
+            'goeschenen-susten': Object.freeze([
+                { kind: 'portal', s: 3.5, hfov: 34 },
+                { kind: 'bay', s: 3.5, hfov: 52 },
+                { kind: 'visor', s: 3, hfov: 46 },
+                { kind: 'thistles', s: 3.5, hfov: 48, land: [-10313, -11431], eye: [14.6, 11.2, 0.62], to: [14.3, 10.9, 0.66], aim: [6.4, 9.2, 0.72] },
+                { kind: 'thumbs', s: 3.5, hfov: 60, land: [-10313, -11431], eye: [-4.4, 9.2, 1.72], aim: [-1.9, 9.42, 1.45], stand: [[-2.35, 9.85], [-1.95, 9.2], [-2.2, 8.5]] },
+                { kind: 'overlook', s: 4.5, hfov: 50, land: [-10313, -11431], eye: [0.2, 6.6, 1.15], to: [1.2, 6.9, 1.15], aim: [2.4, 12, 1.2], stand: [2, 11.4] },
+                { kind: 'hold', s: Infinity }
+            ].map(Object.freeze)),
             // Wassen, where no photo was taken, so the stop is told plainly; then back up to what the day's photos hold: the
             // old fort over Andermatt, an empty gun position, and someone on the rock at its edge with the village below
             'andermatt-goeschenen': Object.freeze([
@@ -64,6 +77,8 @@ class StopFilm {
             legS: 0.5, visorS: 0.25,
             // The walk to the rail (m), and its pace against a full walk
             walkM: 2.6, pace: 0.85,
+            // The gallery shot opens this long before the player is out of it
+            mouthS: 2.6,
             // The drawn road's height over the ground that bikes ride (m)
             roadM: 0.021, towerM: [24, 33, 120], towerShare: 0.55,
             // No rider but the one in the shot nearer than this to the line from the lens to it
@@ -129,10 +144,25 @@ class StopFilm {
     clockAt({ kind, leftM }) {
         const { scene } = this, R = StopFilm.RULE, parked = scene.playerParkedS;
         if (kind === 'bay') return this.whenLeft(R.bayM);
+        if (kind === 'portal') return this.nearMouth();
         if (kind === 'engine') return parked - R.stopS;
         if (kind === 'window' || kind === 'yard') return this.whenLeft(leftM);
         if (kind === 'visor' || kind === 'church') return parked + R.offS;
-        if (['rail', 'valley', 'chat', 'beers', 'ruin', 'lookout', 'hold'].includes(kind)) return scene.allParkedS + StopScene.GET_OFF_S + 0.05;
+        if (['rail', 'valley', 'chat', 'beers', 'ruin', 'lookout', 'thistles', 'thumbs', 'overlook', 'hold'].includes(kind)) return scene.allParkedS + StopScene.GET_OFF_S + 0.05;
+        return 0;
+    }
+
+    // A few seconds before the player leaves the last gallery before the stop
+    nearMouth() {
+        const { route, endS } = this.env, { ride, playerIndex, playerParkedS, stop } = this.scene, at = {}, near = {};
+        // (its first row in the open, which may lie past the stop's own s)
+        const points = route.points, within = points.findLastIndex(p => p.bits & 5 && p.s < (stop && stop.s ? stop.s : endS));
+        if (within < 0) return 0;
+        const last = points.slice(within).find(p => !(p.bits & 5)) || points[within];
+        for (let t = 0; t < playerParkedS; t += 0.1) {
+            const p = EndShot.trackAt(ride, playerIndex, t, at);
+            if (route.project(p.x, p.z, null, near).s >= last.s) return Math.max(0, t - StopFilm.RULE.mouthS);
+        }
         return 0;
     }
 
@@ -163,7 +193,7 @@ class StopFilm {
         const { eye } = this.scene.hold;
         // (the held view finds its place once all have parked)
         if (this.eyes && Math.hypot(this.eyes.at(-1).x - eye.x, this.eyes.at(-1).z - eye.z) < 1) return this.eyes;
-        return (this.eyes = [...this.list.filter(row => row.land).map(row => this.spot(WorldSights.SITES[row.site], row.eye)), { x: eye.x, z: eye.z }]);
+        return (this.eyes = [...this.list.filter(row => row.land).map(row => row.site ? this.spot(WorldSights.SITES[row.site], row.eye) : this.layby(...row.eye)), { x: eye.x, z: eye.z }]);
     }
 
     // The place the camera is at now, where that is not the stop: what the sun's shadows and the far trees are read from
@@ -740,6 +770,139 @@ class StopFilm {
         };
     }
 
+    // ---- the lay-by under the Susten ----
+
+    // A place on the lay-by: `along` the ride from its row LAYBY_S, `right` of its middle, `up` from the paving
+    layby(along, right, up = 0) {
+        const c = this.env.route.sample(StopFilm.LAYBY_S, {}), s = Math.sin(c.heading), k = Math.cos(c.heading), x = c.x + s * along - k * right, z = c.z + k * along + s * right;
+        return { x, y: this.groundY(x, z) + up, z, h: c.heading };
+    }
+    static get LAYBY_S() { return 25987; }
+
+    // A rider's bike at a place away from the stop for a shot: `put` each frame, before its rider is posed, `back` at the cut
+    lend(r, at, heading) {
+        const group = this.groupOf(r), kept = [group.position.clone(), group.rotation.clone()];
+        const put = () => { group.position.set(at.x, at.y, at.z); group.rotation.y = heading; this.seatOn(r); group.updateMatrixWorld(true); };
+        put();
+        return { put, back: () => { group.position.copy(kept[0]); group.rotation.copy(kept[1]); group.updateMatrixWorld(true); } };
+    }
+
+    // The player and two more, and their bikes on the lay-by: `places` [[along, right]], each turned by `turn` from the ride
+    three(places, turn) {
+        const { scene, me } = this, list = [me, ...scene.riders.filter(r => r !== me && r.stood && !r.bike.figure)].slice(0, 3);
+        return { list, bikes: list.map((r, k) => { const at = this.layby(...places[k]); return this.lend(r, at, at.h + turn); }) };
+    }
+
+    // Up the gallery from outside it: lights, and then the player rides out into the day
+    portal(row) {
+        const { scene } = this, to = this.riderAt(scene.playerIndex, scene.rideT + row.s);
+        for (const side of [-3.4, -4.4, 3.4]) {
+            const eye = StopFilm.at(to, [11, side, 0.75]);
+            if (!this.sees(eye, { ...to, y: to.y + 1 }, scene.rideT + row.s)) continue;
+            return { away: true, at: () => { const p = this.player; return this.aim({ ...eye }, { x: p.x, y: p.y + 1.4, z: p.z }, row.hfov); } };
+        }
+        return null;
+    }
+
+    // From among the flowers at the lay-by's edge: the three bikes, and the peaks down the valley
+    thistles(row) {
+        if (!this.me.stood || !this.landed()) return null;
+        const { list, bikes } = this.three([[7.4, 11.6], [6.6, 9.3], [5.8, 7]], 0.75), riders = list.map(r => r.bike.rider), [from, to, at] = [row.eye, row.to, row.aim].map(p => this.layby(...p)), paving = this.layby(...row.eye.slice(0, 2)).y;
+        const wild = FilmProps.wild, spots = [], dx = at.x - from.x, dz = at.z - from.z, far = Math.hypot(dx, dz), ux = dx / far, uz = dz / far;
+        // (the lay-by falls to its outer edge: each stands on the ground at its own place)
+        const lies = (x, z) => this.groundY(from.x + x, from.z + z) - paving;
+        for (let k = 0; k < 5200; k++) {
+            const r = wild(k), kind = r < 0.006 ? 'thistle' : r < 0.012 ? 'bell' : r < 0.018 ? 'hawkbit' : 'grass', m = 0.45 + 1.7 * wild(k + 2000), side = (wild(k + 4000) - 0.5) * (0.5 + 1.1 * m);
+            const x = ux * m - uz * side, z = uz * m + ux * side;
+            spots.push({ x, y: lies(x, z), z, kind, high: kind === 'grass' ? 0.2 + 0.32 * wild(k + 300) : kind === 'thistle' ? 0.46 + 0.3 * wild(k + 300) : 0.36 + 0.2 * wild(k + 300) });
+        }
+        const meadow = FilmProps.meadow(spots, true, { x: ux * 1.3, z: uz * 1.3, y: (x, z) => lies(x, z) + StopArea.UP_M, along: [ux, uz], long: 1.35, wide: 1.5 });
+        meadow.position.set(from.x, paving, from.z);
+        meadow.matrixAutoUpdate = false;
+        this.env.group.add(meadow);
+        for (const rider of riders) rider.visible = false;
+        return {
+            at: (t, share) => {
+                for (const b of bikes) b.put();
+                // (the wind: the stalks lean over from their feet)
+                const lean = 0.05 * Math.sin(t * 2.1) + 0.03 * Math.sin(t * 3.7 + 1);
+                meadow.updateMatrix();
+                meadow.matrix.multiply(new THREE.Matrix4().set(1, lean, 0, 0, 0, 1, 0, 0, 0, 0.5 * lean, 1, 0, 0, 0, 0, 1));
+                meadow.matrixWorldNeedsUpdate = true;
+                return this.aim(StopFilm.between(from, to, share), at, row.hfov);
+            },
+            end: () => {
+                for (const b of bikes) b.back();
+                for (const rider of riders) rider.visible = true;
+                this.env.group.remove(meadow);
+                meadow.geometry.dispose();
+                meadow.material.dispose();
+            }
+        };
+    }
+
+    // The player holds the camera at arm's length, two more beside, a thumb up each
+    thumbs(row) {
+        const { me, acts } = this;
+        if (!me.stood || !this.landed()) return null;
+        const { list, bikes } = this.three([[4.4, 10.1], [6.6, 10.35], [8.8, 10.6]], 0.45 - Math.PI / 2), eye = this.layby(...row.eye), at = this.layby(...row.aim), hat = Moments.bare(me.bike, 0), thumbs = [];
+        const posed = list.map((r, k) => {
+            const p = this.layby(...row.stand[k]), m = acts.move(r, p.x, p.z, Math.atan2(eye.x - p.x, eye.z - p.z), 'thumb', k === 0, p.y), spec = r.bike.riderSpec || {};
+            // (the gloves are closed hands: the thumb is a piece of its own over the fist)
+            const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.04, 4, 10), new THREE.MeshStandardMaterial({ color: spec.gloveColor ?? 0x111113, roughness: 0.9 }));
+            m.rider.add(thumb);
+            thumbs.push({ m, thumb });
+            return m;
+        });
+        const up = new THREE.Vector3(), turn = new THREE.Quaternion();
+        return {
+            at: (t) => {
+                for (const b of bikes) b.put();
+                for (const m of posed) acts.pose(m, t);
+                for (const { m, thumb } of thumbs) {
+                    up.set(0, 1, 0).applyQuaternion(m.rider.getWorldQuaternion(turn).invert());
+                    thumb.position.copy(m[-1]).addScaledVector(up, 0.068);
+                    thumb.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+                }
+                // (held by a hand: it is never quite still)
+                return this.aim({ ...eye, x: eye.x + 0.006 * Math.sin(t * 1.9), y: eye.y + 0.008 * Math.sin(t * 2.7) }, at, row.hfov);
+            },
+            end: () => {
+                for (const { thumb } of thumbs) { thumb.removeFromParent(); thumb.geometry.dispose(); thumb.material.dispose(); }
+                if (hat) hat();
+                for (const b of bikes) b.back();
+            }
+        };
+    }
+
+    // The player on the bike at the lay-by's edge, both boots on the ground, the mountains past it
+    overlook(row) {
+        const { me } = this, { bike } = me;
+        if (!me.stood || !this.landed()) return null;
+        // (`waits`: the scene would stand it beside the bike again on the next frame)
+        me.waits = true;
+        StopScene.seat(me);
+        me.stood = false;
+        // (stopped: the visor is up, as every rider's is)
+        const kept = StopScene.openHelmet(bike);
+        const place = this.layby(...row.stand), heading = place.h + Math.PI - 0.25, lent = this.lend(me, place, heading), [from, to, at] = [row.eye, row.to, row.aim].map(p => this.layby(...p));
+        const feet = [-1, 1].map(side => ({ leg: bike.legs[side], at: StopFilm.at({ ...place, h: heading }, [0.02, side * 0.34, 0.09]) }));
+        return {
+            at: (t, share) => {
+                lent.put();
+                for (const { leg, at } of feet) leg.place(bike.rider.worldToLocal(new THREE.Vector3(at.x, at.y, at.z)), null);
+                return this.aim(StopFilm.between(from, to, Moments.ease(share)), at, row.hfov);
+            },
+            end: () => {
+                for (const { leg } of feet) leg.rest();
+                StopScene.shutHelmet(bike, kept);
+                lent.back();
+                me.waits = false;
+                if (!me.stood) me.stood = StopScene.stand(me, (x, z) => this.env.ground.groundY(x, z, null));
+            }
+        };
+    }
+
     // The composed view, still (StopScene.hold)
     hold() {
         const { scene } = this;
@@ -776,18 +939,17 @@ class StopFilm {
     // Each bike on the surface as it is drawn, pitched to it: the road and a stop's paving are drawn a little over the
     // ground that bikes ride, and the scene holds a bike level on a road that climbs, which from a lens by the wheel is a
     // tyre cut flat by the asphalt
-    plant() {
-        const { scene, env } = this, UP = typeof StopArea !== 'undefined' ? StopArea.UP_M : 0.03, half = 0.68;
-        for (const r of scene.riders) {
-            const group = this.groupOf(r);
-            if (!group) continue;
-            const { x, z } = group.position, s = Math.sin(group.rotation.y) * half, c = Math.cos(group.rotation.y) * half;
-            const front = env.ground.groundY(x + s, z + c, null), rear = env.ground.groundY(x - s, z - c, null), area = (env.stopAreas || []).some(a => a.edgeDistance(x, z) < 0.01);
-            // (a kerb or a hole under one wheel is no slope)
-            if (!Number.isFinite(front) || !Number.isFinite(rear) || Math.abs(front - rear) > 0.35) continue;
-            group.position.y = (front + rear) / 2 + (area ? UP : StopFilm.RULE.roadM);
-            group.rotation.x = -Math.atan2(front - rear, 2 * half);
-        }
+    plant() { for (const r of this.scene.riders) this.seatOn(r); }
+
+    seatOn(r) {
+        const { env } = this, UP = typeof StopArea !== 'undefined' ? StopArea.UP_M : 0.03, half = 0.68, group = this.groupOf(r);
+        if (!group) return;
+        const { x, z } = group.position, s = Math.sin(group.rotation.y) * half, c = Math.cos(group.rotation.y) * half;
+        const front = env.ground.groundY(x + s, z + c, null), rear = env.ground.groundY(x - s, z - c, null), area = (env.stopAreas || []).some(a => a.edgeDistance(x, z) < 0.01);
+        // (a kerb or a hole under one wheel is no slope)
+        if (!Number.isFinite(front) || !Number.isFinite(rear) || Math.abs(front - rear) > 0.35) return;
+        group.position.y = (front + rear) / 2 + (area ? UP : StopFilm.RULE.roadM);
+        group.rotation.x = -Math.atan2(front - rear, 2 * half);
     }
 
     groupOf(r) { return r.player ? r.bike.group : r.bike.bikeGroup; }

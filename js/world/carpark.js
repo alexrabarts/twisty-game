@@ -62,6 +62,8 @@ class CarPark {
             '-27539.74,-8067.01': {
                 bikes: typeof YARD_BIKES === 'undefined' ? [] : YARD_BIKES
             },
+            // The lay-by under the Susten: worn asphalt with an open edge, no bay, no bin, no railing
+            'susten-layby': { yard: true },
             // The helicopters' yard before the old bunker: bare concrete with no bay, no bin and no railing on it
             'disentis-bunker-end': { yard: true, surface: 'concrete' }
         };

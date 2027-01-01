@@ -23,7 +23,6 @@ class Moments {
         return Object.freeze({
             'gotthard-north': [selfie, flowers],
             tremola: [flowers],
-            'goeschenen-susten': [visor, selfie],
             'susten-gadmen': [stretch],
             'gadmen-innertkirchen': [toast, cat],
             'scheidegg-innertkirchen': [cat, toast],
@@ -62,6 +61,11 @@ class Moments {
         if (act === 'shade') {
             const up = Moments.ease(Math.min(1, Math.max(0, (t - 0.9) / 0.7)));
             return { '-1': down, 1: down.map((v, i) => v + ([-0.22, 0.44, 0.4][i] - v) * up) };
+        }
+        // (a thumb up before the chest, and the one that holds the camera an arm's length off)
+        if (act === 'thumb') {
+            const up = Moments.ease(Math.min(1, Math.max(0, (t - 0.35) / 0.55)));
+            return { '-1': down.map((v, i) => v + ([0.04, -0.26, 0.62][i] - v) * up), 1: lead ? [0.3, 0.16, 0.92] : down };
         }
         if (act === 'sit') return { '-1': [0.1, -0.42, 0.72], 1: [0.1, -0.42, 0.72] };
         // (up to the visor's edge, with it as it turns up, and down)

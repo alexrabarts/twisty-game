@@ -17,10 +17,11 @@ const EndShot = {
 const StopScene = {
     VISOR_UP: 1.1, GET_OFF_S: 1.6, STAND_SIDE_M: 0.75, STAND_BACK_M: 1.45, facesNear: () => null, hang() {},
     stand: (r) => { r.kept = { position: r.bike.rider.position.clone(), quaternion: r.bike.rider.quaternion.clone() }; r.bike.rider.position.set(0.75, 0.4, 0); return true; },
+    openHelmet: () => null, shutHelmet() {},
     seat(r) { r.bike.rider.position.copy(r.kept.position); r.bike.rider.quaternion.copy(r.kept.quaternion); r.stood = false; }
 };
 const WorldSights = new Function('THREE', loadScript('world/sights.js') + '\nreturn WorldSights;')(THREE);
-const { StopFilm } = new Function('THREE', 'EndShot', 'StopScene', 'WorldSights', `${loadScript('world/moments.js')}\n${loadScript('world/filmprops.js')}\n${loadScript('world/stopfilm.js')}\nreturn { StopFilm };`)(THREE, EndShot, StopScene, WorldSights);
+const { StopFilm } = new Function('THREE', 'EndShot', 'StopScene', 'WorldSights', `const StopArea = { UP_M: 0.03, EDGE: [0.9, 0.35] };\n${loadScript('world/moments.js')}\n${loadScript('world/filmprops.js')}\n${loadScript('world/stopfilm.js')}\nreturn { StopFilm };`)(THREE, EndShot, StopScene, WorldSights);
 const ID = 'airolo-lookout', LIST = StopFilm.LIST[ID];
 
 function rider(k) {
@@ -234,5 +235,66 @@ describe('the film of Wassen', () => {
         expect(all.riders[0].bike.rider.parent).toBe(home);
         expect(all.riders[0].bike.rider.position.length()).toBeLessThan(5);
         expect(pieces(all)).toEqual(before);
+    });
+});
+
+describe('the film of the Susten', () => {
+    const PLACE = 'goeschenen-susten', ROWS = StopFilm.LIST[PLACE], MOUTH = -30;
+    // The ride as the scene's mock has it, a gallery over it up to z = MOUTH, and the lay-by where the real one is
+    function place(lands = true, mates = 3) {
+        const points = Array.from({ length: 30 }, (_, k) => ({ s: 1000 + 4 * k, bits: k * 4 - 100 < MOUTH ? 1 : 0 }));
+        const route = {
+            points, sample: () => ({ x: -10319.8, y: 2076, z: -11425.2, heading: 3.52, width: 10 }),
+            project: (x, z, hint, out) => Object.assign(out, { s: 1100 + z })
+        };
+        const all = set({ config: { id: PLACE }, streamer: { alsoReady: () => lands }, route, endS: 1100, group: new THREE.Group() });
+        all.scene.stop.s = 1068;
+        all.riders.length = mates + 1;
+        all.scene.allParkedS = parkedAt(mates);
+        all.film = StopFilm.begin(all.scene, all.env, all.game);
+        return all;
+    }
+    const places = ({ riders }) => riders.map(r => [...r.bike.group.position.toArray(), ...r.bike.group.rotation.toArray().slice(0, 3)].map(v => +v.toFixed(3)));
+
+    test('its shots come in order; the first has the player ride out of the gallery', () => {
+        const all = place(), seen = [], missed = [], out = [];
+        play(all, 30, (cam) => {
+            const { film } = all, { row } = film;
+            if (seen.at(-1) !== row.kind) seen.push(row.kind);
+            if (film.missed) missed.push(row.kind);
+            if (row.kind === 'portal') out.push(film.player.z);
+            expect(Math.hypot(cam.eye.x - ROWS[3].land[0], cam.eye.z - ROWS[3].land[1]) < 30).toBe(!!row.land);
+        });
+        expect(missed).toEqual([]);
+        expect(seen).toEqual(ROWS.map(row => row.kind));
+        // (the gallery goes on past the stop's own s: its mouth is the first row in the open)
+        expect(out[0]).toBeLessThan(MOUTH);
+        expect(out.at(-1)).toBeGreaterThan(MOUTH);
+    });
+
+    test('with no land there the film leaves the lay-by out, and no bike goes to it', () => {
+        const all = place(false), before = places(all), shown = new Set();
+        play(all, 30, () => { if (!all.film.missed) shown.add(all.film.row.kind); });
+        expect([...shown]).toEqual(ROWS.filter(row => !row.land).map(row => row.kind));
+        expect(places(all).map(p => [p[0], p[2]])).toEqual(before.map(p => [p[0], p[2]]));
+    });
+
+    test('alone the player has the lay-by to itself', () => {
+        const all = place(true, 0), shown = new Set();
+        play(all, 30, () => { if (!all.film.missed) shown.add(all.film.row.kind); });
+        expect([...shown]).toEqual(ROWS.map(row => row.kind));
+    });
+
+    for (const [i, row] of ROWS.entries()) test(`a skip in the ${row.kind} shot brings the bikes back and takes the flowers away`, () => {
+        const all = place(), before = places(all), parts = all.riders.map(r => r.bike.rider.children.length);
+        play(all, ROWS.slice(0, i).reduce((n, r) => n + r.s, 0) + 1.2);
+        expect(all.film.row.kind).toBe(row.kind);
+        if (row.land) expect(all.riders[0].bike.group.position.x).toBeLessThan(-10000);
+        if (row.kind === 'thistles') expect(all.env.group.children).toHaveLength(1);
+        all.film.end();
+        expect([all.film.held, all.film.land, all.riders[0].waits, all.riders[0].bike.rider.visible]).toEqual([true, null, false, true]);
+        expect(all.env.group.children).toHaveLength(0);
+        expect(places(all).map(p => [p[0], p[2], p[4]])).toEqual(before.map(p => [p[0], p[2], p[4]]));
+        expect(all.riders.map(r => r.bike.rider.children.length)).toEqual(parts);
     });
 });
