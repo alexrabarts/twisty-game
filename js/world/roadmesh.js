@@ -200,6 +200,8 @@ class RoadMesh {
     // `taper`), at its full height to the wall's closed end, where it ends flush with a face of its own
     // (WorldEnvironment.wallRailed, edgeWorks `wallRailed`)
     static get PARAPET_DROP_M() { return 2.5; }
+    // A side road's bridge shorter than this, its end rows with it, over land less than PARAPET_DROP_M below is a culvert
+    static get CULVERT_M() { return 16; }
 
     // How deep a wall's face goes at edge point p: to its own foot `f` (or the run's, `low`), no deeper than DROP_MAX_M,
     // and into the land drawn in front of it (`reach` at p, `between` at the middle of its segment)
@@ -4210,6 +4212,18 @@ class RoadMesh {
             if (!run) { runs.push(run = [{ p: centre(sa), d: 0 }]); runStyles.push(segStyle[k]); }
             const c = centre(sb), last = run[run.length - 1];
             run.push({ p: c, d: last.d + Math.hypot(c[0] - last.p[0], c[2] - last.p[2]) });
+        }
+        // A lane over a ditch has no parapet: a pair of concrete walls 4 m long stood alone beside the ride, which crosses
+        // the same ditch with nothing to show for it (the map calls each a bridge)
+        for (let k = 0; k + 1 < sides.length; k++) {
+            if (!(decked[k] && decked[k + 1])) continue;
+            const from = k;
+            let long = 0, fall = 0;
+            for (; k + 1 < sides.length && decked[k] && decked[k + 1]; k++) {
+                long += Math.hypot(centre(slab[k + 1])[0] - centre(slab[k])[0], centre(slab[k + 1])[2] - centre(slab[k])[2]);
+                for (const p of [slab[k].l, slab[k].r, slab[k + 1].l, slab[k + 1].r]) { const g = groundAt ? groundAt(p[0], p[2]) : null; if (Number.isFinite(g)) fall = Math.max(fall, p[1] - g); }
+            }
+            if (long < RoadMesh.CULVERT_M && fall < RoadMesh.PARAPET_DROP_M) for (const key of ['l', 'r']) rails[key] = rails[key].filter(seg => seg.k < from || seg.k >= k);
         }
         // Where a run of the deck's parapet ends: [{p, o}], for the piece that joins it to the parapet of the wall the road
         // goes on behind (WorldEnvironment.deckJoins)

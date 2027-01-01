@@ -332,6 +332,16 @@ describe('RoadMesh', () => {
         expect(batched.userData.structures[0].positions.length).toBeGreaterThan(0);
     });
 
+    // The map calls a lane's two metres over a ditch a bridge: a pair of walls stood alone there (Innertkirchen, km 4.7)
+    test('a side road over a ditch has no parapet, over a deep gap or along a longer bridge it has', () => {
+        const tall = (drop, decked) => {
+            const sides = Array.from({ length: 12 }, (_, i) => ({ bits: i >= 4 && i < 4 + decked ? 2 : 0, l: [2, 100, i * 4], r: [-2, 100, i * 4] }));
+            const { parts } = RoadMesh.sideStructures(sides, () => 100 - drop);
+            return Math.max(...[parts].flat().flatMap(part => Array.from(part.positions)).filter((_, i) => i % 3 === 1)) > 100.5;
+        };
+        expect({ ditch: tall(1.5, 1), deep: tall(8, 1), long: tall(1.5, 6) }).toEqual({ ditch: false, deep: true, long: true });
+    });
+
     // Every change of surface along the road is blended over RoadMesh.FEATHER_M: asphalt to setts, onto a structure
     test('a change of surface is feathered: no surface weight steps more than 0.3 a metre between rows', () => {
         const steepest = (weights, along) => Math.max(...weights.slice(1).map((w, k) => Math.abs(w - weights[k]) / (along[k + 1] - along[k])));

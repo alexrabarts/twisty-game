@@ -5289,3 +5289,13 @@ Measured over the twelve stops ridden in the three group states: worst turn 0.82
 - **Outcrops come up out of the grass** (`Roadside.block`): the blocks at the rim stood as high as those in the middle, so a small outcrop was a row of upright teeth (Furka to Hospental km 1.21 and 3.94).
 - **The green cut face above Lake Brienz** (km 7.34): ground near upright takes the stone's colour and cracks, whatever green the land over it has (`GroundTex`). A narrow green band is left along its top.
 - Frame time not measured. The brooks cost two more texture reads for each pixel of water.
+
+### Seventh batch: rock up close, tunnels, a dam's foot, lanes over ditches
+
+- **Rock up close was a weave of little squares** on every leg far from the map's origin (`Roadside.rockMaterial`). The shader read the stone's place in the world: 50 km out a float's step there is 4 mm, a pixel's width at 5 m. It is read from a corner of 256 m near the stone now, and the granite's crystals, joints and facets show.
+- **The bare rock of a tunnel** (`TubeLining`) was black squares for the same reason, and under the headlight its humps threw each other into black like a curtain's folds. The noise starts again every kilometre, and the relief is shallower where it is steepest.
+- **The road inside a tunnel's mouth was navy blue** between grey walls: it took the open sky's colour for its first metres (`RoadSurface`). From the first metre under the roof its light is grey.
+- **A dark curtain at the foot of the Grimsel dam** was the crest road's grass bank, hung in front of the dam's face (`WorldEnvironment.edgeFoot`). A dam's crest has no bank.
+- **Two short walls alone in a field** (Innertkirchen to Iseltwald km 4.7) were the parapets of a lane's bridge over a ditch. A side road's bridge under 16 m with less than 2.5 m under it has none (`RoadMesh.CULVERT_M`).
+- Looked at and kept: the pale strip by a tunnel's mouth is its walkway running out into the verge.
+- Frame time not measured; no texture read was added.
