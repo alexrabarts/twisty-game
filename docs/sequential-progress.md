@@ -5381,7 +5381,23 @@ Not measured: frame time of the blended reads in WebGPU, and the near and far tr
   railway's concrete is weathered.
 - The headlight's upper edge is softer, and it lights less by day.
 
-Checks: 203 quick tests pass over 20 suites. `world-structures` 3 red and `world-deck-ends`/`world-bridge-ends` 7 red on
+Checks: 259 quick tests pass over 20 suites. `world-structures` 3 red and `world-deck-ends`/`world-bridge-ends` 7 red on
 lookout-andermatt and grindelwald-scheidegg, with the same rows on the build before. The physics holds the road at all
 1,209 points read on bridges over water of four legs. Seen in WebGL and WebGPU. Frame time not measured. A test page that
 stops the game's loop never builds a far tile's water: call `Effects.frame` there before calling a brook dry.
+
+## Sweep of 2027-01-01, sixteenth batch: a stray pavement, a pillar in a tunnel, plants on pavements
+
+- **The Oberalp stop's outline ran across the road.** Its ring (worlds/medel) took in 60 m of meadow on the far side: two
+  torn pieces of paving lay in the grass, and the land between them was cut 1.3 m down, with upright streaked faces. The
+  ring ends at the ride's middle line now. No other stop of the 20 legs has paving beyond the ride's far side.
+- **A wall of the road above came down through a tunnel's roof** as a pillar at the lane's edge (goeschenen-susten,
+  17.95 km). Its foot followed the land that the importer leaves at the road's height inside the tube.
+  `RoadMesh.overTube` ends a side road's retaining wall at the roof, with the next corner beside the tube.
+- **White strips at tunnel mouths** (guttannen-grimsel 4.24 km): where no wing wall stands, the mouth's floor was drawn in
+  the structure's concrete. It is ground now (`RoadMesh.mouthFloor`).
+- **No plants on a town's pavement** (`TownGround.sidewalkOver`, asked by `GroundCover.site`).
+
+Checks: the quick tests keep their old red rows (`world-structures` 3, `world-access` 3, `world-stop-scene` 1,
+`world-carpark-cover` 3, `world-tunnels` goeschenen-susten 1; the last two checked on the build before). Seen in WebGL and
+WebGPU. Frame time not measured.

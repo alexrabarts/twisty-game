@@ -678,6 +678,14 @@ class TownGround {
         return this.gate[k];
     }
 
+    // Whether a sidewalk lies, or is to lie, at a located point `reach` out from the centre line: a place whose ground is
+    // not read yet counts, as what grows there is sown once
+    sidewalkOver(loc, half, reach) {
+        const sign = loc.lateral < 0 ? -1 : 1, i = loc.index, k = sign > 0 ? 1 : 0, want = this.wants();
+        const width = Math.max(want[i * 2 + k] || 0, want[(i + 1) * 2 + k] || 0);
+        return width > 0 && reach <= half + width + TownGround.RULE.sidewalk.skirtRunM && this.readGate(i, sign) !== 0;
+    }
+
     // The sidewalk's top at a located point (WorldGround.locate) `reach` out from the centre line of a road `half`
     // wide, or null where it has none
     sidewalkY(loc, half, reach) {
