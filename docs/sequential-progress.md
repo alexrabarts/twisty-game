@@ -5344,3 +5344,13 @@ Causes found and fixed:
 Tests changed with the behaviour: `stonework.test.js` (the boulder has the crags' stone now, so it left the list of stonework materials, and has a test of its own with at most 30 triangles); `world-town-ground.test.js` (the mask's share is compared with the rule's mean over the texel and its neighbours, and where the rule paves the texel itself the mask must still be a half or more).
 
 Not measured: frame time of the blended reads in WebGPU, and the near and far triangle counts of the crags.
+
+## Sweep of 2027-01-01: thirteenth batch (lamps, white vehicles, pass views)
+
+- **White vehicles shone like lamps in the rain.** The rider's own beam lit what stands up far more than the road, which it meets at a low angle: a white panel took about ten times the road's light and passed the bloom's threshold. The beam has an upper edge now (`lights_pars_begin` in `js/graphics.js`), rises with the road (`Game.beamRise`), and in rain by day is seen but hardly lights (`Game.beamLight`). At night and in tunnels it has all its light.
+- **Lamp streaks** ended square and ran across the picture, so a tunnel's lamps were white blocks. They run out to nothing, and only what is brighter than `Graphics.STREAK_FROM` throws one.
+- **Stop views of a pass**: the preference for larger bikes of the eleventh batch outranked the road the owner asked to see (`world-stop-scene`, found by the long tests). It counts only between two views of a town now.
+- **The campers' back window** lay 4 mm from the panel and could flicker (`model-coplanar`, found by the long tests): the three parts stand 12 mm, 14 mm and 26 mm off.
+- **The play-through tool** called a view under a railway bridge "under the land": the height record counts the track on the bridge as land.
+
+`atmosphere-track.test.js` lists the game's constants itself and has `beamLight` now. Frame time not measured.
