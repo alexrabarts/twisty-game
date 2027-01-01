@@ -40,6 +40,47 @@ describe('the bars', () => {
     });
 });
 
+describe('the vehicles parked at a stop', () => {
+    const van = { x: 0, y: 0, z: 10, heading: 0, along: 5, across: 2, high: 2.4 };
+
+    test('one on the line of sight covers it, one beside or under it does not', () => {
+        expect(EndShot.carOn(van, { x: 0, y: 1.5, z: 0 }, { x: 0, y: 1, z: 20 })).toBe(true);
+        expect(EndShot.carOn(van, { x: 0, y: 6, z: 0 }, { x: 0, y: 4, z: 20 })).toBe(false);
+        expect(EndShot.carOn(van, { x: 3, y: 1.5, z: 0 }, { x: 3, y: 1, z: 20 })).toBe(false);
+        expect(EndShot.carOn({ ...van, heading: Math.PI / 2 }, { x: 2, y: 1.5, z: 0 }, { x: 2, y: 1, z: 20 })).toBe(true);
+    });
+
+    test('one near the lens counts only in the picture and within reach', () => {
+        const eye = { x: 0, y: 2, z: 0 }, near = (yaw, reach) => EndShot.carsNear([van], eye, yaw, 0, 50, 16 / 9, 0.76, reach);
+        expect(near(Math.PI, 15)).toBe(true);
+        expect(near(0, 15)).toBe(false);
+        expect(near(Math.PI, 8)).toBe(false);
+    });
+});
+
+describe('the way round the group', () => {
+    const about = { x: 0, y: 1, z: 0 }, a = { x: 0, y: 4, z: -9 }, b = { x: 1, y: 3, z: 12 };
+
+    test('it starts and ends at its two places and keeps ringM off the group', () => {
+        for (const dir of [1, -1]) {
+            const ring = { about, dir, arcM: 2 }, at = u => EndShot.ringPlace(a, b, ring, u);
+            for (const [p, q] of [[at(0), a], [at(1), b]]) for (const k of ['x', 'y', 'z']) expect(p[k]).toBeCloseTo(q[k], 6);
+            for (let u = 0; u <= 1; u += 0.02) expect(Math.hypot(at(u).x, at(u).z)).toBeGreaterThan(EndShot.TUNING.ringM);
+            expect(Math.sign(at(0.5).x)).toBe(-dir);
+        }
+    });
+
+    test('it goes by the side with no house in the way, and not at all between two', () => {
+        // (a wall from (x, 0) out to (3x, 0), 30 m high: EndShot.faceShare's nine numbers)
+        const wall = x => [x, 0, 3 * x, 0, 30, 30, -1, -1, 0], faces = (...rows) => ({ data: Float64Array.from(rows.flat()), count: rows.length });
+        const bays = [{ x: 0, z: 0 }], ground = () => 0;
+        const right = StopScene.ringOf(a, b, bays, ground, faces(wall(-5), wall(-25))), left = StopScene.ringOf(a, b, bays, ground, faces(wall(5), wall(25)));
+        expect(Math.sign(EndShot.ringPlace(a, b, right, 0.5).x)).toBe(1);
+        expect(Math.sign(EndShot.ringPlace(a, b, left, 0.5).x)).toBe(-1);
+        expect(StopScene.ringOf(a, b, bays, ground, faces(wall(-5), wall(5)))).toBeNull();
+    });
+});
+
 // Two bikes ({x, z, heading}, 2.2 by 0.8 m) overlap in plan
 function overlap(a, b) {
     const half = [1.1, 0.4];

@@ -147,6 +147,17 @@ class StopScene {
         return Math.max(coming, typeof CHARACTERS !== 'undefined' ? CHARACTERS.length : 0);
     }
 
+    // The vehicles parked within CARS_M of a stop's bays, as the held view's search reads them (EndShot.carsNear)
+    static get CARS_M() { return 110; }
+    static carsOf(env, stop) {
+        const parked = env.carPark && env.carPark.parked, at = stop.slots && stop.slots[0];
+        if (!parked || !at) return null;
+        return parked.vehicles.filter(v => Math.hypot(v.x - at.x, v.z - at.z) < StopScene.CARS_M).map(v => {
+            const size = ParkedCars.size(v.kind);
+            return { x: v.x, y: v.y, z: v.z, heading: v.heading, along: size[2], across: size[0], high: size[1] };
+        });
+    }
+
     // The search for the held view over a stop's whole row (EndShot.composeSteps), in steps: it depends on the leg and
     // the screen, not on how the player rides the last metres or who keeps up, so the game starts it before the line
     // (Game.prepareEndShot) and the scene takes it (StopScene `search`). The view frames every bay of the row, the
@@ -154,11 +165,13 @@ class StopScene {
     // the drawn ground read near ride distance s; `stamp()` (optional) a key of what the ground and the walls near the
     // stop hold: a search whose stamp changed while it ran starts again, and a done one whose stamp has changed by the
     // line is not taken (fits). {done, hold, ms, planned, road, step(budgetMs), finish(), fallback(), fits(inputs)}
-    static prepare({ stop, route, ground, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, land = null, room = StopScene.roomFor(0), planned = null, stamp = null }) {
+    static prepare({ stop, route, ground, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, land = null, room = StopScene.roomFor(0), planned = null, stamp = null, cars = null }) {
         const at = (x, z) => ground(x, z, stop.s);
         const own = StopScene.HOLDS[stop.id] || stop.hold;
         const haze = (own && own.haze) || null;
         let row = planned, steps = null, began = null, restarts = 0;
+        // (the parked vehicles first kept out of the view, and where no view is clear of them, as they stand)
+        let past = cars && cars.length ? cars : null;
         // (the walls and houses within 120 m of the bays, as the search reads them, and a key of them and of `stamp`)
         const nearOf = () => {
             const bays = search.bays;
@@ -193,7 +206,7 @@ class StopScene {
                 if (!steps) {
                     const near = nearOf();
                     this.stamp = began = keyOf(near);
-                    steps = EndShot.composeSteps(stop, this.bays, at, aspect, near, visible, houses, this.road, land);
+                    steps = EndShot.composeSteps(stop, this.bays, at, aspect, near, visible, houses, this.road, land, past);
                 }
                 const out = EndShot.slice(steps, Math.max(0, budgetMs - (EndShot.now() - t0)));
                 this.ms += EndShot.now() - t0;
@@ -205,7 +218,13 @@ class StopScene {
                     steps = null;
                     return false;
                 }
+                if (!out.value && past) {
+                    past = null;
+                    steps = null;
+                    return false;
+                }
                 this.hold = out.value || this.fallback();
+                this.carsClear = !!past;
                 this.hold.haze = haze;
                 this.restarts = restarts;
                 this.done = true;
@@ -436,7 +455,7 @@ class StopScene {
     // (StopScene.prepare), taken when it was made for this scene's inputs; with `defer` a search not done by the line
     // goes on in slices in the frames of the fly-in (step) and is done by the time the crane starts, else it runs whole
     // here. `paved(x, z, room)`: whether a place lies on asphalt, and `oncoming(x, z)` whether in the other lane (EndShot.pavedWay), or none (each way is ridden as it is)
-    constructor({ stop, route, riders, ground, seed = 1, camera = null, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, physics = null, land = null, search = null, defer = false, paved = null, oncoming = null }) {
+    constructor({ stop, route, riders, ground, seed = 1, camera = null, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, physics = null, land = null, search = null, defer = false, paved = null, oncoming = null, cars = null }) {
         const T = EndShot.TUNING;
         this.stop = stop;
         this.route = route;
@@ -549,7 +568,7 @@ class StopScene {
         // The held view: composed over the whole row (EndShot.compose, StopScene.prepare), or the kind's hold where
         // nothing fits. Its search runs before the line where the game started it (`search`); else here
         this.aspect = aspect;
-        this.search = fresh || StopScene.prepare({ stop, route, ground: this.groundAt, aspect, faces, visible, houses, land, room, planned });
+        this.search = fresh || StopScene.prepare({ stop, route, ground: this.groundAt, aspect, faces, visible, houses, land, room, planned, cars });
         this.road = this.search.road;
         // The crane: from craneLeadS before the player parks (followMostS at the latest: a long way in is not followed
         // whole), as long as its way needs, over the least arc that clears
@@ -576,15 +595,30 @@ class StopScene {
         this.composed = !!hold.view || !!hold.hand;
         if (this.camera) {
             this.camera.hold = hold;
-            const bike = this.playerAt(this.craneAt);
-            const fe = { x: bike.x - Math.sin(bike.heading) * this.camera.back, y: bike.y + this.camera.up, z: bike.z - Math.cos(bike.heading) * this.camera.back };
+            const behind = (bike) => ({ x: bike.x - Math.sin(bike.heading) * this.camera.back, y: bike.y + this.camera.up, z: bike.z - Math.cos(bike.heading) * this.camera.back });
+            let bike = this.playerAt(this.craneAt), fe = behind(bike), ring = null;
+            // (round the group where it would turn far over their heads: StopScene.ringOf. It leaves up to ringSoonS before
+            // its time where only that is clear: at Innertkirchen the last bend in goes by under the eaves of a house)
+            const turned = (b) => Math.abs(EndShot.turn(b.heading + Math.PI, hold.yaw)) * 180 / Math.PI;
+            if (turned(bike) > T.ringDeg) for (let soon = 0; soon <= T.ringSoonS && !ring; soon++) {
+                const at = this.craneAt - soon;
+                if (at < Math.max(T.joinS + 0.5, (this.t || 0) + 0.2)) break;
+                const b = this.playerAt(at), a = behind(b), reach = Math.hypot(hold.eye.x - a.x, hold.eye.z - a.z) + 40;
+                ring = StopScene.ringOf(a, hold.eye, this.search.bays, ground, StopScene.facesNear(faces, a.x, a.z, reach));
+                if (ring) { bike = b; fe = a; this.craneAt = this.camera.craneAt = at; }
+            }
             const far = Math.hypot(this.hold.eye.x - fe.x, this.hold.eye.y - fe.y, this.hold.eye.z - fe.z);
             // (and no faster a turn than craneTurnDegS on average: a held view that looks back the way the player came)
-            const turn = Math.abs(EndShot.turn(bike.heading + Math.PI, this.hold.yaw)) * 180 / Math.PI;
+            const turn = turned(bike);
             this.camera.craneS = Math.max(T.craneLeastS, Math.min(T.craneMostS, Math.max(far / T.craneMs, turn / T.craneTurnDegS)));
             // (a crane from far away, a long way in's: no faster than craneFarMs on average)
             this.camera.craneS = Math.max(this.camera.craneS, Math.min(T.craneLongMostS, far / T.craneFarMs));
             this.camera.arcM = StopScene.arcOf(fe, this.hold.eye, ground, StopScene.facesNear(faces, (fe.x + this.hold.eye.x) / 2, (fe.z + this.hold.eye.z) / 2, far / 2 + 30));
+            this.camera.ring = ring;
+            if (this.camera.ring) {
+                const { turn: round } = EndShot.ringTurn(fe, hold.eye, this.camera.ring);
+                this.camera.craneS = Math.max(this.camera.craneS, Math.min(T.craneMostS, Math.abs(round) * 180 / Math.PI / T.craneTurnDegS));
+            }
             this.flyS = this.craneAt + this.camera.craneS;
         } else this.flyS = 0;
     }
@@ -699,6 +733,30 @@ class StopScene {
             if (ok) return arc;
         }
         return arcs[arcs.length - 1];
+    }
+
+    // The way round the group from `a` to `b` (EndShot.ringPlace), the lowest and then the shorter that is clear of the land,
+    // the walls and the houses, or null
+    static ringOf(a, b, bays, ground, faces) {
+        const T = EndShot.TUNING, mx = bays.reduce((n, q) => n + q.x, 0) / bays.length, mz = bays.reduce((n, q) => n + q.z, 0) / bays.length, my = ground(mx, mz);
+        if (!Number.isFinite(my)) return null;
+        if (Math.hypot(a.x - mx, a.z - mz) > T.ringFromM) return null;
+        const about = { x: mx, y: my + 1, z: mz }, ways = [1, -1].map(dir => ({ dir, turn: Math.abs(EndShot.ringTurn(a, b, { about, dir }).turn) * 180 / Math.PI })).filter(w => w.turn <= T.ringMostDeg).sort((p, q) => p.turn - q.turn);
+        for (const [sideM, tight] of [[T.ringSideM, false], [T.ringSideM, true], [0.5, false], [0.5, true]]) for (const arcM of T.arcs.slice(0, 5)) for (const { dir, turn } of ways) {
+            const ring = { about, dir, arcM, tight }, n = Math.ceil(turn / 4);
+            let ok = true, prev = null;
+            for (let k = 0; k <= n && ok; k++) {
+                const p = EndShot.ringPlace(a, b, ring, k / n), g = ground(p.x, p.z);
+                if (k > 0 && k < n && Number.isFinite(g) && p.y < g + 1) ok = false;
+                if (prev) for (const side of [0, -sideM, sideM]) {
+                    const l = Math.hypot(p.x - prev.x, p.z - prev.z) || 1, sx = (p.z - prev.z) / l * side, sz = -(p.x - prev.x) / l * side;
+                    if (EndShot.faceShare(faces, { x: prev.x + sx, y: prev.y, z: prev.z + sz }, { x: p.x + sx, y: p.y, z: p.z + sz }, 0.6) < 1) ok = false;
+                }
+                prev = p;
+            }
+            if (ok) return ring;
+        }
+        return null;
     }
 
     // The player at t seconds: {x, y, z, heading, s}

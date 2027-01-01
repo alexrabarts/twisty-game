@@ -14,7 +14,7 @@ const BIKE = [1.1, 0.4];
 
 // (with the physics the scene rides its bikes by: LanePilot on the game's Vehicle)
 function loadShot(THREE, game) {
-    return new Function('THREE', 'Vehicle', 'WorldPhysics', 'CHARACTERS', `${loadScript('world/endshot.js')}\n${loadScript('world/lanepilot.js')}\n${loadScript('world/stopscene.js')}\nreturn { EndShot, StopScene };`)(THREE, game.Vehicle, game.WorldPhysics, game.CHARACTERS);
+    return new Function('THREE', 'Vehicle', 'WorldPhysics', 'CHARACTERS', 'ParkedCars', `${loadScript('world/endshot.js')}\n${loadScript('world/lanepilot.js')}\n${loadScript('world/stopscene.js')}\nreturn { EndShot, StopScene };`)(THREE, game.Vehicle, game.WorldPhysics, game.CHARACTERS, game.ParkedCars);
 }
 
 // Two bikes ({x, z, heading}) overlap: their rectangles in plan, by the separating axes
@@ -71,7 +71,7 @@ export async function endShot(id, group = 'kept') {
     if (group === 'early') for (let k = 0; k < 5; k++) riders.push({ bike: { character: { id: `crew${k}` } }, s: stop.s, player: false, hidden: true, at: at(stop.s, 0), speed: 0, yaw: at(stop.s, 0).heading, lean: 0 });
     const t0 = Date.now();
     const land = (x, z) => env.ground.landY(x, z, NaN);
-    const scene = new StopScene({ stop, route, riders, ground, camera, faces, aspect: 16 / 9, houses: env.data.buildings, land });
+    const scene = new StopScene({ stop, route, riders, ground, camera, faces, aspect: 16 / 9, houses: env.data.buildings, land, cars: StopScene.carsOf(env, stop) });
     // (what stands under the camera: the ground read near the player's place on the ride, or the land's own tiles, the
     // lower of the two. On the way down to Göschenen's car park the camera passes 6 m under the ride's deck, which the
     // ground reads there for two frames: under a bridge, not in the land)
@@ -81,7 +81,7 @@ export async function endShot(id, group = 'kept') {
     // The same search in slices, as the game runs it before the line (StopScene.prepare, Game.prepareEndShot): one step
     // a slice, and the walls' list moved to the line between slices as the chase camera moves it. The view is the one
     // the search in one go gave, to the last digit
-    const sliced = StopScene.prepare({ stop, route, ground, aspect: 16 / 9, faces, visible: 0.76, houses: env.data.buildings, land, room: scene.search.room });
+    const sliced = StopScene.prepare({ stop, route, ground, aspect: 16 / 9, faces, visible: 0.76, houses: env.data.buildings, land, cars: StopScene.carsOf(env, stop), room: scene.search.room });
     let slices = 0;
     while (!sliced.step(0)) {
         slices++;
@@ -205,7 +205,7 @@ export async function endShot(id, group = 'kept') {
     return {
         stage: id, group, physics, stop: stop.id, kind: stop.kind, composed: scene.composed, fallback: scene.plan.fallback, aisle: scene.plan.aisle, facing: scene.plan.facing,
         riders: scene.riders.length, bays: scene.plan.bays.length, planMs, road, frames, playerParkedS: round(scene.playerParkedS), allParkedS: round(scene.allParkedS),
-        craneAt: round(scene.craneAt), flyS: round(scene.flyS), cardAt: round(scene.cardAt), arcM: scene.camera.arcM,
+        craneAt: round(scene.craneAt), flyS: round(scene.flyS), cardAt: round(scene.cardAt), arcM: scene.camera.arcM, ring: scene.camera.ring ? { dir: scene.camera.ring.dir, arcM: scene.camera.ring.arcM } : null,
         hold: { eye: [round(scene.hold.eye.x), round(scene.hold.eye.y), round(scene.hold.eye.z)], overBaysM: round(scene.hold.eye.y - ground(scene.riders.reduce((n, r) => n + r.slot.x, 0) / scene.riders.length, scene.riders.reduce((n, r) => n + r.slot.z, 0) / scene.riders.length, stop.s)), yawDeg: round(scene.hold.yaw * 180 / Math.PI), pitchDeg: round(scene.hold.pitch * 180 / Math.PI), side: scene.hold.side, town: scene.hold.town ? { houses: scene.hold.town.houses, at: [round(scene.hold.town.x), round(scene.hold.town.y), round(scene.hold.town.z)] } : null },
         worst: { ...worst, moveM: round(worst.moveM, 3), turnDeg: round(worst.turnDeg, 3), lowestM: round(worst.lowestM) }, problems
     };

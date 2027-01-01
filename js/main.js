@@ -4784,7 +4784,7 @@ class Game {
             if (!lanes.has(key)) { ground.locate(x, z, null, loc); lanes.set(key, Math.abs(loc.along) < 1 && loc.lateral > -0.6 && loc.lateral <= loc.width / 2); }
             return lanes.get(key);
         };
-        return { paved, oncoming, ground: groundY, aspect: this.camera.aspect, faces: (x, z, reach) => env.cameraFaces(x, z, reach), visible, houses: env.data && env.data.buildings, land: (x, z) => ground.landY(x, z, NaN), stamp };
+        return { paved, oncoming, cars: StopScene.carsOf(env, stop), ground: groundY, aspect: this.camera.aspect, faces: (x, z, reach) => env.cameraFaces(x, z, reach), visible, houses: env.data && env.data.buildings, land: (x, z) => ground.landY(x, z, NaN), stamp };
     }
 
     // The held view at a leg's end planned ahead (StopScene.prepare): from PREPARE_M before the line, a slice of

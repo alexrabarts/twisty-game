@@ -91,6 +91,15 @@ class EndShot {
             distances: [12, 15, 19, 24, 30, 38], heights: [3, 4.5, 6.5, 9], shifts: [0, 5, -5, 10, -10],
             // The eye keeps eyeClearM over the land when composed; the card waits holdFirstS on the held view
             eyeClearM: 2, holdFirstS: 1,
+            // Down a valley with no town in it the eye stands no further back than this: 95 m off at the Grimsel, for half a
+            // kilometre of road in sight, the riders were 2 per cent of the picture's height
+            emptyMostM: 40,
+            // A crane that turns more than ringDeg goes round the group, ringM off it at the least, by either way round up to
+            // ringMostDeg, ringSideM clear of the walls and the houses (roofs and balconies stand out past their walls). From
+            // further off than ringFromM it goes straight
+            ringDeg: 70, ringMostDeg: 250, ringM: 8, ringSideM: 1.6, ringSoonS: 6, ringFromM: 70,
+            // A parked vehicle nearer the eye than this share of the way to the bays is kept out of the picture (carsNear)
+            carNear: 0.6,
             // A view down a valley (the owner at the lookout over Airolo, 2026-11-28: "this view should be a bit higher
             // so we can see the town below"): where the land in the view falls valleyDropM or more under the bays within
             // valleyReachM, the eye stands at one of valleyHeights over the bays (the lowest that works), valleyDistances back,
@@ -146,7 +155,10 @@ class EndShot {
         return Object.freeze({
             // From the way in, along the yard: the bikes, and the house with the blue shutters over them. The view the search
             // took looked over a neighbour's roof, and the camera came down through it
-            'gotthard-north-start': Object.freeze({ x: 632.4, z: -495.2, upM: 2.1, bearing: 252, pitch: 0, hfov: 62 })
+            'gotthard-north-start': Object.freeze({ x: 632.4, z: -495.2, upM: 2.1, bearing: 252, pitch: 0, hfov: 62 }),
+            // From the road's corner over the yard: the hall's front, the bikes before it and the ring under its net. From
+            // the yard's far side the camera came down through the net and looked out from among its poles
+            'disentis-bunker-end': Object.freeze({ x: 19406, z: 436, upM: 4.5, bearing: 58, pitch: -6, hfov: 74 })
         });
     }
 
@@ -1160,6 +1172,21 @@ class EndShot {
         return { x: a.x + (b.x - a.x) * across, y: a.y + (b.y - a.y) * across + arcM * rise * (1 - across), z: a.z + (b.z - a.z) * across };
     }
 
+    // The crane's place where it goes round the group (`ring`: {about: {x, y, z}, dir: 1 or -1, arcM, tight}:
+    // tight comes in to ringM of them on its way). Straight over their
+    // heads it looked at roofs, the hillside or the ground for three seconds of its way (Innertkirchen, the Furka)
+    static ringTurn(a, b, ring) {
+        const from = Math.atan2(a.x - ring.about.x, a.z - ring.about.z), turn = EndShot.turn(from, Math.atan2(b.x - ring.about.x, b.z - ring.about.z));
+        return { from, turn: turn * ring.dir >= 0 ? turn : turn + ring.dir * 2 * Math.PI };
+    }
+
+    static ringPlace(a, b, ring, u) {
+        const T = EndShot.TUNING, { about, arcM } = ring, { from, turn } = EndShot.ringTurn(a, b, ring);
+        const across = EndShot.ease(u), ra = Math.hypot(a.x - about.x, a.z - about.z), rb = Math.hypot(b.x - about.x, b.z - about.z);
+        const out = ra + (rb - ra) * across, mid = Math.sin(Math.PI * across), far = out + (ring.tight ? T.ringM - out : Math.max(0, T.ringM - out)) * mid * (2 - mid), at = from + turn * across;
+        return { x: about.x + Math.sin(at) * far, y: a.y + (b.y - a.y) * across + arcM * mid, z: about.z + Math.cos(at) * far };
+    }
+
     // The aim of a camera at `eye` looking at `look`: {yaw, pitch}
     static aimOf(eye, look) {
         const dx = look.x - eye.x, dy = look.y - eye.y, dz = look.z - eye.z;
@@ -1369,7 +1396,38 @@ class EndShot {
     // compose in steps (a generator: one step for each place and aim of the eye tried, and for every few road points
     // read in full; its value is compose's). The search is the same whether it runs in one go (EndShot.run) or in
     // slices over many frames (EndShot.slice): StopScene.prepare runs it before the line
-    static *composeSteps(stop, bays, ground, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, road = null, land = null) {
+    // The vehicles parked at the stop (`cars`, {x, y, z, heading, along, across, high}) between the eye and the group: one
+    // on the line from a to b (carOn), or one nearer the lens than carNear of the way to the bays and in the picture
+    // (carsNear). A view chosen with no eye for them stood behind a row of vans at the Susten and at Guttannen
+    static carOn(c, a, b) {
+        const s = Math.sin(c.heading), k = Math.cos(c.heading);
+        let t0 = 0, t1 = 1;
+        const slab = (p, q, lo, hi) => {
+            const d = q - p;
+            if (Math.abs(d) < 1e-9) return p >= lo && p <= hi;
+            const u = (lo - p) / d, v = (hi - p) / d;
+            t0 = Math.max(t0, Math.min(u, v));
+            t1 = Math.min(t1, Math.max(u, v));
+            return t0 <= t1;
+        };
+        const at = (p) => { const x = p.x - c.x, z = p.z - c.z; return [x * s + z * k, x * k - z * s, p.y - c.y]; };
+        const p = at(a), q = at(b);
+        return slab(p[0], q[0], -c.along / 2, c.along / 2) && slab(p[1], q[1], -c.across / 2, c.across / 2) && slab(p[2], q[2], 0, c.high);
+    }
+
+    static carsNear(cars, eye, yaw, pitch, vfov, aspect, visible, reach) {
+        for (const c of cars) {
+            if (Math.hypot(c.x - eye.x, c.z - eye.z) > reach) continue;
+            const s = Math.sin(c.heading), k = Math.cos(c.heading);
+            for (const al of [-0.5, 0.5]) for (const ac of [-0.5, 0.5]) for (const up of [0, 1]) {
+                const q = EndShot.project(eye, yaw, pitch, vfov, aspect, { x: c.x + s * al * c.along + k * ac * c.across, y: c.y + up * c.high, z: c.z + k * al * c.along - s * ac * c.across });
+                if (q && Math.abs(q.x) < 1 && q.y > -visible && q.y < 1) return true;
+            }
+        }
+        return false;
+    }
+
+    static *composeSteps(stop, bays, ground, aspect = 16 / 9, faces = null, visible = 0.76, houses = null, road = null, land = null, cars = null) {
         const T = EndShot.TUNING, r = Math.PI / 180;
         const hand = EndShot.SHOTS[stop.id] || stop.shot;
         const vfov = EndShot.vfovOf(T.hfov, aspect);
@@ -1407,7 +1465,7 @@ class EndShot {
         // (down a valley first, then level; read for the road, the nearer places, the wider lens and the steeper look too)
         const reading = !!(road && road.length);
         const hfovs = reading ? [...T.valleyHfovs, ...T.roadHfovs] : T.valleyHfovs;
-        const distancesOf = valley => (valley ? (reading ? [...T.roadDistances, ...T.valleyDistances, ...T.skyDistances] : [...T.valleyDistances, ...T.skyDistances]) : T.distances);
+        const distancesOf = valley => (valley && !valley.houses.length ? (reading ? [...T.roadDistances, ...T.valleyDistances] : T.valleyDistances).filter(d => d <= T.emptyMostM) : valley ? (reading ? [...T.roadDistances, ...T.valleyDistances, ...T.skyDistances] : [...T.valleyDistances, ...T.skyDistances]) : T.distances);
         const townYs = reading ? [...T.roadTownYs, ...T.townYs] : T.townYs;
         const tries = [];
         for (const dir of views) {
@@ -1562,10 +1620,11 @@ class EndShot {
                         if (memo.clear === undefined) {
                             memo.clear = true;
                             for (const p of sights) {
-                                if (EndShot.faceShare(faces, eye, p, 0) < 1 || EndShot.landShare(ground, eye, p, 0.05, 1.5) < 1) { memo.clear = false; break; }
+                                if (EndShot.faceShare(faces, eye, p, 0) < 1 || EndShot.landShare(ground, eye, p, 0.05, 1.5) < 1 || (cars && cars.some(c => EndShot.carOn(c, eye, p)))) { memo.clear = false; break; }
                             }
                         }
                         if (!memo.clear) continue;
+                        if (cars && EndShot.carsNear(cars, eye, yaw, pitch, lens, aspect, visible, T.carNear * flat)) continue;
                         // (the view in front: nothing stands in it for 80 m)
                         const cp = Math.cos(pitch);
                         const front = { x: eye.x - Math.sin(yaw) * cp * 80, y: eye.y + Math.sin(Math.max(pitch, -2 * r)) * 80, z: eye.z - Math.cos(yaw) * cp * 80 };
@@ -1695,6 +1754,17 @@ EndShot.Camera = class {
         };
     }
 
+    // Where the way round the group starts ({x, y, z}): the follow camera's place as the crane begins, carried on a little at
+    // its speed. Started from where the follow camera is now, the whole way swung round with the bike's turn into its bay
+    leaves(near, u, dt) {
+        const was = this.left;
+        if (!(u > 0) || !was) { this.left = { x: near.x, y: near.y, z: near.z, vx: 0, vy: 0, vz: 0 }; if (was && dt > 0) Object.assign(this.left, { vx: (near.x - was.x) / dt, vy: (near.y - was.y) / dt, vz: (near.z - was.z) / dt }); } else if (dt > 0) {
+            const keep = Math.exp(-dt / 0.5);
+            for (const [k, v] of [['x', 'vx'], ['y', 'vy'], ['z', 'vz']]) { was[k] += was[v] * dt; was[v] *= keep; }
+        }
+        return this.left;
+    }
+
     // The camera t seconds into the shot with the player's bike at `bike` ({x, y, z, heading}): {eye, yaw, pitch, roll,
     // fov, look}
     at(t, bike, dt, ahead = null) {
@@ -1711,8 +1781,16 @@ EndShot.Camera = class {
             const near = this.mix('join', chase, follow, w1);
             c = this.mix('hold', near, held, w2);
             // (the place by the crane's own path: up first, then across, EndShot.cranePlace; the aim, roll and lens by w2)
-            const at = EndShot.cranePlace(near, held, u, this.arcM);
+            const at = this.ring ? EndShot.ringPlace(this.leaves(near, u, dt), held, this.ring, u) : EndShot.cranePlace(near, held, u, this.arcM);
             c.x = at.x; c.y = at.y; c.z = at.z;
+            // (round the group it looks at the group: what either end looks past it by is eased out and in. Blended from the
+            // one aim to the other, the aim turned the shorter way while the eye went round the longer)
+            if (this.ring) {
+                const to = (eye) => EndShot.aimOf(eye, this.ring.about), aim = to(at), a = to(this.left), b = to(held);
+                const out = 1 - EndShot.ease(u / 0.5), into = EndShot.ease((u - 0.5) / 0.5);
+                c.yaw = aim.yaw + EndShot.turn(a.yaw, near.yaw) * out + EndShot.turn(b.yaw, held.yaw) * into;
+                c.pitch = aim.pitch + (near.pitch - a.pitch) * out + (held.pitch - b.pitch) * into;
+            }
             // (never under the land: a soft floor on a spring that follows the ground, eased in from none at the line
             // and out as the crane comes to the hold, which keeps its own clearance)
             let under = this.ground(c.x, c.z);
