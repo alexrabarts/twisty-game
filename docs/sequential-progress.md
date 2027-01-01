@@ -5594,3 +5594,4 @@ The owner: "on the mtb track, only assist on corners and only where the track is
 - The trail held the tyres along its whole length. It does so now only in a corner with a rut, 59 of them, 1.0 of 6.3 km. One number for each place (`TrailWorks.dugAt`) is both the depth that is drawn and the strength of the hold.
 - The rut is dark packed earth with the marks of the knobs and a pale lip at either side; it is shaded as a groove, the ground itself is not cut. On a berm it runs up on the bank. Timber and jumps have none.
 - Ridden by the pilot over four parts at up to 9 m/s: no fall. Not ridden by hand, on a phone or with a controller; frame time not measured.
+- The flat olive strip at either side of the trail is now crumbled earth that goes over into short turf, and narrower.
