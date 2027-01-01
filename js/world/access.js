@@ -60,11 +60,11 @@ class WorldAccess {
     }
 
     // The ways laid to the railway they meet on the level (within RAIL_RISE_M of its rails). One that crosses the track is
-    // brought up to the rails' heads over the bed and eases back to its own height over RAIL_EASE_M, so the rails show in
+    // brought up to the rails' heads over the bed and eases back to its own height at its kind's grade, so the rails show in
     // it as at any level crossing; one that only brushes the bed goes in under the ballast. Each lay over the rails as a
     // loose sheet, which covered the track and let it out again (lauterbrunnen-grindelwald km 7.74 and 8.34)
     static get RAIL_RISE_M() { return 1.2; }
-    static get RAIL_EASE_M() { return 9; }
+    static get RAIL_EASE() { return 0.055; }
     static get RAIL_UNDER_M() { return 0.03; }
     meetRail(rail) {
         const F = WorldRail.FLAG, met = [];
@@ -87,14 +87,20 @@ class WorldAccess {
             }
             if (!at || !at.some(Boolean)) continue;
             const was = Float64Array.from(p.y), y = p.y = Float64Array.from(p.y);
-            if (!crosses) for (let i = 0; i < p.n; i++) { if (at[i]) y[i] = Math.min(was[i], at[i].y - 0.6); }
-            else {
-                const held = at.map((o, i) => (o ? { s: p.s[i], lift: o.y - WorldAccess.RAIL_UNDER_M - WorldAccess.LIFT_M - was[i] } : null)).filter(Boolean);
-                for (let i = 0; i < p.n; i++) {
-                    let near = null, far = Infinity;
-                    for (const h of held) { const d = Math.abs(h.s - p.s[i]); if (d < far) { far = d; near = h; } }
-                    const k = Math.max(0, 1 - far / WorldAccess.RAIL_EASE_M);
-                    y[i] = was[i] + near.lift * k * k * (3 - 2 * k);
+            // (from the rails out, no steeper than the way's own kind may be, until it is at its own height again)
+            const grade = (this.json.kinds[p.kind] || {}).grade || 0.2;
+            for (let i = 0; i < p.n; i++) {
+                if (at[i]) y[i] = crosses ? at[i].y - WorldAccess.RAIL_UNDER_M - WorldAccess.LIFT_M : Math.min(was[i], at[i].y - 0.6);
+            }
+            // (a lift of its own fades over the metres; on a way already steep the grade rules)
+            for (const most of [WorldAccess.RAIL_EASE, grade]) {
+                for (const step of [1, -1]) {
+                    for (let i = step > 0 ? 1 : p.n - 2; i >= 0 && i < p.n; i += step) {
+                        if (at[i]) continue;
+                        const own = most === grade ? 0 : was[i] - was[i - step], reach = most * Math.abs(p.s[i] - p.s[i - step]);
+                        const from = y[i - step] + own;
+                        y[i] = Math.max(from - reach, Math.min(from + reach, y[i]));
+                    }
                 }
             }
             met.push({ id: p.id, crosses });

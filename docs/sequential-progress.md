@@ -5308,3 +5308,8 @@ Measured over the twelve stops ridden in the three group states: worst turn 0.82
 - **Bay lines** were rows of dashes where worn. The asphalt shows through them now, and they stay whole.
 - **The stones by the swan** at Iseltwald were black against the light: they are a paler, dry stone.
 - Frame time not measured.
+
+### Ninth batch: road lines that stay, ways that ease over the railway
+
+- **The ride's lines stopped and started** (Oberalp to Disentis, Iseltwald to Lauterbrunnen, and more). They follow the real road's class, which drops under the width for lines for a few hundred metres at a time, while the game draws the road as wide as before. A stretch without lines under 1 km between two with them has them too, and one with them under 600 m between two without has none (`RoadSurface.evenClasses`). Long narrow roads keep their bare asphalt.
+- **Ways to houses by the railway** eased to the rails' height too fast: 28 per cent over the grade allowed in the Haslital, found by `world-access` after the third batch. They ease at 5.5 per cent of their own, and never steeper than their kind's grade (`WorldAccess.meetRail`).
