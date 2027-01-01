@@ -51,6 +51,35 @@ describe('the side of a bed over lower land', () => {
     });
 });
 
+// The lake road before Interlaken: the earth over a tunnel's mouth ran out 10 m over a hillside as steep as itself and ended in the air
+describe('the earth over a tunnel\'s mouth', () => {
+    const over = land => {
+        const n = 21, col = f => Float64Array.from({ length: n }, (_, i) => f(i));
+        const pc = { id: 0, n, x: col(() => 0), y: col(() => 0), z: col(i => i * 5), s: col(i => i * 5), f: new Uint16Array(n).fill(WorldRail.FLAG.tunnel), heading: col(() => 0), section: WorldRail.SECTION.narrow, formation: col(() => -0.5) };
+        const draw = new RailMesh({ pieces: [pc], stations: [] }, { landAt: land, roads: () => {} }), out = { positions: [], colours: [] }, half = WorldRail.tubeHalf(pc, 4);
+        draw.bank = { positions: [], shades: [] };
+        draw.cover(out, pc, 4, 1, half, pc.section.roof);
+        const rows = p => Array.from({ length: p.length / 3 }, (_, i) => p.slice(3 * i, 3 * i + 3));
+        return { edge: half + 0.3, bank: rows(draw.bank.positions), wall: rows(out.positions) };
+    };
+
+    test('lies as a bank on land that takes it, with no wall', () => {
+        const { bank, wall, edge } = over((x, z) => (z > 45 ? 20 : 1));
+        expect(Math.max(...bank.map(p => Math.abs(p[0])))).toBeGreaterThan(edge + 3);
+        expect(wall).toHaveLength(0);
+    });
+
+    test('is held by a wall down to the land where the hill falls away faster', () => {
+        const land = (x, z) => (z > 45 ? 20 : 2 - x * 1.2), { bank, wall, edge } = over(land);
+        expect(Math.max(...bank.map(p => p[0]))).toBeCloseTo(edge, 6);
+        for (let z = 20; z < 45; z += 5) {
+            const side = wall.filter(p => Math.abs(p[0] - edge) < 0.01 && Math.abs(p[2] - z) < 0.01).map(p => p[1]);
+            expect(Math.min(...side)).toBeLessThan(land(edge, z));
+            expect(Math.max(...side)).toBeGreaterThan(land(edge, z) + 3);
+        }
+    });
+});
+
 // Brienz: the walls of a cutting stood up from a tunnel's lining to the land over the tube, and their tops lay across the ride
 test('a tunnel\'s lining has no walls of a cutting, open track deep in the land has', () => {
     const tops = tunnel => {

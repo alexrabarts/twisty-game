@@ -724,9 +724,19 @@ if (uGround > 0.0) {
         vec3 base = diffuseColor.rgb;
         vec3 up = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz);
         if (up.y < 0.0) up = -up;
+        // A face cut for a road or a railway lies between two nodes of gentle land and has their normal: read by that the
+        // rock was drawn out down it into smooth grey clay. It is read by the face as it is drawn
+        vec3 facet = cross(groundDp[0], groundDp[1]);
+        float facetLen = length(facet), cutFace = 0.0;
+        if (facetLen > 1e-12) {
+            facet *= (facet.y < 0.0 ? -1.0 : 1.0) / facetLen;
+            float sheer = smoothstep(0.42, 0.54, 1.0 - facet.y);
+            cutFace = sheer * (1.0 - smoothstep(0.42, 0.54, 1.0 - up.y));
+            up = normalize(mix(up, facet, sheer));
+        }
         vec2 xz = vLandPos.xz;
         // Grass does not hold on a face past about 55 degrees: whatever colour the land's 8 m map has there, it is rock
-        base = mix(base, groundMean[4], smoothstep(0.42, 0.56, 1.0 - up.y) * 0.85 * groundAll);
+        base = mix(base, groundMean[4] * (1.0 - 0.3 * cutFace), smoothstep(0.42, 0.56, 1.0 - up.y) * 0.85 * groundAll);
         // The fields, read twice: the second larger and turned, so the 24 m repeat does not line up
         mat2 turn = mat2(0.8, -0.6, 0.6, 0.8);
         vec3 planes = pow(abs(up), vec3(4.0));
