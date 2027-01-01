@@ -117,6 +117,33 @@ describe('skids and hops', () => {
     });
 });
 
+describe('the whip', () => {
+    // The widest the rear hung out, and what was left of it as the wheels touched (deg)
+    const flight = (steer, squat = 40) => {
+        const step = rideOn(false, 10);
+        let most = 0, land = null, v, last = 0;
+        for (let i = 0; i < 160; i++) {
+            v = step(i >= 30 + squat ? steer : 0, 0, 0, i >= 30 && i < 30 + squat ? 1 : 0);
+            if (Math.abs(v.whipAngle) > Math.abs(most)) most = v.whipAngle;
+            if (last && !v.isJumping) land = v.whipAngle;
+            last = v.isJumping;
+        }
+        expect(v.crashed).toBe(false);
+        expect(v.whipAngle).toBe(0);
+        return { most: most * 180 / Math.PI, land: land * 180 / Math.PI };
+    };
+    test('steered in the air the rear is flicked out to that side, and is home again as the wheels touch', () => {
+        const left = flight(1), right = flight(-1);
+        expect(left.most).toBeGreaterThan(30);
+        expect(right.most).toBeCloseTo(-left.most, 3);
+        expect(Math.abs(left.land)).toBeLessThan(8);
+    });
+    test('none with the steering let go, and a small one in a little skip', () => {
+        expect(flight(0).most).toBe(0);
+        expect(Math.abs(flight(1, 6).most)).toBeLessThan(flight(1).most * 0.65);
+    });
+});
+
 describe('the body on it', () => {
     test('is the cyclist, with every limb its own length, the feet on the pedals all the way round', async () => {
         await game.Pedals.load();

@@ -716,6 +716,10 @@ A row of `BIKE_MODELS` with `pedal` is a bicycle: `vehicle.pedals` is then a `Pe
 
 **Squat and hop** (`Pedals.spring`, `Vehicle.hop`, `KINDS.trail.hop`). Shift held squats the rider into the seat, all the way in 0.45 s. Letting go jumps the bicycle 1.8 to 4.2 m/s up by how far down he was: 0.17 to 0.9 m. Let go up to 0.14 s after a lip still counts, and adds to the throw. The button that lifts the front on a phone or a controller is the squat on this bicycle; Space lifts the front. The body is `Vehicle.BODY.squat`.
 
+**Whip** (`Pedals.whips`, `Vehicle.drawWhip`, `KINDS.trail.whip`). Steered in the air, the rear is flicked out up to 68 degrees and the bicycle laid over, the front wheel still pointing the way it flies. It comes back by itself from 0.24 s before the wheels touch, so it costs no landing; a short skip has none. It is drawn only: the flight, the heading and the camera are as without it.
+
+**The worn line of a trail** (`TrailWorks.draws`, `RULE.draw`, js/world/trail.js). On a mountain bike trail the tyres are drawn along the line as in a shallow rut: up to 0.8 of the steering, toward the line ahead, whole within 1.3 m of it and none past 2.8 m (farther out and stronger on a berm's bank). Steering against it takes half of it away, so a firm push still leaves. None in the air, while crossing at over 50 degrees, or on a road leg. Measured over 1.9 km with a rider who has keys and a quarter of a second of delay: off the trail 4 times instead of 13; with no steering at all 5 times instead of 36.
+
 **Skids** (`Pedals.skids`, `KINDS.trail.skid`). Pedalling never steps the rear out: the power slide of the off-road motorbikes is not this bicycle's. A brake past 0.3 locks the rear wheel, all of it at 0.8. The rear swings by the steering up to 42 degrees on the land, 24 on a hard road, the bicycle comes round after it, and as the brake is let go it goes on the way it points. A locked wheel keeps 40 % of the brake on the land. It draws a line on any ground, throws dirt on the land and a thin smoke on tarmac.
 
 - **Drive.** A push from rest that turns into a power (`wattsPerKg`) and fades to nothing at `spunOutMs`. About 60 km/h on the

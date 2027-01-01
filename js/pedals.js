@@ -40,6 +40,11 @@ class Pedals {
                 // bicycle off the ground at leastMs to mostMs (m/s up); mostMs is 0.9 m. Let go up to lateS after the wheels
                 // left a lip it still counts. `nose` (rad/s) is how the front comes up first
                 hop: Object.freeze({ chargeS: 0.45, leastMs: 1.8, mostMs: 4.2, nose: 3.4, lateS: 0.14, tapS: 0.05 }),
+                // `whip`: steered in the air the rear is flicked out to mostDeg, the bicycle laid over by layDeg, in about
+                // outS. It is brought back from backS before the wheels touch, whatever the rider holds: a flight with
+                // less than that left has none, one with fullS more has all of it. `bar` of it the front wheel keeps
+                // pointing the way the bicycle flies. It turns about `at` (m up, m ahead), by the rider's hands
+                whip: Object.freeze({ from: 0.2, mostDeg: 68, layDeg: 34, outS: 0.11, homeS: 0.085, backS: 0.24, fullS: 0.26, bar: 0.75, barMost: 0.75, at: Object.freeze([0.85, 0.35]) }),
                 // `skid`: pedalling has not the force to spin the tyre, so it never steps the rear out; a brake held past
                 // `from` (all of it at `full`) locks the wheel. The rear swings out by the steering (steerDeg) and by the turn,
                 // at most mostDeg; the bicycle comes round after it (`comes`, 1/s), and as the brake is let go it takes
@@ -110,6 +115,18 @@ class Pedals {
         if (vehicle.isJumping && !((vehicle.airTime || 0) < H.lateS)) return false;
         vehicle.hop(H.leastMs + (H.mostMs - H.leastMs) * charge, H.nose * charge);
         return true;
+    }
+
+    // The whip: how far the rear hangs out in the air, a step of the flight. `steer` is the rider's, `gap` the height over
+    // the ground and `closing` the speed up from it (m/s). A matter of the picture alone: the bicycle flies and lands as
+    // it would have
+    whips(vehicle, dt, steer, gap, closing) {
+        const W = this.kind.whip;
+        if (!W || vehicle.crashed) return;
+        const g = Vehicle.AIR.gravity, left = (closing + Math.sqrt(Math.max(0, closing * closing + 2 * g * Math.max(0, gap)))) / g;
+        const room = Math.max(0, Math.min(1, (left - W.backS) / W.fullS)), hard = Math.max(0, (Math.abs(steer) - W.from) / (1 - W.from));
+        const want = Math.sign(steer) * hard * room * W.mostDeg * Math.PI / 180, now = vehicle.whipAngle;
+        vehicle.whipAngle += (want - now) * (1 - Math.exp(-dt / (Math.abs(want) > Math.abs(now) ? W.outS : W.homeS)));
     }
 
     // Whether it may go where it likes: a leg is ridden by the road or across the land, and the time counts (Game.roaming)
