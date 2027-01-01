@@ -108,6 +108,8 @@ if (game.graphics.setEffects) game.graphics.setEffects({ edgeBlur: false });
 // (the group rode on while the place was built: it starts with the rider, 14 m apart up the road, as a ride does)
 const crew = traffic.motorcycles.filter(bike => bike.direction === 1 && bike.bikeGroup && bike.rider);
 crew.forEach((bike, k) => {
+    // (not out of the bay that the leg began in: half way along that, it jumped to its lane)
+    bike.bay = bike.pullLean = null;
     const units = env.route.toUnits(start + 16 + 14 * k);
     bike.currentSegment = Math.floor(units);
     bike.segmentProgress = units - Math.floor(units);
