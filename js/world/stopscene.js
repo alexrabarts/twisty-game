@@ -927,7 +927,25 @@ class StopScene {
         const { visor } = bike;
         // (a cyclist has goggles in it and a face of its own behind them)
         if (!visor || bike.figure) return null;
-        const kept = { position: visor.position.clone(), rotation: visor.rotation.clone(), scale: visor.scale.clone(), material: visor.material, head: null };
+        const kept = { position: visor.position.clone(), rotation: visor.rotation.clone(), scale: visor.scale.clone(), material: visor.material, head: null, geometry: visor.geometry, still: null };
+        // (the helmet's vents and the discs at its sides wear the visor's paint and are of one mesh with it: they stay
+        // where they are. Turned up with it they hung in the air beside the head)
+        // (and the lining's two discs under the ends of the pane stood bare in the opening: not drawn while it is up)
+        kept.bare = [];
+        if (visor.parent) for (const mesh of visor.parent.children) {
+            const less = mesh !== visor && mesh.isMesh && StopScene.undisced(mesh.geometry);
+            if (less) { kept.bare.push([mesh, mesh.geometry]); mesh.geometry = less; }
+        }
+        const split = visor.parent && StopScene.visorParts(visor.geometry);
+        if (split) {
+            kept.still = new THREE.Mesh(split.still, visor.material);
+            kept.still.position.copy(visor.position);
+            kept.still.quaternion.copy(visor.quaternion);
+            kept.still.scale.copy(visor.scale);
+            kept.still.castShadow = visor.castShadow;
+            visor.parent.add(kept.still);
+            visor.geometry = split.pane;
+        }
         // (the shell is longer than it is wide: turned up at its own size the visor ran into it, and its edge looked torn.
         // And it is a tinted pane: opaque, it was a grey plate against the sky)
         visor.scale.multiplyScalar(StopScene.VISOR_CLEAR);
@@ -947,11 +965,66 @@ class StopScene {
         return kept;
     }
 
+    // A mesh's pieces, each of one surface (the corners that share a place are one): {of(k) the piece of corner k of the
+    // index, spans: the least and the most x of each}
+    static pieces(geometry) {
+        const at = geometry.attributes.position, index = geometry.index, n = index ? index.count : at.count, corner = k => (index ? index.getX(k) : k);
+        const up = new Map(), find = a => { while (up.get(a) !== a) a = up.get(a); return a; }, names = [], spans = new Map();
+        for (let k = 0; k < n; k++) {
+            const v = corner(k), name = [at.getX(v), at.getY(v), at.getZ(v)].map(c => c.toFixed(4)).join();
+            names.push(name);
+            if (!up.has(name)) up.set(name, name);
+            if (k % 3) up.set(find(name), find(names[k - 1]));
+        }
+        const of = k => find(names[k]);
+        for (let k = 0; k < n; k++) {
+            const x = at.getX(corner(k)), span = spans.get(of(k)) || [Infinity, -Infinity];
+            spans.set(of(k), [Math.min(span[0], x), Math.max(span[1], x)]);
+        }
+        const part = keep => {
+            const list = [];
+            for (let k = 0; k < n; k += 3) if (keep(of(k))) list.push(corner(k), corner(k + 1), corner(k + 2));
+            const g = geometry.clone();
+            g.setIndex(list);
+            return g;
+        };
+        return { spans, part };
+    }
+
+    // What `make` cuts from a geometry, made once for each
+    static cutOnce(geometry, name, make) {
+        const all = StopScene.cuts || (StopScene.cuts = {}), done = all[name] || (all[name] = new WeakMap());
+        if (!done.has(geometry)) done.set(geometry, make(StopScene.pieces(geometry)));
+        return done.get(geometry);
+    }
+
+    // A visor's mesh in two: the pane (with the coat over it), and all else drawn in its paint. Null where it is the pane
+    // alone. Each of the two goes round the face, so it is nearly as wide as the widest
+    static visorParts(geometry) {
+        return StopScene.cutOnce(geometry, 'visor', ({ spans, part }) => {
+            const most = Math.max(...[...spans.values()].map(([a, b]) => b - a)), turns = piece => { const [a, b] = spans.get(piece); return b - a > 0.7 * most; };
+            return [...spans.keys()].every(turns) ? null : { pane: part(turns), still: part(piece => !turns(piece)) };
+        });
+    }
+
+    // A helmet's mesh less the pieces that lie wholly at its two sides, or null where it has none
+    static undisced(geometry) {
+        return StopScene.cutOnce(geometry, 'discs', ({ spans, part }) => {
+            const far = Math.max(...[...spans.values()].map(([a, b]) => Math.max(-a, b))), disc = piece => { const [a, b] = spans.get(piece); return a > 0.88 * far || b < -0.88 * far; };
+            return [...spans.keys()].some(disc) ? part(piece => !disc(piece)) : null;
+        });
+    }
+
     static shutHelmet(bike, kept) {
         if (!kept || !bike.visor) return;
         bike.visor.position.copy(kept.position);
         bike.visor.rotation.copy(kept.rotation);
         bike.visor.scale.copy(kept.scale);
+        if (kept.geometry) bike.visor.geometry = kept.geometry;
+        for (const [mesh, geometry] of kept.bare || []) mesh.geometry = geometry;
+        kept.bare = [];
+        if (kept.still) kept.still.removeFromParent();
+        kept.still = null;
         if (bike.visor.material !== kept.material) bike.visor.material.dispose();
         bike.visor.material = kept.material;
         if (kept.head && kept.head.parent) kept.head.parent.remove(kept.head);

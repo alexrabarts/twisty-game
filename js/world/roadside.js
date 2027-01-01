@@ -40,6 +40,8 @@ const Roadside = {
     CRAG_M: 2,
     // The metres between the places of the coarse grass (farCells), and those behind the eye that are made in their turn
     FAR_STEP_M: 4,
+    // How far a shrub of size 1 reaches from its foot (m)
+    SHRUB_WIDE: 0.9,
     BACK_M: 40,
     // A part is whole within FULL_M; past it the share kept falls as (FULL_M / distance) ^ FALL
     FULL_M: 12,
@@ -1091,6 +1093,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 const scrub = !trodden && TerrainMesh.scrubHere(env.data, x, z, out.y);
                 if (green > 0.25 && patch > (scrub ? 0.4 : 0.55) - 0.1 * steep && h(52) < (scrub ? 0.38 : 0.34) && G.site(env, x, z, 0.75, out, job.bank)) {
                     const rose = !scrub && R.field(x, z, 17, 31) > 0.5, tone = 0.75 + 0.5 * h(53), big = (0.45 + 1.3 * h(54) * h(58) + 0.35 * h(59)) * (scrub ? 1.7 : 1);
+                    // (its twigs clear of a tunnel's wall: the tips of a big one came through into the gallery under the Susten)
+                    if (env.tubesNear && TerrainMesh.inTube(env.tubesNear(`${Math.floor(x / WorldData.TILE_M)},${Math.floor(z / WorldData.TILE_M)}`), x, out.y, z, R.SHRUB_WIDE * big)) continue;
                     R.plant(into(`shrub${job.shape % 2}`), x, out.y - 0.06, z, h(56) * 6.283, big, 0.8 + 0.5 * h(57), out.gx, out.gz, R.leafColour(ground, rose ? R.LEAF.rose : R.LEAF.green, tone));
                 }
             }
@@ -1111,6 +1115,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 const x = job.cx * R.CHUNK_M + (a + 0.5) * step, z = job.cz * R.CHUNK_M + (job.row + 0.5) * step;
                 // (clear of a road by the whole of its square)
                 if (!R.site(env, x, z, step / 2, out, job.bank) || out.slope > R.PLANT_STEEP) continue;
+                // (and of a tunnel's wall: GroundCover's own metre there is a tuft's, and the grass of a square came through)
+                if (env.tubesNear && TerrainMesh.inTube(env.tubesNear(`${Math.floor(x / WorldData.TILE_M)},${Math.floor(z / WorldData.TILE_M)}`), x, out.y, z, step * Math.SQRT1_2)) continue;
                 job.meshes.add(out.mesh);
                 const green = R.green(out.colour), steep = Math.min(1, Math.max(0, (out.slope - 0.2) / 0.24));
                 if (0.85 * (1 - steep * 0.5) * Math.min(1, 0.35 + green) < 0.35) continue;
@@ -1386,6 +1392,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
             if (h(20 + e) > 0.3 + 0.7 * green) continue;
             const t = (h(30 + e) * 2 - 1) * long, back = deep * 0.1 + 0.5 * h(40 + e), gX = x + cx * t - ux * back, gZ = z + cz * t - uz * back;
             if (!site(gX, gZ, 0.05)) continue;
+            // (a stone keeps nearer to a tunnel's wall than grass may: the blades came through it into the gallery)
+            if (tubes.length && TerrainMesh.inTube(tubes, gX, out.y, gZ, GroundCover.TUBE_CLEAR_M)) continue;
             R.grassColour(out.colour, gX, gZ, 0.75 + 0.4 * h(50 + e), tint);
             const name = `grass${job.shape % 3}`;
             R.plant(job.lists[name] || (job.lists[name] = R.list()), gX, out.y - 0.03, gZ, h(60 + e) * 6.283, 0.9 + 0.4 * h(70 + e), 0.7 + 0.7 * h(80 + e), gx, gz, tint);

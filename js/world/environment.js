@@ -211,7 +211,7 @@ class WorldEnvironment {
         // The land and cover round the landmarks, which a landmark stands on dry and seated
         await Promise.all(Scenery.fixtureTiles(data).map(key => Promise.all([data.ensureTile(key), data.ensureCover(key)]))).catch(error => console.warn(`world fixture tiles: ${error.message}`));
         // (and round the stops' areas, whose banks take the land's colour: StopArea.tileKeys)
-        if (typeof StopArea !== 'undefined') await Promise.all(StopArea.tileKeys(data.manifest.stops || []).map(key => Promise.all([data.ensureTile(key), data.ensureCover(key)]))).catch(error => console.warn(`world stop tiles: ${error.message}`));
+        if (typeof StopArea !== 'undefined') await Promise.all(StopArea.tileKeys([...(data.manifest.stops || []), ...StopArea.WAYSIDE.filter(stop => stop.stage === id)]).map(key => Promise.all([data.ensureTile(key), data.ensureCover(key)]))).catch(error => console.warn(`world stop tiles: ${error.message}`));
         if (show) show('models', 0);
         const loaded = models === undefined && typeof SceneAssets !== 'undefined' ? await Scenery.loadModels(SceneAssets.loadModel, breathe, stage ? stage.id : null) : (models || null);
         if (show) show('models', 0.8);
@@ -268,7 +268,7 @@ class WorldEnvironment {
         this.ground = new WorldGround(this.route, data);
         // The stops' areas, one surface with the ride where they open off it (StopArea): ridden as a road, read as a side
         // road by the ride's junction rules, and the land under them laid under that surface, from the first tile on
-        this.stopAreas = typeof StopArea !== 'undefined' ? StopArea.all(this.stops, this.route, data) : [];
+        this.stopAreas = typeof StopArea !== 'undefined' ? [...StopArea.all(this.stops, this.route, data), ...StopArea.wayside(this.route, data)] : [];
         this.ground.setStopAreas(this.stopAreas);
         if (this.stopAreas.length) {
             data.reshape(tile => StopArea.shapeTile(this.stopAreas, tile));
@@ -491,6 +491,10 @@ class WorldEnvironment {
             this.triangleCount += mesh.geometry.attributes.position.count / 3;
             this.group.add(mesh);
         }
+        yield;
+        // (the blades on a wayside area's edge: under a pixel wide past VERGE_SEEN_M, and not drawn there)
+        this.verges = typeof FilmProps === 'undefined' ? [] : (this.stopAreas || []).filter(area => area.rim && area.rim.length).map(area => FilmProps.verge(area));
+        for (const mesh of this.verges) { mesh.visible = false; this.group.add(mesh); }
         yield;
         // What makes each open place read as a stop (its props), solid to the bike as a house's walls are
         this.placeMesh = new PlaceMesh(this.places, this.route, this.stopAreas);
@@ -1221,6 +1225,11 @@ class WorldEnvironment {
                     });
                 }
             }
+        }
+        // (and a wayside area's open side, which no junction names)
+        for (const area of this.stopAreas || []) if (area.stop.fill) for (const { i, sign } of area.openRows(this.route)) {
+            styles[i][sign > 0 ? 'mouthR' : 'mouthL'] = true;
+            if (styles[i][sign > 0 ? 'right' : 'left'] === E.solid) styles[i][sign > 0 ? 'right' : 'left'] = E.broken;
         }
         // (a trail is trodden earth with no line on it: RoadSurface's `roadWay`, and a plank bridge of its own)
         if (this.trail) points.forEach((p, i) => { if (p.trail) Object.assign(styles[i], { centre: RoadSurface.CENTRE.none, left: E.none, right: E.none, unlined: true, way: true, rut: this.trail.rutAt(p.s) }); });
@@ -4635,6 +4644,7 @@ class WorldEnvironment {
     // Streams the world round the bike and builds what the 4 ms budget allows.
     // position: {x, z}; s: the ride progress; state: what the guide reads, see WorldGuide.update;
     // dtSec: the simulated time since the last update (0 for a call that is not a step of the ride)
+    static get VERGE_SEEN_M() { return 160; }
     update(position, s, state = null, budgetMs = WorldStreamer.BUDGET_MS, dtSec = 0) {
         this.lastBike = position;
         const began = this.streamer.now();
@@ -4643,6 +4653,7 @@ class WorldEnvironment {
         if (this.roadworks) this.roadworks.update(position, Number.isFinite(dtSec) ? dtSec : 0);
         if (this.placeMesh) this.placeMesh.update(position);
         if (this.carPark) this.carPark.update(position);
+        for (const mesh of this.verges || []) mesh.visible = [position, this.also].some(p => p && Math.hypot(mesh.position.x - p.x, mesh.position.z - p.z) < WorldEnvironment.VERGE_SEEN_M);
         if (this.trail && this.placeMesh) this.trail.update(position, budgetMs === Infinity);
         if (this.roadSigns) this.roadSigns.update(position, false, Number.isFinite(dtSec) && dtSec > 0);
         // (a window built whole has its railway whole too: what the railway draws sets how far out the land keeps its

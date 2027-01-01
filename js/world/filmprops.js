@@ -6,6 +6,73 @@ class FilmProps {
 
     // A window's sill with a timber box of geraniums on it and one shutter's edge, its middle at the sill's, its front
     // toward +z (out of the window)
+    // Thistles on long stalks with harebells, hawkbit and uncut grass between them, as they stand at the edge of the
+    // lay-by under the Susten in the photos. `spots`: [{x, y, z, kind: 'thistle' | 'bell' | 'hawkbit' | 'grass', high}], the
+    // place of each in the mesh's own frame; `fine` false leaves a head at a third of its florets
+    // `turf`: the ground they stand in, {x, z, y(x, z), along: [x, z], long, wide} (half its size each way), its edge uneven
+    static meadow(spots, fine = true, turf = null) {
+        const wild = FilmProps.wild, out = { pos: [], col: [] }, mix = (c, k) => c.map(v => v * (0.72 + 0.56 * k));
+        // A head's florets or bracts: thin strips that leave the middle and turn up
+        const tuft = ([x, y, z], n, wide, rise, tone, thick, seed) => {
+            for (let k = 0; k < n; k++) {
+                const a = k * 2.39996 + seed, u = Math.sqrt((k + 0.5) / n), c = Math.cos(a), s = Math.sin(a), r = wide * u;
+                Moments.strip(out, [[x + c * r * 0.25, y, z + s * r * 0.25], [x + c * r * 0.85, y + rise * 0.62, z + s * r * 0.85], [x + c * r * 1.15, y + rise * (1.12 - 0.5 * u), z + s * r * 1.15]], [-s, 0, c], v => thick * (1 - 0.7 * v), () => mix(tone, wild(k + seed)));
+            }
+        };
+        const petals = ([x, y, z], n, r, rise, tone) => { for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); Moments.strip(out, [[x, y, z], [x + c * r * 0.6, y + rise * 0.8, z + s * r * 0.6], [x + c * r, y + rise, z + s * r]], [-s, 0, c], v => r * 0.42 * (1 - 0.75 * v), () => mix(tone, wild(k + x * 50))); } };
+        spots.forEach(({ x, y, z, kind, high }, q) => {
+            const a = wild(q + 11) * 6.283, bend = high * (0.06 + 0.16 * wild(q + 23)), dx = Math.cos(a) * bend, dz = Math.sin(a) * bend, top = [x + dx, y + high, z + dz];
+            if (kind === 'grass') {
+                Moments.strip(out, [[x, y - 0.03, z], [x + dx * 0.5, y + high * 0.62, z + dz * 0.5], [x + dx * 2.2, y + high, z + dz * 2.2]], [-Math.sin(a), 0, Math.cos(a)], v => 0.0062 * (1 - v) + 0.0007, v => mix([0.13 + 0.15 * v, 0.17 + 0.1 * v, 0.045], wild(q)));
+                return;
+            }
+            const stem = kind === 'thistle' ? 0.0042 : 0.002, green = [0.11, 0.15, 0.055];
+            for (const across of [[1, 0, 0], [0, 0, 1]]) Moments.strip(out, [[x, y - 0.03, z], [x + dx * 0.35, y + high * 0.5, z + dz * 0.35], top], across, () => stem, () => green);
+            if (kind === 'bell') petals([top[0], top[1] - 0.02, top[2]], 5, 0.02, 0.026, [0.2, 0.15, 0.5]);
+            else if (kind === 'hawkbit') petals(top, 9, 0.017, 0.005, [0.85, 0.55, 0.03]);
+            else {
+                // (one in four still a bud)
+                const bud = wild(q + 61) < 0.25, big = 0.8 + 0.5 * wild(q + 47);
+                tuft([top[0], top[1] - 0.022 * big, top[2]], fine ? 34 : 12, 0.0125 * big, 0.024 * big, [0.085, 0.07, 0.05], 0.0052, q);
+                tuft(top, fine ? 110 : 34, (bud ? 0.01 : 0.025) * big, (bud ? 0.016 : 0.03) * big, [0.52, 0.09, 0.4], fine ? 0.0021 : 0.004, q + 7);
+                // (its leaves, long and cut, nearly all low on the stalk)
+                for (let k = 0; k < 7; k++) {
+                    const turn = wild(q * 9 + k) * 6.283, at = 0.03 + 0.09 * k * (k > 4 ? 1.6 : 1), long = 0.17 * (1 - 0.1 * k), c = Math.cos(turn), s = Math.sin(turn), h = y + high * at, px = x + dx * 0.35 * at * 2, pz = z + dz * 0.35 * at * 2;
+                    Moments.strip(out, [0, 0.2, 0.34, 0.5, 0.64, 0.8, 1].map(u => [px + c * long * u, h + long * (0.5 * u - 0.62 * u * u), pz + s * long * u]), [-s, 0.15, c], v => long * (v > 0.95 ? 0.01 : [0.04, 0.13, 0.06, 0.12, 0.05, 0.08][Math.min(5, Math.floor(v * 6))]), () => mix([0.1, 0.16, 0.06], wild(q + k)));
+                }
+            }
+        });
+        if (turf) {
+            const [ax, az] = turf.along, N = 64, M = 9, ring = (i, m) => {
+                const a = i % N / N * Math.PI * 2, far = m / M * (0.86 + 0.28 * wild(i % N + 700)), l = Math.cos(a) * turf.long * far, w = Math.sin(a) * turf.wide * far;
+                const x = turf.x + ax * l - az * w, z = turf.z + az * l + ax * w;
+                return { p: [x, turf.y(x, z) + (m === M ? 0.004 : 0.016 + 0.03 * wild(i % N * 13 + m)), z], c: m ? mix([0.1, 0.105, 0.045], wild(i % N * 7 + m * 31)) : [0.1, 0.105, 0.045] };
+            };
+            for (let m = 0; m < M; m++) for (let i = 0; i < N; i++) for (const q of [ring(i, m), ring(i + 1, m + 1), ring(i, m + 1), ring(i, m), ring(i + 1, m), ring(i + 1, m + 1)]) { out.pos.push(...q.p); out.col.push(...q.c); }
+        }
+        const mesh = new THREE.Mesh(Moments.geometry(out), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 }));
+        mesh.castShadow = mesh.receiveShadow = true;
+        mesh.name = 'film-meadow';
+        return mesh;
+    }
+
+    // The same, thinner, along the outer edge of a wayside area (StopArea.edge `rim`): grass, and a flower here and there
+    static verge(area) {
+        const spots = [], wild = FilmProps.wild, [run, fall] = StopArea.EDGE;
+        let q = 0;
+        for (const { a, b, o } of area.rim || []) {
+            const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+            for (let k = 0; k < len * 34; k++, q++) {
+                const t = wild(q), u = Math.pow(wild(q + 5000), 0.8), r = wild(q + 9000), kind = r < 0.018 ? 'thistle' : r < 0.032 ? 'bell' : r < 0.05 ? 'hawkbit' : 'grass';
+                spots.push({ x: a[0] + (b[0] - a[0]) * t + o[0] * run * (u - 0.12) - area.stop.x, y: a[1] + (b[1] - a[1]) * t - fall * Math.max(0, u - 0.12) - area.stop.plane.y, z: a[2] + (b[2] - a[2]) * t + o[1] * run * (u - 0.12) - area.stop.z, kind, high: kind === 'grass' ? 0.14 + 0.3 * wild(q + 300) : kind === 'thistle' ? 0.45 + 0.3 * wild(q + 300) : 0.2 + 0.15 * wild(q + 300) });
+            }
+        }
+        const mesh = FilmProps.meadow(spots, false);
+        mesh.position.set(area.stop.x, area.stop.plane.y, area.stop.z);
+        mesh.name = 'layby-verge';
+        return mesh;
+    }
+
     static flowerBox() {
         const group = new THREE.Group(), wild = FilmProps.wild, out = { pos: [], col: [] };
         const timber = color => new THREE.MeshStandardMaterial({ color, roughness: 0.9 }), block = (w, h, d, x, y, z, color) => {
