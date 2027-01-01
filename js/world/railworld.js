@@ -81,6 +81,18 @@ class RailWorld {
         return Number.isFinite(y) ? y : null;
     }
 
+    // Whether the ride's gallery opens onto (x, y, z) from within BESIDE_M of it: a gallery of the line's built against it
+    static get BESIDE_M() { return 3.5; }
+    besideGallery(x, y, z) {
+        const env = this.env, route = env.route;
+        if (!route || !env.tubeInfo || typeof RoadMesh === 'undefined') return false;
+        const at = route.project(x, z, null, {}), info = env.tubeInfo(), i = at ? route.indexAt(at.s) : -1;
+        const run = i >= 0 && info.run[i] >= 0 ? info.runs[info.run[i]] : null;
+        if (!run || !run.gallery || !run.open || Math.sign(at.lateral) !== run.open) return false;
+        const p = route.sample(at.s, {});
+        return Math.abs(p.y - y) < 2.5 && Math.abs(at.lateral) - p.width / 2 - RoadMesh.TUBE_WALL_M < RailWorld.BESIDE_M;
+    }
+
     // What the mesh reads of the world round it
     reads() {
         const env = this.env, roads = env.carriageways, foot = env.edgeFoot ? env.wallFoot || (env.wallFoot = env.edgeFoot()) : null;
@@ -89,7 +101,7 @@ class RailWorld {
         // tunnel's earth and the banks were missing until the bike was REBUILD_M on)
         const waits = this.waits = new Set(), size = WorldData.TILE_M;
         const landAt = (x, z) => { const y = this.landAt(x, z); if (y === null) waits.add(`${Math.floor(x / size)},${Math.floor(z / size)}`); return y; };
-        return { landAt, pavedAt: (x, z) => (env.stopAreas || []).some(a => a.holds(x, z, 0.4)), colourAt: foot && foot.colour, roads: roads ? (x, z, margin, fn) => roads.each(x, z, margin, fn) : null,
+        return { landAt, besideGallery: (x, y, z) => this.besideGallery(x, y, z), pavedAt: (x, z) => (env.stopAreas || []).some(a => a.holds(x, z, 0.4)), colourAt: foot && foot.colour, roads: roads ? (x, z, margin, fn) => roads.each(x, z, margin, fn) : null,
             // (a stop's paving lies over a crossing in its mouth: read as the side road's height, the rails went in
             // under the restaurant's yard at Innertkirchen and came out in the road. Read a metre past its
             // edge as well: the rails are laid a metre at a time, and dipped under the edge between two readings)

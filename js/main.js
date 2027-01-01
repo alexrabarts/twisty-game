@@ -6533,7 +6533,7 @@ class Game {
 // still darker and greyer than dry, and the sun stays at 0.2 (at 0.25 it glinted on the wet road)
 Game.WORLD_OVERCAST_HEADLIGHT = 0.5;
 // The light the lamp throws at its strength: in rain by day it is seen and hardly lights anything
-Game.beamLight = strength => strength * (0.45 + 0.55 * Math.max(0, Math.min(1, (strength - 0.5) / 0.3)));
+Game.beamLight = strength => strength * (0.28 + 0.72 * Math.max(0, Math.min(1, (strength - 0.5) / 0.3)));
 Game.WORLD_OVERCAST_SUN = 0.2;
 Game.WORLD_OVERCAST_SKY = 3.6;
 

@@ -552,7 +552,7 @@ float structRelief(float face, float kind, bool level, vec2 p) {
     // tube's roof are seen from under, away from the sun), the surface drawn as above
     static material() {
         if (StructureShade.shared) return StructureShade.shared;
-        const material = LandShade.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { floor: 3 });
+        const material = LandShade.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { floor: 3, paved: true });
         material.name = 'world-structure';
         material.extensions = { derivatives: true };
         const land = material.onBeforeCompile;

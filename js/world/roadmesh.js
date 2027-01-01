@@ -295,7 +295,7 @@ class RoadMesh {
     // edge-on from its own height was drawn in front of the wall's face as a line across it
     static stoneMaterial() {
         if (!RoadMesh.sharedStone) {
-            RoadMesh.sharedStone = LandShade.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 }), { stone: true });
+            RoadMesh.sharedStone = LandShade.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 }), { stone: true, paved: true });
         }
         return RoadMesh.sharedStone;
     }
@@ -1346,6 +1346,8 @@ class RoadMesh {
     static get LOW_DECK_M() { return 5; }
     static get LOW_DECK_SINK_M() { return 0.8; }
     static get LOW_DECK_MIN_M() { return 0.3; }
+    // Nothing under a deck stands this near a stream's water
+    static get BANK_M() { return 0.6; }
     static lowDeck(out, rows, from, to, groundAt, guard, ends, style, girderIn = null) {
         const D = RoadMesh.DECK_M, I = StructureBuild.BEAM_IN_M, L = RoadMesh.LOW_DECK_M, sink = RoadMesh.LOW_DECK_SINK_M;
         // (each wall's top on the deck's own corner under its edge beam, or under a girder its box's web, as
@@ -1376,8 +1378,16 @@ class RoadMesh {
             StructureShade.end(out, start, 'pier', look, (x, y) => Math.max(0, Math.max(a.p[1], b.p[1]) - y));
         };
         const walled = { [-1]: new Set(), [1]: new Set() };
+        // (a stream keeps its way through: the segments it runs under stay open on both sides, and a face across the road at
+        // each end of them closes the box beside them. Walled, the deck was a dam with the river in front of it)
+        const wet = new Set();
+        for (let i = from; guard && guard.wet && i < to; i++) {
+            const ends2 = [rows[i], rows[i + 1]].map(row => [-1, 0, 1].map(k => { const q = RoadMesh.place(row, k * row.width / 2); return [q.x, q.z]; }));
+            if ([0, 1, 2].some(k => [0.25, 0.5, 0.75].some(t => guard.wet(ends2[0][k][0] + (ends2[1][k][0] - ends2[0][k][0]) * t, ends2[0][k][1] + (ends2[1][k][1] - ends2[0][k][1]) * t)))) wet.add(i);
+        }
         for (const sign of [-1, 1]) {
             for (let i = from; i < to; i++) {
+                if (wet.has(i)) continue;
                 const m = inset(rows[i], rows[i + 1]);
                 const a = under(rows[i], sign, m), b = under(rows[i + 1], sign, m);
                 if (a && b && clear(a, b)) { face(a, b); walled[sign].add(i); continue; }
@@ -1388,14 +1398,19 @@ class RoadMesh {
                 if ((a || b) && pa && pb && clear(pa, pb)) face(pa, pb);
             }
         }
-        for (const [on, i, j] of [[ends[0], from, from + 1], [ends[1], to, to - 1]]) {
+        const banks = [];
+        for (const i of wet) {
+            if (i > from && !wet.has(i - 1)) banks.push([true, i, i - 1]);
+            if (i < to - 1 && !wet.has(i + 1)) banks.push([true, i + 1, i + 2]);
+        }
+        for (const [on, i, j] of [[ends[0], from, from + 1], [ends[1], to, to - 1], ...banks]) {
             if (!on || j < from || j > to) continue;
             const m = inset(rows[Math.min(i, j)], rows[Math.max(i, j)]);
             const l = under(rows[i], -1, m), r = under(rows[i], 1, m);
             if (l && r && clear(l, r)) face(l, r);
         }
-        // (the segments walled on both sides)
-        return new Set([...walled[-1]].filter(i => walled[1].has(i)));
+        // (the segments no pier stands in: walled on both sides, or a stream's)
+        return new Set([...[...walled[-1]].filter(i => walled[1].has(i)), ...wet]);
     }
 
     // Where the ride is walled on both edges an arched stone viaduct stands in place of the two retaining walls
@@ -4658,7 +4673,8 @@ class Carriageways {
             return found;
         };
         // `any`: how deep in any carriageway at all, the owner's own legs too
-        const out = { owner, legUnder, clear: (x, z, y0, y1, margin = 0) => this.standsIn(x, z, y0, y1, skip, margin) === null, depth: (x, z, y0, y1) => this.standsIn(x, z, y0, y1, skip, 0), any: (x, z, y0, y1) => this.standsIn(x, z, y0, y1, null, 0), ceiling };
+        const wet = (x, z) => typeof Streams !== 'undefined' && Streams.wet(this.data.streams, x, z, RoadMesh.BANK_M);
+        const out = { owner, legUnder, wet, clear: (x, z, y0, y1, margin = 0) => this.standsIn(x, z, y0, y1, skip, margin) === null, depth: (x, z, y0, y1) => this.standsIn(x, z, y0, y1, skip, 0), any: (x, z, y0, y1) => this.standsIn(x, z, y0, y1, null, 0), ceiling };
         // Whether a side road's deck, its road's surface at y, may stand at (x, z): as `clear`, but over another side road
         // no more than DECK_LEVEL_M under it the one with the lower id keeps its deck (its own ribbon lies over the
         // other there already), so of two roads side by side about level never both give theirs up

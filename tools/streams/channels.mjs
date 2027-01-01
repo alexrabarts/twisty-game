@@ -24,8 +24,9 @@ const TILE_M = 512, CELL_M = 8, SIDE = 65;
 //   roadM, wayM, railM, houseM  how near a road's edge, a way, a track or a house a node stays as it is
 //   sideM, sideMostM  within the first of a road's edge a node moves no more than the second: its verge and walls follow
 //   dryM     where the land that has to stay is this far over the water, the water runs under it (Streams.decode, `under`)
+//   deckEndM  under a bridge the land is the stream's from this far in from the deck's ends
 //   riverM, riverDryM  a river this wide is not hidden for less than the second: a gap in it shows more than a rise
-export const RULE = Object.freeze({ stepM: 2, mostM: 14, fillM: 1.2, fallM: 0.002, roadM: 3, sideM: 12, sideMostM: 2, wayM: 5, railM: 10, houseM: 6, dryM: 0.4, riverM: 4, riverDryM: 3, passes: 160 });
+export const RULE = Object.freeze({ stepM: 2, mostM: 14, fillM: 1.2, fallM: 0.002, roadM: 3, sideM: 12, sideMostM: 2, wayM: 5, railM: 10, houseM: 6, dryM: 0.4, riverM: 4, riverDryM: 3, deckEndM: 4, bedM: 0.3, bankRise: 0.5, passes: 160 });
 
 // The nearest list to `h` (least squares, `w` the weights) that never rises: neighbours that do are given their mean
 export function levels(h, w = null) {
@@ -38,6 +39,31 @@ export function levels(h, w = null) {
     }
   });
   return v.flatMap((value, i) => Array(c[i]).fill(value));
+}
+
+// The bridges of an edge as [first, last] rows
+const BRIDGE = 2;
+export function decks(e) {
+  const out = [];
+  for (let i = 0; i < e.x.length; i++) if (e.flags[i] & BRIDGE) { const last = out[out.length - 1]; if (last && last[1] === i - 1) last[1] = i; else out.push([i, i]); }
+  return out.filter(([from, to]) => to > from);
+}
+
+// The nodes under a deck, RULE.deckEndM in from both its ends and RULE.sideM out past its edges, to `fn` by their place
+export function underDeck(e, from, to, fn) {
+  const s = [0];
+  for (let i = from; i < to; i++) s.push(s[s.length - 1] + Math.hypot(e.x[i + 1] - e.x[i], e.z[i + 1] - e.z[i]));
+  const long = s[s.length - 1], near = new Map();
+  for (let i = from; i < to; i++) {
+    const dx = e.x[i + 1] - e.x[i], dz = e.z[i + 1] - e.z[i], l2 = dx * dx + dz * dz, reach = Math.max(e.width[i], e.width[i + 1]) / 2 + RULE.sideM;
+    if (!l2) continue;
+    for (let a = Math.ceil((Math.min(e.x[i], e.x[i + 1]) - reach) / CELL_M); a * CELL_M <= Math.max(e.x[i], e.x[i + 1]) + reach; a++) for (let b = Math.ceil((Math.min(e.z[i], e.z[i + 1]) - reach) / CELL_M); b * CELL_M <= Math.max(e.z[i], e.z[i + 1]) + reach; b++) {
+      const t = Math.min(1, Math.max(0, ((a * CELL_M - e.x[i]) * dx + (b * CELL_M - e.z[i]) * dz) / l2)), d = Math.hypot(a * CELL_M - e.x[i] - dx * t, b * CELL_M - e.z[i] - dz * t);
+      const n = (a + 100000) * 1000000 + b + 100000, was = near.get(n);
+      if (d <= reach && (!was || d < was.d)) near.set(n, { d, at: s[i - from] + Math.sqrt(l2) * t });
+    }
+  }
+  for (const [n, { at }] of near) if (at >= RULE.deckEndM && at <= long - RULE.deckEndM) fn(n);
 }
 
 // Sorted rows as spans [first, last]
@@ -71,6 +97,14 @@ export function channels(folder) {
   const hold = (x, z, r, set = fixed) => { for (let i = Math.ceil((x - r) / CELL_M); i <= (x + r) / CELL_M; i++) for (let j = Math.ceil((z - r) / CELL_M); j <= (z + r) / CELL_M; j++) if (Math.hypot(i * CELL_M - x, j * CELL_M - z) <= r) set.add(id(i, j)); };
   const along = (xs, zs, r, set) => { for (let i = 0; i + 1 < xs.length; i++) { const n = Math.max(1, Math.ceil(Math.hypot(xs[i + 1] - xs[i], zs[i + 1] - zs[i]) / 4)); for (let q = 0; q <= n; q++) hold(xs[i] + (xs[i + 1] - xs[i]) * q / n, zs[i] + (zs[i + 1] - zs[i]) * q / n, r, set); } };
   for (const e of world.edges) { const half = Math.max(...e.width) / 2; along(e.x, e.z, half + RULE.roadM); along(e.x, e.z, half + RULE.sideM, shy); }
+  // (not under a bridge: held at the road's height there, the bank it stands on ran through under the deck, and the river
+  // climbed it to the parapet and was gone. 88 of the 347 crossings under a mapped bridge)
+  const freed = new Set();
+  for (const e of world.edges) for (const [from, to] of decks(e)) underDeck(e, from, to, n => freed.add(n));
+  // (but where another road passes, or the same one comes round, off its bridge)
+  const keep = new Set();
+  for (const e of world.edges) { const half = Math.max(...e.width) / 2; for (let i = 0; i + 1 < e.x.length; i++) if (!(e.flags[i] & BRIDGE && e.flags[i + 1] & BRIDGE)) along([e.x[i], e.x[i + 1]], [e.z[i], e.z[i + 1]], Math.min(half, RULE.deckEndM), keep); }
+  for (const n of keep) freed.delete(n);
   for (const f of ways.filter(f => /^p-/.test(f))) for (const p of read(path.join(dirWays, f)).paths || []) along(undelta(p.x), undelta(p.z), RULE.wayM);
   const rail = path.join(ROOT, 'assets/rail', `${base}.json`);
   if (fs.existsSync(rail)) for (const p of read(rail).pieces) along(undelta(p.x), undelta(p.z), RULE.railM);
@@ -136,6 +170,17 @@ export function channels(folder) {
     if (pass < RULE.passes * 0.7) for (const p of across) lay(p, true);
     for (const line of lines) for (const p of line) if (!p.deep && !p.held) lay(p, false);
   }
+  // (then the land under the bridges: down to the bed of the stream that goes through, and up from its water's edge at
+  // RULE.bankRise. Left to the passes, the one node that could move under a short deck went 4 m under the bed)
+  for (const line of lines) for (const p of line) {
+    if (p.deep) continue;
+    const half = p.run.width[p.row] / 2, reach = half + RULE.sideM;
+    for (let i = Math.ceil((p.x - reach) / CELL_M); i <= (p.x + reach) / CELL_M; i++) for (let j = Math.ceil((p.z - reach) / CELL_M); j <= (p.z + reach) / CELL_M; j++) {
+      const n = id(i, j), d = Math.hypot(i * CELL_M - p.x, j * CELL_M - p.z);
+      if (freed.has(n) && height.has(n) && d <= reach) height.set(n, Math.min(height.get(n), p.aim - RULE.bedM + Math.max(0, d - half) * RULE.bankRise));
+    }
+  }
+  for (const line of lines) for (const p of line) p.held = p.held && !p.nodes.some(n => freed.has(n));
   const land = {}, cm = v => Math.round(v * 100);
   let moved = 0;
   for (const [key] of [...world.tiles].sort()) {

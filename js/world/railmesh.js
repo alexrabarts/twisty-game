@@ -82,8 +82,10 @@ class RailMesh {
         }));
     }
 
-    constructor(rail, { landAt = () => null, colourAt = null, roads = null, surfaceAt = null, sheds = [], crossings = [], coarse = false, pavedAt = () => false } = {}) {
+    constructor(rail, { landAt = () => null, colourAt = null, roads = null, surfaceAt = null, sheds = [], crossings = [], coarse = false, pavedAt = () => false, besideGallery = () => false } = {}) {
         this.pavedAt = pavedAt;
+        // (whether the ride's own gallery opens onto a place: gallery)
+        this.besideGallery = besideGallery;
         this.rail = rail;
         // (coarse: every track at the far level, its structures as far; a stop's held shot, whose window has no room)
         this.coarse = coarse;
@@ -1234,10 +1236,13 @@ class RailMesh {
         RailMesh.quad(out, RailMesh.at(a, -half - 0.4, roof), RailMesh.at(b, -half - 0.4, roof), RailMesh.at(b, half + 0.4, roof), RailMesh.at(a, half + 0.4, roof), C.soffit);
         RailMesh.quad(out, RailMesh.at(a, -half - 0.4, roof + 0.7), RailMesh.at(b, -half - 0.4, roof + 0.7), RailMesh.at(b, half + 0.4, roof + 0.7), RailMesh.at(a, half + 0.4, roof + 0.7), concrete);
         for (const sgn of [-1, 1]) RailMesh.quad(out, RailMesh.at(a, sgn * (half + 0.4), roof), RailMesh.at(b, sgn * (half + 0.4), roof), RailMesh.at(b, sgn * (half + 0.4), roof + 0.7), RailMesh.at(a, sgn * (half + 0.4), roof + 0.7), concrete);
+        // (none where the road's gallery stands against it and opens this way: the two share that gallery's pillars, and the
+        // valley is seen through both. With the wall, every opening of the road's gallery was blocked by stone)
+        const shared = this.besideGallery((a.x + b.x) / 2 + hill * half * (a.rx + b.rx) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2 + hill * half * (a.rz + b.rz) / 2);
         // (the wall against the mountain is masonry, as the line's other walls are: seen through the road's own gallery, a flat
         // colour read as blue panels in its openings)
         const back = [RailMesh.at(a, hill * half, floor), RailMesh.at(b, hill * half, floor), RailMesh.at(b, hill * half, roof), RailMesh.at(a, hill * half, roof)];
-        if (near) RailMesh.masonry(out, ...back, { u: [pc.s[i], pc.s[j]], n: [[-hill * a.rx, -hill * a.rz], [-hill * b.rx, -hill * b.rz]] });
+        if (shared) { /* open */ } else if (near) RailMesh.masonry(out, ...back, { u: [pc.s[i], pc.s[j]], n: [[-hill * a.rx, -hill * a.rz], [-hill * b.rx, -hill * b.rz]] });
         else RailMesh.coursed(out, ...back, concrete, 1.2, 0.05);
         if (!near) return;
         RailMesh.quad(out, RailMesh.at(a, -hill * half, floor), RailMesh.at(b, -hill * half, floor), RailMesh.at(b, -hill * half, 1.0), RailMesh.at(a, -hill * half, 1.0), concrete);
@@ -1413,7 +1418,7 @@ class RailMesh {
         if (!RailMesh.trackMaterial) {
             const map = RailMesh.trackTexture();
             RailMesh.trackMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, map, side: THREE.DoubleSide });
-            if (typeof LandShade !== 'undefined') LandShade.haze(RailMesh.trackMaterial);
+            if (typeof LandShade !== 'undefined') LandShade.patch(RailMesh.trackMaterial, { paved: true });
         }
         const mesh = new THREE.Mesh(geometry, RailMesh.trackMaterial);
         mesh.name = 'rail-track';
@@ -1444,10 +1449,12 @@ class RailMesh {
     }
 
     // The material of the railway: vertex colours, both sides lit, the world's haze
+    // (its shade greyed and its underside lit by the ground, as the roads' structures are: lit by the sky alone a gallery's
+    // pillars were violet at dawn and its soffit near black)
     static material() {
         if (RailMesh.shared) return RailMesh.shared;
         const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-        if (typeof LandShade !== 'undefined') LandShade.haze(material);
+        if (typeof LandShade !== 'undefined') LandShade.patch(material, { paved: true, weathered: true });
         RailMesh.shared = material;
         return material;
     }
@@ -1457,7 +1464,7 @@ class RailMesh {
     static reliefMaterial() {
         if (RailMesh.relief) return RailMesh.relief;
         const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-        if (typeof LandShade !== 'undefined') LandShade.haze(material);
+        if (typeof LandShade !== 'undefined') LandShade.patch(material, { paved: true, weathered: true });
         const to = RailMesh.DETAIL_M - RailMesh.DETAIL_STEP_M - 4;
         material.defines = { ...(material.defines || {}), FADE_FROM: (to - 25).toFixed(1), FADE_REACH: to.toFixed(1) };
         return (RailMesh.relief = Scenery.fadeable(material));
@@ -1519,7 +1526,8 @@ class RailMesh {
             texture.colorSpace = THREE.SRGBColorSpace;
             texture.anisotropy = 4;
             const material = new THREE.MeshLambertMaterial({ map: texture, vertexColors: true, side: THREE.DoubleSide });
-            if (typeof LandShade !== 'undefined') LandShade.haze(material);
+            // (the same rules as RailMesh.material: this one draws the near track wherever the world has a station)
+            if (typeof LandShade !== 'undefined') LandShade.patch(material, { paved: true, weathered: true });
             RailMesh.atlas = { key: names.join('|'), material, rows: names.length + 1, index: new Map(names.map((n, k) => [n, k + 1])) };
         }
         const A = RailMesh.atlas;

@@ -662,7 +662,7 @@ vec4 wallBase(float style, float down, float u, float y, float near) {
         return 'reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722))), mix(0.35, 0.85, smoothstep(0.25, 0.7, roughnessFactor)));';
     }
 
-    static patch(material, { curvature = false, detail = false, stone = false, floor = 1, edge = false, town = edge, paved = false } = {}) {
+    static patch(material, { curvature = false, detail = false, stone = false, floor = 1, edge = false, town = edge, paved = false, weathered = false } = {}) {
         if (material.userData.landShade) return material;
         const S = LandShade.STONE;
         const f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
@@ -934,7 +934,14 @@ tbn = mat3(tbn[0] * faceDirection, tbn[1] * faceDirection, normal);
 if (dot(landTilt, landTilt) > 0.0) {
     normal = normalize(normal - (viewMatrix * vec4(landTilt.x, 0.0, landTilt.y, 0.0)).xyz);
     nonPerturbedNormal = normal;
-}` : ''}${edge ? LandShade.EDGE_NORMAL : ''}`)
+}` : stone ? `
+// (a wall is lit on the side that is seen, whichever way its triangles are wound: half the retaining walls are wound away
+// from the side they face, and three's flip lit those as if they faced the hill. A parapet is one sheet with two sides)
+#if defined(DOUBLE_SIDED) && !defined(FLAT_SHADED)
+normal = normal * faceDirection;
+normal = dot(normal, vViewPosition) < 0.0 ? -normal : normal;
+nonPerturbedNormal = normal;
+#endif` : ''}${edge ? LandShade.EDGE_NORMAL : ''}`)
                 .replace('#include <color_fragment>', edge ? `#include <color_fragment>${LandShade.EDGE_COLOUR}` : '#include <color_fragment>')
                 .replace('#include <roughnessmap_fragment>', stone ? Stonework.ROUGH_GLSL : '#include <roughnessmap_fragment>')
                 .replace('#include <lights_fragment_maps>', stone ? Stonework.LIGHT_GLSL : '#include <lights_fragment_maps>')
@@ -947,9 +954,16 @@ if (landStand.w > 0.0) {
 }` : stone ? `#include <normal_fragment_maps>
 if (steel.w > 0.5) normal = normalize(normal * sqrt(max(0.0, 1.0 - steel.x * steel.x)) + (viewMatrix * vec4(0.0, steel.x, 0.0, 0.0)).xyz);
 else ${Stonework.NORMAL_GLSL}` : '#include <normal_fragment_maps>')
+                .replace('#include <alphamap_fragment>', weathered ? `#include <alphamap_fragment>
+{
+    // (weather on plain concrete and steel: rain's streaks down an upright face, blotches over all of it; each goes where it
+    // would be under a pixel)
+    vec2 streak = vec2((vLandPos.x + vLandPos.z) * 2.3, vLandPos.y * 0.22 + 7.0);
+    float fine = 1.0 - smoothstep(0.25, 0.8, max(fwidth(streak.x), fwidth(streak.y)));
+    diffuseColor.rgb *= 1.0 + 0.22 * (landNoise(streak) - 0.5) * fine + 0.2 * (landNoise(vLandPos.xz * 0.37 + vLandPos.y * 0.61) - 0.5);
+}` : '#include <alphamap_fragment>')
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${paved ? `
-${LandShade.pavedShade()}
-${LandShade.PAVED_SHEEN}` : ''}
+${LandShade.pavedShade()}${material.isMeshStandardMaterial ? `\n${LandShade.PAVED_SHEEN}` : ''}` : ''}
 reflectedLight.indirectDiffuse *= uIndirect;
 // The sky's floor: a face turned from the sun still sees the sky, so it keeps uLandFloor of its albedo (all of it
 // facing up, 0.6 of it facing down) and never crushes to black
@@ -977,7 +991,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
             // (the near tiles only: the far land lies past the mask round the bike)
             if (detail && town && typeof TownGround !== 'undefined' && (webgl2 || renderer.extensions?.has('OES_standard_derivatives'))) TownGround.inject(shader);
         };
-        const key = `land4-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 3 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${paved ? '-paved' : ''}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        const key = `land4-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 3 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${paved ? '-paved' : ''}${weathered ? '-weathered' : ''}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
         // Read at each compile: GroundTex.bare and GroundCover.bare leave each out (a probe's check that off is the old land)
         material.customProgramCacheKey = () => `${key}${detail && !LandShade.compact && typeof GroundTex !== 'undefined' && !GroundTex.bare ? '-ground' : ''}${detail && typeof GroundCover !== 'undefined' && !GroundCover.bare ? '-cover' : ''}`;
         material.needsUpdate = true;
