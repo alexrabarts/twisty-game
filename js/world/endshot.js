@@ -132,7 +132,7 @@ class EndShot {
             // only the roadViewsEach views with the most road in the picture: the shot is planned in the frame the
             // line is crossed
             roadDistances: [8, 10], roadHfovs: [84], roadTownYs: [0.2], roadFromM: 150,
-            roadBackM: 6000, roadStepM: 30, roadNearM: 800, fenceM: 60, fenceClearM: 1.3, roadClearM: 0.3, bikeLeastY: 0.05, roadEyesMost: 200, roadViewsEach: 6,
+            roadBackM: 6000, roadStepM: 30, roadNearM: 800, fenceM: 60, fenceClearM: 1.3, roadClearM: 0.3, bikeLeastY: 0.05, bikeGoodY: 0.085, roadEyesMost: 200, roadViewsEach: 6,
             // The road's own views (EndShot.roadViews): toward where most of the road lies roadBelowM or more under the
             // bays within roadReachM (read in roadBinDeg bins, roadViewLeastM of it at least), looked down on as a valley
             // is, with the road's middle there for its town
@@ -156,11 +156,14 @@ class EndShot {
             // From the way in, along the yard: the bikes, and the house with the blue shutters over them. The view the search
             // took looked over a neighbour's roof, and the camera came down through it
             'gotthard-north-start': Object.freeze({ x: 632.4, z: -495.2, upM: 2.1, bearing: 252, pitch: 0, hfov: 62 }),
-            // From the road's corner over the yard: the hall's front, the bikes before it and the ring under its net. From
-            // the yard's far side the camera came down through the net and looked out from among its poles
+            // From the yard: the bikes before the timber house, and the village past them. In the rain nothing far off is there
+            // to show, and the search looked over the house's roof from behind with the bikes as specks
+            'innertkirchen-guttannen-end': Object.freeze({ x: -22808, z: -2348.5, upM: 3.2, bearing: 256, pitch: -4, hfov: 60 }),
             // From the road's far side: the whole yard, the inn and the hill, near enough for the fog that hides the valley. The
             // search looked down the valley into the cloud from 90 m back, or round a neighbour's house
             'grindelwald-scheidegg-end': Object.freeze({ x: -37235.4, z: -2395.4, upM: 5.8, bearing: 135, pitch: -7, hfov: 70 }),
+            // From the end of the yard's block wall: the hall's front and the bikes before it, clear of the net over the ring and its
+            // poles, which cut the view from the road's corner and from the yard's far side
             'disentis-bunker-end': Object.freeze({ x: 19403, z: 422, upM: 3.8, bearing: 80, pitch: -7, hfov: 72 })
         });
     }
@@ -1512,7 +1515,7 @@ class EndShot {
         let best = null, first = null, clear = null;
         const seenFrom = new Map(), memos = new Map(), unders = new Map();
         // (a town in the view ranks first, then the sky, then the bikes tall, then the road: a town in sight from the stop is in the held view)
-        const rank = p => p.townIn * 4 + p.sky * 2 + p.tall;
+        const rank = p => p.townIn * 4 + p.sky * 2 + p.tall + p.big * 0.5;
         const better = (a, b) => !b || rank(a) > rank(b) || (rank(a) === rank(b) && a.road > b.road + 1e-9);
         // (the sight of the road is read only for the views that could show the most of it: each view that fits is
         // scored first by the road in its picture (all of it taken as in sight, `open`), then, of each way looked
@@ -1523,7 +1526,7 @@ class EndShot {
         function* settle() {
             const groups = new Map();
             for (const c of pending) {
-                const g = `${c.way},${c.pick.tall},${c.pick.townIn},${c.pick.sky}`;
+                const g = `${c.way},${c.pick.tall},${c.pick.townIn},${c.pick.sky},${c.pick.big}`;
                 if (!groups.has(g)) groups.set(g, []);
                 groups.get(g).push(c);
             }
@@ -1614,7 +1617,7 @@ class EndShot {
                         if (!memo) memos.set(eyeKey, memo = { sky: new Map(), town: new Map(), clear: undefined });
                         // (a level view shows its sky in any case, and is chosen by the road alone)
                         const sky = valley && EndShot.skyMean(eye, yaw, pitch, lens, aspect, ground, memo.sky, land) <= T.skyOpenY * visible ? 1 : 0;
-                        const sought = sky && valley && valley.houses.length && !(best && best.townIn && best.sky);
+                        const sought = sky && valley && valley.houses.length && !(best && best.townIn && best.sky && best.big);
                         if (road && !sought && most < T.roadViewLeastM && (fromRoad || floor || (first && (first.townIn || !(valley && valley.houses.length))))) continue;
                         // (what is read along lines from the eye, whatever its aim, is read once for each eye: the
                         // skyline each way it looks, the town, the bikes in sight)
@@ -1637,6 +1640,8 @@ class EndShot {
                         if (EndShot.faceShare(faces, eye, front, 0) < 1 || EndShot.landShare(ground, eye, front, 0.3, 0, 2) < 0.5) continue;
                         const pick = { eye, yaw, pitch, roll: 0, fov: lens, side, view: dir, hand: false, hfov: valley ? hfov : T.hfov, town: valley ? { ...valley.target, houses: valley.houses.length, list: valley.houses.map(o => o.house) } : null };
                         pick.tall = (hi - lo) / 2 >= T.bikeLeastY ? 1 : 0;
+                        // (and of two such views the one with the bikes larger: over Grindelwald they were specks before the town)
+                        pick.big = (hi - lo) / 2 >= T.bikeGoodY ? 1 : 0;
                         pick.townIn = valley && valley.houses.length ? 1 : 0;
                         pick.sky = sky;
                         pick.road = 0;

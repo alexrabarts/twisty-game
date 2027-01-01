@@ -156,8 +156,12 @@ class StopScene {
         if (!at) return null;
         const masts = ((cable && cable.solids) || []).filter(s => s.label === 'pylon' && Math.hypot(s.x - at.x, s.z - at.z) < StopScene.CARS_M)
             .map(s => ({ x: s.x, y: env.ground.landY(s.x, s.z, NaN), z: s.z, heading: s.heading, along: s.along, across: s.across, high: 16, near: 2.2 })).filter(s => Number.isFinite(s.y));
-        if (!parked) return masts.length ? masts : null;
-        return [...masts, ...parked.vehicles].filter(v => Math.hypot(v.x - at.x, v.z - at.z) < StopScene.CARS_M).map(v => {
+        // (and other riders' bikes, in the car park and at a sight beside it: a row of them stood cut off at the foot of the
+        // picture at Innertkirchen)
+        const sights = typeof WorldSights !== 'undefined' && env.stage ? WorldSights.solidsOf(env.stage.id).filter(s => s.label === 'parked bike').map(s => ({ ...s, y: env.ground.landY(s.x, s.z, NaN) })).filter(s => Number.isFinite(s.y)) : [];
+        const bikes = [...((parked && parked.bikes) || []), ...sights].map(b => ({ x: b.x, y: b.y, z: b.z, heading: b.heading, along: 2.1, across: 0.75, high: 1.2 }));
+        if (!parked) return masts.length || bikes.length ? [...masts, ...bikes].filter(v => Math.hypot(v.x - at.x, v.z - at.z) < StopScene.CARS_M) : null;
+        return [...masts, ...bikes, ...parked.vehicles].filter(v => Math.hypot(v.x - at.x, v.z - at.z) < StopScene.CARS_M).map(v => {
             if (v.high) return v;
             const size = ParkedCars.size(v.kind);
             return { x: v.x, y: v.y, z: v.z, heading: v.heading, along: size[2], across: size[0], high: size[1] };

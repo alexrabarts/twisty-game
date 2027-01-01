@@ -5320,3 +5320,14 @@ Measured over the twelve stops ridden in the three group states: worst turn 0.82
 - Two things made it worse at first. The contact shading was added after it, from a depth that moves with each frame: it jumped more than the edges had. It goes in before the frames are joined now. And a road pixel took the movement of the pixel nearest to the eye beside it, which smeared the lane's dashes along the road: only a thing well in front does that now.
 - **Traffic drives on 300 m past a leg's ends** where the world has the road (`legSegmentRange.RUN_M`; it was 60 m), so a car no longer dissolves in front of the stop. The leg's first spread of traffic is as it was. `tests/helpers/world-scene-traffic.mjs` did not load the parked cars since the eighth batch and failed on every leg: all 20 pass.
 - **A raised visor** is a smoked pane clear of the shell. It turned about the middle of a shell that is longer than it is wide, ran into it, and its edge looked torn.
+
+### Eleventh batch: the group reaches the stop, scree is stone, boards show their map
+
+- **The group did not arrive.** Over the ride of all the legs at most one rider came in at 15 of 19 stops: they sat 300 to 1,500 m behind, held by cars at 80 km/h and by works queues. A rider more than 240 m behind is put back from 130 m behind the player, where neither its old place nor its new one can be seen (`GROUP.bringUp`). Five of five came in at the nine stops ridden again. Some riders are moved often (29 times in 6 km on one leg).
+- **A rider ahead of the player ran off the end of the road's data**: its plan went on by itself, up to eleven points a frame, and the bike jumped 5 m at a time in sight of the stop. Riders wait at most 110 m past the line (`GROUP.finish`). `world-group-stops` counts the ride as over at the line for that reason; on the leg itself nothing changed.
+- **Stop views.** Other riders' parked bikes are kept out of the foot of the picture like cars (Innertkirchen); of two views of a town the one with the bikes larger is taken (Grindelwald, `bikeGoodY`); a rider's shoulders are in the frame (Oberalp); the bunker and the Haslital's car park have views by hand.
+- **A crossbuck among the parked bikes at Innertkirchen**: a level crossing's signs keep off a stop's paving. **A heap of earth before the bunker's wall** was the slope from one land node down to the yard (`StopArea.LOWERED`).
+- **Pale hillsides** (Furka, Tremola) were scree in a near white, drawn with the grass's picture. Grey ground as light as scree is drawn as loose stone in its own darker grey (`GroundTex.LOOSE`). The Furka's tilted plates lost their sand colour; the steps in their top edge are left.
+- **Information boards were blank**, and steel, timber and paint in the car parks had stone joints drawn on them: a part can say it is no stone (`StructureShade.KIND.bare`).
+- **A put-back** comes out of black every time.
+- Frame time not measured. WebGL not looked at for the scree.

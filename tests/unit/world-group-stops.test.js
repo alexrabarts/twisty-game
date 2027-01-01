@@ -40,6 +40,8 @@ function excused(env, r, riders, proxy, sOf) {
     // (pulling out of a place: off the road until it is back on its lane)
     if (((ride.state === 'wait' || ride.state === 'toWait') && ride.at.place) || (ride.state === 'out' && ride.aside)) return 'place';
     if (s > route.length - END_M) return 'end';
+    // (the ride is over at the line: past it a rider waits for the stop's scene, GROUP.finish)
+    if (Number.isFinite(env.endS) && s > env.endS) return 'end';
     const works = env.roadworks;
     if (works && (works.stopDistance(r, s, r.direction, Roadworks.BIKE_HALF_M, r.currentSpeed || 0, 5) < 2 * QUEUE_M || works.siteAhead(s, r.direction, 3 * QUEUE_M))) return 'light';
     for (const o of proxy ? [...riders, proxy] : riders) {
