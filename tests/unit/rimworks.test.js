@@ -60,7 +60,19 @@ describe('the Susten hairpin', () => {
             if (x > 15 && x < 17) low = Math.min(low, y - groundAt(x, z));
         }
         expect(low).toBeLessThan(0);
-        expect(mouth.positions.length / 9).toBeLessThan(1700);
+        // (5,024 with the squares split in four: at 1,256 its flat facets showed from the saddle)
+        expect(mouth.positions.length / 9).toBeLessThan(5100);
+    });
+
+    test('the rock over an arch runs on into the slope that rises beside it, and falls away toward the valley', () => {
+        // a hill that goes up 1 in 1 on the right from the road's edge, and a valley on the left
+        const groundAt = (x, z) => (Math.abs(x) < 7 ? 0 : x > 0 ? x - 7 : (x + 7) * 0.8);
+        const mouth = RockMouth.build({ l: [-6, 0, 0], r: [6, 0, 0], heading: 0, roof: 6.5, lines: [[[-6, 0, 0], [6, 0, 0]], [[-6, 0, -8], [6, 0, -8]]], groundAt });
+        const top = (from, to) => { let most = -Infinity; for (let k = 0; k < mouth.positions.length; k += 3) { const x = mouth.positions[k] + mouth.at[0]; if (x > from && x < to) most = Math.max(most, mouth.positions[k + 1] + mouth.at[1]); } return most; };
+        const crown = top(-2, 2);
+        expect(crown).toBeGreaterThan(7);
+        for (let x = 4; x < 13; x++) expect(top(x, x + 2)).toBeGreaterThan(crown - 1.2);
+        expect(top(-17, -14)).toBeLessThan(crown - 5);
     });
 
     test('the grove stands beside the road and never on it, and the same way each time', () => {

@@ -2027,6 +2027,9 @@ class WorldEnvironment {
     // The same in steps: the rows' gores, the wall plan and the edge works a row at a time (RoadMesh.sectionSteps).
     // The old section stays drawn until the new one replaces it
     *buildRoadSteps(section, lod) {
+        // (the broken rock's pictures with the leg's first road, not with the first tunnel that is built: there the mouth
+        // stood plain grey until they had come)
+        if (!this.rockAsked && typeof RockMouth !== 'undefined') { this.rockAsked = true; if (this.rawRows().length) RockMouth.loadScan(); }
         // Edge works built before a tile under them arrived are built again when it does (buildTile)
         const missing = new Set();
         // A row of each neighbour either side: read for the bend and the runs, drawn by the neighbour (RoadMesh.section)
