@@ -5727,3 +5727,12 @@ Asked for by the owner, of the lay-by on the Susten hairpin: "make all these par
 - A bike on its side leans until something of it touches the ground beside its tyres (`WorldSights.lies`). It hung on its handlebar before.
 - Found on the way: a house's drive was drawn up to 0.32 m above the paving of the stop, and bikes rode through it up to the axles. A way is laid to the paving near a stop now and not drawn on it (`WorldAccess.meetStops`). Over all 18 legs this changes three drives, all in Haslital. The new test fails on the old code.
 - Tried with the group behind, ahead, far behind and absent, with a skip in every shot (test), in WebGL and WebGPU, and on a real ride. Not measured: frame time at the cuts, a phone. The sounds are not listened to.
+
+## The end of the leg to Lake Brienz told in eight shots (2027-01-02)
+
+- The storyboard was signed off by the owner. The group rides past with the lake behind it; into the car park; the black bike under the walnut; someone on the red boat; the rider asleep in the grass; the leaves over it; the swan; the held view. Shots 1, 2 and 8 are made up and were named so; the rest follows photos of two autumns.
+- New models from `tools/blender/lake.py` in place of the first ones. The place stands about 6 m nearer to the water, with short grass, dark gravel and rocks where a wide sand beach was. All of it is there on the ride too, on the legs to and from Iseltwald.
+- The swan's neck bends down and stretches up, and rings run from its bill over clear shallows (`js/world/lakeprops.js`).
+- Tall vans and campers no longer stand within 46 m of the stop: they hid the lake. Parked cars are drawn whole while a film runs; only four were.
+- No loose boulder lies on a place from the photos any more, on any leg.
+- Tried with the group behind, ahead, far behind and absent, with a skip in every shot (test), in WebGL and WebGPU, and on a real ride. Not measured: frame time at the cuts, a phone. The sounds are not listened to.

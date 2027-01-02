@@ -87,6 +87,18 @@ class StopFilm {
                 { kind: 'lift', s: 3.5, hfov: 50, site: 'innertkirchen', eye: [-1.4, -8.7, 1.35], bearing: 322 },
                 { kind: 'plates', s: 3.5, hfov: 50, site: 'innertkirchen', table: 1, eye: [-0.1, -0.64, 1.17], to: [-0.28, -0.6, 1.14], aim: [-0.2, -0.13, 0.77], glance: [-0.24, -0.1, 0.77] },
                 { kind: 'hold', s: Infinity }
+            ].map(Object.freeze)),
+            // Lake Brienz: the stop of two autumns. The bike under the walnut, the red boat, the sleep in the grass and what
+            // is over it, and the swan. Places are the sight's own, [x, z, up], the lake toward -z
+            'innertkirchen-iseltwald': Object.freeze([
+                { kind: 'road', s: 3.5, hfov: 52, waves: true, lens: 16839, from: 16826, mps: 11, gapM: 9 },
+                { kind: 'bay', s: 3, hfov: 50, still: 0.9 },
+                { kind: 'shade', s: 3.5, hfov: 62, site: 'iseltwald', fine: 'bike02_speed_triple', bike: [6.0, -11.2, -1.45], eye: [4.5, -7.3, 1.1], to: [5.6, -7.1, 1.1], aim: [5.1, -12, 1.15], waves: true },
+                { kind: 'boat', s: 3.5, hfov: 62, site: 'iseltwald', eye: [2.9, -13.1, 1.35], to: [2.7, -13.3, 1.3], aim: [0.3, -14.3, 0.9], waves: true },
+                { kind: 'asleep', s: 3.5, hfov: 50, site: 'iseltwald', eye: [-3.3, -12.4, 0.42], to: [-3.5, -12.8, 0.38], aim: [-4.5, -14.6, 0.3], crickets: true },
+                { kind: 'above', s: 2.5, hfov: 75, site: 'iseltwald', eye: [2.6, -12.4, 0.35], to: [2.6, -12.4, 0.35], aim: [2.9, -11.9, 6] },
+                { kind: 'swan', s: 4, hfov: 44, site: 'iseltwald', eye: [-3.9, -19.5, 0.5], to: [-3.6, -19.9, 0.42], aim: [-2.25, -22.5, 0.5] },
+                { kind: 'hold', s: Infinity }
             ].map(Object.freeze))
         });
     }
@@ -130,6 +142,8 @@ class StopFilm {
         // (its riders' acts, its flowers and their clean-up are the Moments' own)
         this.acts = new Moments(scene, env, game.scene, game.sights);
         this.acts.queue.length = 0;
+        const parked = env.carPark && env.carPark.parked;
+        if (parked) Object.assign(parked, { filmed: true, last: null });
         this.k = -1;
         this.t = 0;
         this.clock = 0;
@@ -182,7 +196,7 @@ class StopFilm {
         if (kind === 'engine') return parked - R.stopS;
         if (kind === 'window' || kind === 'yard') return this.whenLeft(leftM);
         if (kind === 'visor' || kind === 'church') return parked + R.offS;
-        if (['rail', 'valley', 'chat', 'beers', 'ruin', 'lookout', 'thistles', 'thumbs', 'overlook', 'drone', 'rest', 'watch', 'pass', 'outside', 'cat', 'lift', 'plates', 'hold'].includes(kind)) return scene.allParkedS + StopScene.GET_OFF_S + 0.05;
+        if (['rail', 'valley', 'chat', 'beers', 'ruin', 'lookout', 'thistles', 'thumbs', 'overlook', 'drone', 'rest', 'watch', 'pass', 'outside', 'cat', 'lift', 'plates', 'shade', 'boat', 'asleep', 'above', 'swan', 'hold'].includes(kind)) return scene.allParkedS + StopScene.GET_OFF_S + 0.05;
         return 0;
     }
 
@@ -323,6 +337,10 @@ class StopFilm {
     // The scene is gone: what was hung on the bikes comes off
     dispose() {
         this.end();
+        const parked = this.env.carPark && this.env.carPark.parked;
+        if (parked) Object.assign(parked, { filmed: false, last: null });
+        if (this.crown) { this.crown.geometry.dispose(); this.crown.material.dispose(); this.crown.dispose(); this.crown = null; }
+        if (this.shallows) { this.shallows.userData.free(); this.shallows = null; }
         for (const part of this.parts) { if (part.parent) part.parent.remove(part); part.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); }
         this.parts = [];
         this.gone = true;
@@ -388,6 +406,7 @@ class StopFilm {
 
     // By the road ahead of the player, a long lens low over the verge: the group comes round the bend toward it
     road(row) {
+        if (row.from) return this.along(row);
         const { scene } = this, way = this.me.way, from = this.riderAt(scene.playerIndex, scene.rideT), to = this.riderAt(scene.playerIndex, scene.rideT + row.s);
         for (const [past, side] of [[14, -2.6], [14, 2.6], [20, -2.6], [20, 2.6], [9, -2.4], [9, 2.4], [14, -4], [14, 4]]) {
             const p = EndShot.wayAt(way, Math.min(way.length, to.m + past), {}), eye = StopFilm.at({ ...p, h: p.h }, [0, side, 0.75]);
@@ -402,6 +421,24 @@ class StopFilm {
             };
         }
         return null;
+    }
+
+    // Beside the road a little before the stop (`lens`, its s), where what the leg comes to shows across it: the group goes
+    // by, and the lens turns with the player for half of the way
+    along(row) {
+        const at = this.env.route.sample(row.lens, {}), side = at.width / 2 + 0.35, x = at.x + Math.cos(at.heading) * side, z = at.z - Math.sin(at.heading) * side, y = this.groundY(x, z);
+        // (the land may fall away from the road's edge there, but may not stand over the lens)
+        if (!(y < at.y + 1)) return null;
+        const group = this.convoy(row), eye = { x, y: Math.max(y, at.y) + 1.35, z }, over = at.heading - Math.PI / 2;
+        return {
+            away: true,
+            at: (t) => {
+                group.put(t);
+                const p = this.groupOf(this.me).position, h = Math.atan2(p.x - x, p.z - z), turn = Math.atan2(Math.sin(h - over), Math.cos(h - over)), a = over + Math.max(-0.5, Math.min(0.42, turn * 0.5));
+                return this.aim({ ...eye }, { x: x + 20 * Math.sin(a), y: eye.y + 1.1, z: z + 20 * Math.cos(a) }, row.hfov);
+            },
+            end: () => group.back()
+        };
     }
 
     // Low beside the front wheel, moving with the bike
@@ -995,10 +1032,10 @@ class StopFilm {
     convoy({ from, mps, gapM }, most = Infinity) {
         const { scene, me, env } = this, { route } = env, list = [me, ...scene.riders.filter(r => r !== me)].slice(0, most), at = {}, a = {}, b = {};
         const kept = list.map((r) => {
-            const group = this.groupOf(r), was = [group.position.clone(), group.rotation.clone(), r.stood];
+            const group = this.groupOf(r), was = [group.position.clone(), group.rotation.clone(), r.stood, r.waits];
             // (`waits`: the scene would stand it beside its bike again on the next frame)
             r.waits = true;
-            StopScene.seat(r);
+            if (r.stood || r.kept) StopScene.seat(r);
             r.stood = false;
             if (r.stand) r.stand.visible = false;
             return was;
@@ -1029,12 +1066,12 @@ class StopFilm {
                 this.riding = null;
                 this.lit(false);
                 list.forEach((r, k) => {
-                    const group = this.groupOf(r), [place, turn, stood] = kept[k];
+                    const group = this.groupOf(r), [place, turn, stood, waits] = kept[k];
                     group.position.copy(place);
                     group.rotation.copy(turn);
                     group.updateMatrixWorld(true);
                     if (r.stand) r.stand.visible = true;
-                    r.waits = false;
+                    r.waits = !stood && waits;
                     if (stood) r.stood = StopScene.stand(r, (x, z) => env.ground.groundY(x, z, null));
                 });
             }
@@ -1202,11 +1239,12 @@ class StopFilm {
         };
     }
 
-    // The cat of the house, on its feet on the forecourt: it looks up at the lens, and then past it
-    cat(row) {
-        const site = WorldSights.SITES[row.site], group = this.sight(site), still = group && group.children.find(m => m.name === 'sight:cat');
+    // A piece of a sight as a mesh of the film's own, whose corners a shot may move: { mesh, geometry, was the file's corners
+    // and normals, group, end }; or null while the sight is not there
+    ownPiece(site, name) {
+        const group = this.sight(site), still = group && group.children.find(m => m.name === `sight:${name}`);
         if (!still) return null;
-        const show = this.without(site, 'cat'), geometry = still.geometry.clone(), mesh = new THREE.Mesh(geometry, still.material), P = geometry.attributes.position, N = geometry.attributes.normal;
+        const show = this.without(site, name), geometry = still.geometry.clone(), mesh = new THREE.Mesh(geometry, still.material), P = geometry.attributes.position, N = geometry.attributes.normal;
         // (the file's corners are whole steps of a millimetre: the turned ones are not)
         const was = { at: new Float32Array(P.count * 3), normal: new Float32Array(P.count * 3) };
         for (let i = 0; i < P.count; i++) { was.at.set([P.getX(i), P.getY(i), P.getZ(i)], i * 3); was.normal.set([N.getX(i), N.getY(i), N.getZ(i)], i * 3); }
@@ -1215,12 +1253,20 @@ class StopFilm {
         const at = new THREE.Matrix4();
         still.getMatrixAt(0, at);
         at.decompose(mesh.position, mesh.quaternion, mesh.scale);
-        mesh.name = 'film-cat';
+        mesh.name = `film-${name}`;
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.frustumCulled = false;
         mesh.userData.skipCulling = true;
         group.add(mesh);
         mesh.updateWorldMatrix(true, false);
+        return { mesh, geometry, was, group, end: () => { group.remove(mesh); geometry.dispose(); show(); } };
+    }
+
+    // The cat of the house, on its feet on the forecourt: it looks up at the lens, and then past it
+    cat(row) {
+        const site = WorldSights.SITES[row.site], own = this.ownPiece(site, 'cat');
+        if (!own) return null;
+        const { mesh, geometry, was } = own;
         const [from, to, aim] = [row.eye, row.to, row.aim].map(p => this.spot(site, p)), eye = new THREE.Vector3();
         return {
             at: (t, share) => {
@@ -1233,7 +1279,120 @@ class StopFilm {
                 if (t >= 1.15) this.once('miaow', () => this.sound('miaow'));
                 return camera;
             },
-            end: () => { group.remove(mesh); geometry.dispose(); show(); }
+            end: () => own.end()
+        };
+    }
+
+    // ---- the lake's edge at the end of leg 7 ----
+
+    // The walnut in full leaf, for the shots under it: the leaves are made once, and hang there for as long as a shot asks.
+    // Returns { step, end }
+    inLeaf(site) {
+        const group = this.sight(site), far = group && group.children.find(m => m.name === 'sight:walnut_leaves');
+        if (!far) return null;
+        if (!this.crown) {
+            this.crown = LakeProps.crown(far);
+            const at = new THREE.Matrix4();
+            far.getMatrixAt(0, at);
+            at.decompose(this.crown.position, this.crown.quaternion, this.crown.scale);
+            this.crown.scale.setScalar(1);
+        }
+        const show = this.without(site, 'walnut_leaves'), { crown } = this;
+        group.add(crown);
+        return { step: crown.userData.step, end: () => { group.remove(crown); show(); } };
+    }
+
+    // The way a shot of a place goes: the eye from `eye` to `to`, what it looks at from `aim` to `glance`, each a place of
+    // the sight's own
+    glide(row) {
+        const site = WorldSights.SITES[row.site], [from, to, aim, end] = [row.eye, row.to, row.aim, row.glance || row.aim].map(p => this.spot(site, p));
+        return share => { const k = Moments.ease(share); return this.aim(StopFilm.between(from, to, k), StopFilm.between(aim, end, k), row.hfov); };
+    }
+
+    // The black bike in the shade beside the trunk: the lens goes past it over the grass, at the height of its tank
+    shade(row) {
+        const site = WorldSights.SITES[row.site], mesh = this.fines.get(row.fine), tree = mesh && this.inLeaf(site);
+        if (!tree) return null;
+        const group = this.sight(site), [x, z, turn] = row.bike, place = { ...this.spot(site, [x, z, 0]), h: site.yaw + turn }, half = 0.68;
+        const front = StopFilm.at(place, [half, 0, 0]), rear = StopFilm.at(place, [-half, 0, 0]), dy = this.groundY(front.x, front.z) - this.groundY(rear.x, rear.z);
+        mesh.position.set(place.x, (this.groundY(front.x, front.z) + this.groundY(rear.x, rear.z)) / 2, place.z).sub(group.position);
+        mesh.rotation.set(-Math.atan2(dy, 2 * half), place.h, 0, 'YXZ');
+        group.add(mesh);
+        this.ticks = [0.3, 1.1, 2.3].map(s => this.scene.rideT + s);
+        const way = this.glide(row);
+        return { at: (t, share) => { tree.step(t); return way(share); }, end: () => { group.remove(mesh); tree.end(); } };
+    }
+
+    // Somebody on the red boat, looking out over the lake
+    boat(row) {
+        const site = WorldSights.SITES[row.site], tree = this.inLeaf(site), own = tree && this.ownPiece(site, 'onlooker');
+        if (!own) { if (tree) tree.end(); return null; }
+        const way = this.glide(row), seat = own.mesh.quaternion.clone(), lean = new THREE.Quaternion(), axis = new THREE.Vector3(1, 0, 0);
+        return {
+            at: (t, share) => {
+                tree.step(t + 4);
+                // (a breath, and the weight goes a little to the back)
+                own.mesh.quaternion.copy(seat).multiply(lean.setFromAxisAngle(axis, 0.006 * Math.sin(t * 1.9) - 0.012 * Moments.ease(share)));
+                if (t >= 0.9) this.once('horn', () => this.lasting('playHorn', 2));
+                return way(share);
+            },
+            end: () => { own.end(); tree.end(); }
+        };
+    }
+
+    // The rider asleep in the grass: the chest goes up and down
+    asleep(row) {
+        const site = WorldSights.SITES[row.site], own = this.ownPiece(site, 'napper');
+        if (!own) return null;
+        const way = this.glide(row);
+        return {
+            at: (t, share) => {
+                LakeProps.breathe(own.geometry, own.was, [0, 0.2, 0.28], 0.5 - 0.5 * Math.cos(Math.min(1, t / row.s) * Math.PI * 2));
+                this.once('breath', () => this.lasting('playBreath', row.s));
+                return way(share);
+            },
+            end: () => own.end()
+        };
+    }
+
+    // Out of its eyes: straight up through the leaves, the sun between them
+    above(row) {
+        const site = WorldSights.SITES[row.site], tree = this.inLeaf(site);
+        if (!tree) return null;
+        const way = this.glide(row);
+        return { at: (t, share) => { tree.step(t + 9); return { ...way(share), roll: 0.03 * Math.sin(t * 0.8) }; }, end: () => tree.end() };
+    }
+
+    // The swan by the shore: its bill goes down to the water, comes up with drops falling from it, and the neck stretches
+    // straight up. Rings run out from where it drank
+    swan(row) {
+        const site = WorldSights.SITES[row.site], own = this.ownPiece(site, 'swan');
+        if (!own) return null;
+        if (!this.shallows) this.shallows = LakeProps.shallows();
+        const { mesh, group } = own, water = this.shallows, held = LakeProps.hold(own.was), L = LakeProps, way = this.glide(row), rest = mesh.position.clone().add(new THREE.Vector3(0, 0.05, 0)), bill = new THREE.Vector3(), turn = mesh.quaternion.clone();
+        // (the lake is drawn a little over the land's own height there)
+        water.position.copy(rest);
+        water.rotation.y = site.yaw;
+        water.updateMatrix();
+        const into = new THREE.Matrix4().compose(water.position, water.quaternion, water.scale).invert(), dips = [1.05, 1.5], drops = [1.85, 2.0, 2.2, 2.45, 2.8];
+        let at = 0;
+        // (the ripples of its own feet, there before the cut)
+        for (const t of [-1.4, -0.7]) water.userData.ring(0.1, 0.1, t, 0.5);
+        group.add(water);
+        return {
+            at: (t, share) => {
+                const down = L.smooth(0.15, 1.05, t), up = L.smooth(1.5, 2.5, t), [y, z] = up > 0 ? L.bend(own.geometry, own.was, held, L.DOWN, L.TALL, up) : L.bend(own.geometry, own.was, held, L.restShape, L.DOWN, down);
+                mesh.position.set(rest.x, rest.y + 0.005 * Math.sin(t * 2.4) - 0.01 * down * (1 - up), rest.z);
+                bill.set(0, y, z).applyQuaternion(turn).add(mesh.position).applyMatrix4(into);
+                for (const s of dips) if (at < s && t >= s) water.userData.ring(bill.x, bill.z, t, 1.2);
+                for (const [k, s] of drops.entries()) if (at < s && t >= s) water.userData.ring(bill.x + 0.05 * Math.sin(k * 5), bill.z + 0.05 * Math.cos(k * 3), t, 0.45);
+                at = t;
+                water.userData.step(t);
+                if (t >= 1.05) this.once('dip', () => this.lasting('playDrops', 1));
+                if (t >= 2.5) this.once('hiss', () => this.lasting('playHiss', 1));
+                return way(share);
+            },
+            end: () => { group.remove(water); own.end(); }
         };
     }
 
@@ -1436,15 +1595,17 @@ class StopFilm {
             if (k === scene.playerIndex && u >= 1) this.once('stand', () => this.sound('stand'));
         });
         if (this.engineOff) this.once('hot', () => { this.lampOff(); this.ticks = this.me.bike.pedals ? [] : [0.5, 0.95, 1.7, 2.2, 3.1].map(s => this.scene.rideT + s); });
-        if (this.ticks && this.ticks.length && (this.held || this.row.kind !== 'engine' && this.row.kind !== 'visor' && this.row.kind !== 'church' && this.row.kind !== 'rest' && this.row.kind !== 'fallen')) this.ticks.length = 0;
+        if (this.ticks && this.ticks.length && (this.held || !['engine', 'visor', 'church', 'rest', 'fallen', 'shade'].includes(this.row.kind))) this.ticks.length = 0;
         while (this.ticks && this.ticks.length && scene.rideT >= this.ticks[0]) { this.ticks.shift(); this.sound('tick'); }
         // The air once the last engine is off, and the cows far down the valley
-        const open = this.row && { rail: 0.5, chat: 0.5, beers: 0.5, ruin: 1, lookout: 1, valley: 1, drone: 1, rest: 1, watch: 1, pass: 0.6, fallen: 0.5, outside: 0.3, cat: 0.3, lift: 0.5, plates: 0.2, hold: 1 }[this.row.kind];
+        const open = this.row && { rail: 0.5, chat: 0.5, beers: 0.5, ruin: 1, lookout: 1, valley: 1, drone: 1, rest: 1, watch: 1, pass: 0.6, fallen: 0.5, outside: 0.3, cat: 0.3, lift: 0.5, plates: 0.2, shade: 1, boat: 0.7, asleep: 0.4, above: 1, swan: 0.3, hold: 1 }[this.row.kind];
         this.breeze(open || (this.engineOff ? 0.3 : 0));
         // (`bell`: the church of the village, across the fields)
         if (this.row && this.row.bell) for (const [k, at] of [0.4, 2].entries()) if (this.t >= at) this.once(`far${k}`, () => this.sound('church', 0.3));
+        const waves = this.list.some(row => row.waves);
+        if (this.row && (this.row.waves || (waves && this.row.kind === 'hold'))) this.once(`waves${this.k}`, () => this.lasting('playWaves', Math.min(this.row.s, 8)));
         if (this.row && this.row.crickets) this.once('crickets', () => this.lasting('playCrickets', this.row.s));
-        if (this.row && this.row.kind === 'hold' && this.list.some(row => row.crickets)) this.once('train', () => this.lasting('playFarTrain', 9));
+        if (this.row && this.row.kind === 'hold' && !waves && this.list.some(row => row.crickets)) this.once('train', () => this.lasting('playFarTrain', 9));
         if (open === 1 && (['lookout', 'rest', 'watch'].includes(this.row.kind) || this.list.some(row => row.kind === 'valley'))) {
             this.bell = (this.bell === undefined ? 0.5 : this.bell) - dt;
             if (this.bell <= 0) { this.beat = ((this.beat || 0) * 7 + 3) % 11; this.bell = 0.35 + 0.17 * this.beat; this.sound('bell', this.beat / 11); }

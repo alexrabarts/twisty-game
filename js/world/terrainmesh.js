@@ -589,7 +589,8 @@ if ( vClump < 0.998 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.
     //   riseM    and how far over the water (all of it to the first, none past the second): a bank is no beach
     //   level    a lake is water this level (m) for `span` nodes each way, one in `count` of them at the least: a river
     //            falls, and has its own gravel (Streams)
-    static get SHORE() { return { reachM: 13, riseM: [0.7, 2.4], level: 0.12, span: 5, count: 14 }; }
+    //   green    where the bank is a meadow down to a laid edge of rocks: [x, z, all of it within (m), none past (m)]
+    static get SHORE() { return { reachM: 13, riseM: [0.7, 2.4], level: 0.12, span: 5, count: 14, green: [[-41397, -11752, 17, 27]] }; }
 
     // How much each of a mesh's vertices is shore, 0 to 1, or null where the tile has no lake. It shares `scrub` with the
     // alders: these stand over SCRUB_FROM_Y, a shore under it (LandShade tells them by height), so it takes no attribute
@@ -611,6 +612,7 @@ if ( vClump < 0.998 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.
                 if (d >= S.reachM + cell || rise >= S.riseM[1]) continue;
                 best = Math.max(best, Math.min(1, (S.reachM + cell - d) / S.reachM) * (1 - Math.max(0, rise - S.riseM[0]) / (S.riseM[1] - S.riseM[0])));
             }
+            for (const [gx, gz, all, none] of best ? S.green : []) { const d = Math.hypot(positions[v * 3] - gx, positions[v * 3 + 2] - gz); best *= Math.max(0, Math.min(1, (d - all) / (none - all))); }
             if (best > shares[v]) shares[v] = best;
         }
         return shares;
@@ -643,6 +645,9 @@ if ( vClump < 0.998 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.
         held.set(tile, { tiles: near.tiles, lake: any ? lake : null });
         return any ? lake : null;
     }
+
+    // Whether (x, z) is on one of the green banks
+    static greenBank(x, z) { return TerrainMesh.SHORE.green.some(([gx, gz, , none]) => Math.hypot(x - gx, z - gz) < none); }
 
     // The shore's share at one place, from the land's own nodes: no tuft and no flower stands in the sand
     static shoreAt(tile, cover, x, y, z) {

@@ -21,7 +21,7 @@ const StopScene = {
     seat(r) { r.bike.rider.position.copy(r.kept.position); r.bike.rider.quaternion.copy(r.kept.quaternion); r.stood = false; }
 };
 const WorldSights = new Function('THREE', 'const Vehicle = { LEFT: 1, RIGHT: -1 };\n' + loadScript('world/sights.js') + '\nreturn WorldSights;')(THREE);
-const { StopFilm } = new Function('THREE', 'EndShot', 'StopScene', 'WorldSights', `const StopArea = { UP_M: 0.03, EDGE: [0.9, 0.35] }, Vehicle = { LEFT: 1, RIGHT: -1 };\n${loadScript('world/moments.js')}\n${loadScript('world/filmprops.js')}\n${loadScript('world/lunchprops.js')}\n${loadScript('world/stopfilm.js')}\nreturn { StopFilm };`)(THREE, EndShot, StopScene, WorldSights);
+const { StopFilm, LakeProps } = new Function('THREE', 'EndShot', 'StopScene', 'WorldSights', `const StopArea = { UP_M: 0.03, EDGE: [0.9, 0.35] }, Vehicle = { LEFT: 1, RIGHT: -1 };\n${loadScript('world/moments.js')}\n${loadScript('world/filmprops.js')}\n${loadScript('world/lunchprops.js')}\n${loadScript('world/lakeprops.js')}\n${loadScript('world/stopfilm.js')}\nreturn { StopFilm, LakeProps };`)(THREE, EndShot, StopScene, WorldSights);
 const ID = 'airolo-lookout', LIST = StopFilm.LIST[ID];
 
 function rider(k) {
@@ -494,6 +494,120 @@ describe('the film of Innertkirchen', () => {
         expect(state(all)).toEqual(before);
         all.film.dispose();
         expect(all.freed.sort()).toEqual(['bike07_mt09_black', 'bike10_tiger900']);
+    });
+});
+
+describe('the film of Lake Brienz', () => {
+    const PLACE = 'innertkirchen-iseltwald', ROWS = StopFilm.LIST[PLACE], SITE = WorldSights.SITES.iseltwald;
+    // A straight road toward +z at the s of the first shot
+    const route = { sample: (s, out) => Object.assign(out, { x: 100, y: 0, z: s - 16800, heading: 0, width: 7 }) };
+    async function place({ there = true, fine = true, mates = 3 } = {}) {
+        const body = () => new THREE.MeshStandardMaterial(), freed = [];
+        globalThis.BikeModels = { fine: async (id) => {
+            if (!fine) throw new Error('offline');
+            const bike = new THREE.Group();
+            bike.userData.free = () => freed.push(id);
+            return bike;
+        } };
+        const all = set({ config: { id: PLACE }, streamer: { alsoReady: () => true }, group: new THREE.Group(), route });
+        for (const name of ['Waves', 'Horn', 'Breath', 'Drops', 'Hiss']) all.game.soundManager[`play${name}`] = () => all.heard.push(name.toLowerCase());
+        const group = new THREE.Group();
+        group.position.set(SITE.x, 0, SITE.z);
+        if (there) for (const [node, x, z, turn] of SITE.pieces) {
+            const box = new THREE.BoxGeometry(0.15, 0.9, 0.9, 1, 9, 9).toNonIndexed().translate(0, 0.3, -0.3);
+            box.setAttribute('color', new THREE.BufferAttribute(new Float32Array(box.attributes.position.count * 3).fill(0.2), 3));
+            const mesh = new THREE.InstancedMesh(box, body(), 1);
+            mesh.setMatrixAt(0, new THREE.Matrix4().makeRotationY(SITE.yaw + turn).setPosition(x, 0, z));
+            mesh.name = `sight:${node}`;
+            group.add(mesh);
+        }
+        all.game.sights = { sites: [SITE], groups: [group] };
+        all.riders.length = mates + 1;
+        all.scene.allParkedS = parkedAt(mates);
+        all.freed = freed;
+        all.env.carPark = { parked: { last: 1 } };
+        all.film = StopFilm.begin(all.scene, all.env, all.game);
+        for (let k = 0; k < 6; k++) await Promise.resolve();
+        delete globalThis.BikeModels;
+        return all;
+    }
+    const state = ({ game, riders, env }) => ({
+        sight: game.sights.groups.map(g => g.children.map(m => [m.name, m.visible, ...(m.instanceMatrix ? m.instanceMatrix.array : [])].join()).sort()), made: env.group.children.length,
+        bikes: riders.map(r => [r.bike.group.position.x, r.bike.group.position.z, r.bike.group.rotation.y, r.bike.rider.visible])
+    });
+    const START = ROWS.map((_, i) => ROWS.slice(0, i).reduce((n, r) => n + r.s, 0));
+
+    test('its eight shots come in order with their sounds', async () => {
+        const all = await place(), seen = [], missed = [];
+        play(all, 30, (cam) => {
+            const { film } = all, at = film.list.indexOf(film.row);
+            if (seen.at(-1) !== at) seen.push(at);
+            if (film.missed) missed.push(film.row.kind);
+            expect([cam.eye.x, cam.eye.y, cam.eye.z, cam.yaw, cam.pitch].every(Number.isFinite)).toBe(true);
+        });
+        expect(missed).toEqual([]);
+        expect(seen).toEqual(ROWS.map((row, k) => k));
+        expect(ROWS.map(row => row.kind)).toEqual(['road', 'bay', 'shade', 'boat', 'asleep', 'above', 'swan', 'hold']);
+        for (const name of ['waves', 'tick', 'horn', 'crickets', 'breath', 'drops', 'hiss']) expect(all.heard).toContain(name);
+    });
+
+    test('where the place at the lake or the bike\'s file is missing, the rest is shown', async () => {
+        for (const [want, left] of [[{ there: false }, ['shade', 'boat', 'asleep', 'above', 'swan']], [{ fine: false }, ['shade']], [{ mates: 0 }, []]]) {
+            const warn = console.warn;
+            console.warn = () => {};
+            const all = await place(want), shown = new Set();
+            console.warn = warn;
+            play(all, 30, () => { if (!all.film.missed) shown.add(all.film.row.kind); });
+            expect([...shown]).toEqual(ROWS.map(row => row.kind).filter(kind => !left.includes(kind)));
+        }
+    });
+
+    test('the cars of the car park are whole for the film, and go back to what a ride draws', async () => {
+        const all = await place();
+        expect(all.env.carPark.parked.filmed).toBe(true);
+        all.film.end();
+        all.film.dispose();
+        expect(all.env.carPark.parked.filmed).toBe(false);
+    });
+
+    for (const [i, row] of ROWS.entries()) test(`a skip in shot ${i + 1}, ${row.kind}, leaves nothing behind`, async () => {
+        const all = await place(), before = state(all);
+        play(all, START[i] + 1.2);
+        expect(all.film.list.indexOf(all.film.row)).toBe(i);
+        all.film.end();
+        expect([all.film.held, all.film.land, all.film.there, all.riders.some(r => r.waits)]).toEqual([true, null, null, false]);
+        expect(state(all)).toEqual(before);
+        all.film.dispose();
+        expect(all.freed).toEqual(['bike02_speed_triple']);
+    });
+});
+
+describe('the swan\'s neck', () => {
+    const L = LakeProps;
+    test('ends where the model\'s does at rest, touches the water bent down, and stands over itself stretched up', () => {
+        const end = (a, b, u) => L.line(a, b, u).at(-1);
+        expect(L.line(L.restShape, L.DOWN, 0).at(-1)).toEqual(L.line(L.restShape, L.restShape, 0).at(-1));
+        expect(end(L.restShape, L.DOWN, 1)[0]).toBeLessThan(0);
+        expect(end(L.restShape, L.DOWN, 1)[0]).toBeGreaterThan(-0.12);
+        const top = knots => Math.max(...L.line(knots, knots, 0).map(p => p[0]));
+        expect(top(L.TALL)).toBeGreaterThan(top(L.restShape) + 0.05);
+    });
+
+    test('keeps the thickness of the neck and the shape of the head through the whole movement', () => {
+        const rest = L.line(L.restShape, L.restShape, 0), at = [], normal = [];
+        for (const k of [60, 100, 140, 170]) for (const over of [-0.03, 0.03]) { const [y, z, a] = rest[k]; at.push(0, y + over * Math.cos(a), z + over * Math.sin(a)); normal.push(0, Math.cos(a), Math.sin(a)); }
+        const was = { at: new Float32Array(at), normal: new Float32Array(normal) }, held = L.hold(was), geometry = new THREE.BufferGeometry();
+        expect(held.every(Boolean)).toBe(true);
+        geometry.setAttribute('position', new THREE.BufferAttribute(was.at.slice(), 3));
+        geometry.setAttribute('normal', new THREE.BufferAttribute(was.normal.slice(), 3));
+        const P = geometry.attributes.position, far = (a, b) => Math.hypot(P.getY(a) - P.getY(b), P.getZ(a) - P.getZ(b)), long = far(4, 6);
+        L.bend(geometry, was, held, L.restShape, L.DOWN, 0);
+        for (let i = 0; i < at.length; i++) expect(P.array[i]).toBeCloseTo(at[i], 2);
+        for (const u of [0.3, 0.7, 1]) {
+            L.bend(geometry, was, held, L.restShape, L.DOWN, u);
+            for (let i = 0; i < 8; i += 2) expect(far(i, i + 1)).toBeCloseTo(0.06, 2);
+            expect(far(4, 6)).toBeCloseTo(long, 1);
+        }
     });
 });
 

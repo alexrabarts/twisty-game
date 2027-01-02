@@ -387,6 +387,12 @@ reflectedLight.indirectDiffuse *= uIndirect;
         return env.lawns.some(r => Scenery.inRect(r, x, z));
     },
 
+    // Whether the grass at (x, z) is trodden: on a stand by the road, or where people sit at a place from the photos
+    trodden(env, x, z) {
+        if (env.shorts === undefined) env.shorts = typeof WorldSights === 'undefined' || !env.config ? [] : WorldSights.shortOf(env.config.id);
+        return (typeof Stands !== 'undefined' && Stands.holds(x, z)) || env.shorts.some(r => Scenery.inRect(r, x, z));
+    },
+
     // Whether a wall is drawn through the land's triangles round (x, z): the 8 m cell there is one the walls cut
     // (TerrainMesh.drawnAt reads the same records)
     walled(mesh, x, z) {
@@ -424,6 +430,8 @@ reflectedLight.indirectDiffuse *= uIndirect;
         let marked = false;
         for (const k of [j * n + i, j * n + i + 1, (j + 1) * n + i, (j + 1) * n + i + 1]) {
             const zone = zones[k];
+            // (but the grass of a green bank goes on to the laid rocks at its foot)
+            if (zone === Z.water && TerrainMesh.greenBank(x, z) && TerrainMesh.drawnAt(held.mesh, x, z) > tile.heights[k] + 0.12) continue;
             if (zone === Z.water || (zone === Z.wall && !bank)) return null;
             if (zone === Z.wall) marked = true;
         }
