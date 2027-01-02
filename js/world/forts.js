@@ -222,7 +222,7 @@ void main() {`)
     // Each frame: placed once the land is in near the bike, shown within REACH_M
     update(position, also = null) {
         if (!this.sites.length || !position) return;
-        const near = this.sites.some(site => [position, also].some(p => p && Math.hypot(site.x - p.x, site.z - p.z) < WorldForts.REACH_M));
+        const near = this.sites.some(site => [position, also, also && also.next].some(p => p && Math.hypot(site.x - p.x, site.z - p.z) < WorldForts.REACH_M));
         if (near && !this.placed) this.place();
         ModelFade.show(this.group, near && this.placed);
     }

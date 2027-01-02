@@ -130,6 +130,9 @@ function riderCheck() {
     const place = g.garagePlace;
     if (!place || !place.shown || !place.env.group.visible) problems.push('the place is not drawn round the rider');
     if (g.showcaseExtras.some(o => o.visible)) problems.push('the plain stand is drawn in the place');
+    // (a car chosen over the bike has no rider's outfit and no two tyres in line: its own wheels are its model's)
+    if (bike.isCar) return tour.getSelectedCar(rider.id) ? problems : [...problems, 'a car is on the stage and none is chosen'];
+    if (tour.getSelectedCar(rider.id)) problems.push(`the car ${tour.getSelectedCar(rider.id)} is chosen and a bike is on the stage`);
     if (tour.riderTierFor(rider.id) === 'lit') {
         if (bike.model !== tour.getSelectedBike(rider.id)) problems.push(`the stage's bike is ${bike.model}, the chosen ${tour.getSelectedBike(rider.id)}`);
         const outfit = tour.getSelectedOutfit(rider.id);

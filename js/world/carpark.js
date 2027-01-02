@@ -69,6 +69,7 @@ class CarPark {
                 yard: true, parked: [{ kind: 'crossover', x: -13522.3, z: -11211.4, bearing: 196, color: 0x17191c }, { kind: 'camper', x: -13501.6, z: -11204.6, bearing: 207, color: 0xf2f0ea }, { kind: 'flatsix84', x: -13497.4, z: -11203, bearing: 204, color: 0xefede6 }, { kind: 'hatch05', x: -13487.9, z: -11198.3, bearing: 207, color: 0xc0c4c8 }]
             },
             'susten-hairpin-rim': { yard: true },
+            'susten-loop-yard': { yard: true },
             // The helicopters' yard before the old bunker: bare concrete with no bay, no bin and no railing on it
             'disentis-bunker-end': { yard: true, surface: 'concrete' }
         };
@@ -850,8 +851,10 @@ float cpNoise(vec2 p) {
     }
 
     // Each frame's bike position: the vehicles' levels of detail
-    update(position) {
-        if (this.parked) this.parked.update(position);
+    // (`there`: another place than the bike's, a film's camera's. `cut`: the picture has just turned to it or back, and
+    // what stands there is drawn at once, without a fade)
+    update(position, there = false, cut = false) {
+        if (this.parked) this.parked.update(position, there, cut);
     }
 
     // The triangles drawn now: the paint, the props and the vehicles shown
@@ -1258,9 +1261,10 @@ class ParkedCars {
 
     // The levels of detail round the bike: the nearest NEAR_MOST of all kinds within NEAR_M drawn as their models (once
     // their files are in), the next MID_MOST within MID_M as their light models, the rest within FAR_M as low ones
-    update(position) {
-        // (`eye`, where a picture tool sets it, stands in for the bike: tools/carpark-look.js)
-        if (this.eye) position = this.eye;
+    update(position, there = false, cut = false) {
+        // (`eye`, where the stop's held view or a picture tool sets it, stands in for the bike: tools/carpark-look.js. Not for
+        // a film's camera at another place, `there`)
+        if (this.eye && !there) position = this.eye;
         if (!this.group || !position) return;
         if (this.last && Math.hypot(position.x - this.last.x, position.z - this.last.z) < ParkedCars.STEP_M) return;
         this.last = { x: position.x, z: position.z };
@@ -1282,7 +1286,7 @@ class ParkedCars {
         const midSet = new Set(next.sort((a, b) => a.d - b.d).slice(0, ParkedCars.MID_MOST));
         this.levels.begin();
         for (const list of byKind.values()) for (const e of list) this.levels.want(e.v, nearSet.has(e) ? 'near' : midSet.has(e) ? 'mid' : 'far');
-        this.levels.settle();
+        this.levels.settle(cut);
     }
 
     // The meshes a vehicle is drawn in at a level

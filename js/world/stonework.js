@@ -174,9 +174,57 @@ radiance *= ${Stonework.SHEEN};
     static get WET_GLSL() { return `diffuseColor.rgb *= mix(1.0, ${Stonework.WET_TONE}, uStoneWet);`; }
     static get NORMAL_GLSL() { return 'normal = normalize(normal + (viewMatrix * vec4(stoneBend, 0.0)).xyz);'; }
 
+    // A wall of rubble in mortar, as it stands round the bends under the Susten: dark split stones of any outline, each its
+    // own grey, in raised pale joints. Its uv are metres (u along the wall, v up it); the tile is MORTAR_M of wall
+    static get MORTAR_M() { return 2.4; }
+    static mortared() {
+        if (Stonework.mortar) return Stonework.mortar;
+        const n = 512, cells = 8, hash = (i, j, k) => { const v = Math.sin(((i % cells + cells) % cells) * 127.1 + ((j % cells + cells) % cells) * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); };
+        const deep = new Float32Array(n * n), color = new Uint8Array(n * n * 4), bump = new Uint8Array(n * n * 4), grain = Stonework.field('granite', n), byte = v => Math.round(Math.min(1, Math.max(0, v)) * 255);
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+            const o = y * n + x, wob = (grain[o * 4 + 3] / 255 - 0.5) * 0.16, px = x / n * cells + wob, py = y / n * cells - wob, i = Math.floor(px), j = Math.floor(py);
+            let one = 9, two = 9, ci = 0, cj = 0;
+            for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
+                const qx = i + a + 0.14 + 0.72 * hash(i + a, j + b, 1), qy = j + b + 0.14 + 0.72 * hash(i + a, j + b, 2), d = Math.hypot((qx - px) * 0.88, qy - py);
+                if (d < one) { two = one; one = d; ci = i + a; cj = j + b; } else if (d < two) two = d;
+            }
+            // (the way to the joint between it and the next stone)
+            const gap = (two - one) / 2, stone = Math.min(1, Math.max(0, (gap - 0.03) / 0.03)), g = grain[o * 4 + 2] / 255 * 2;
+            const own = 0.13 + 0.13 * hash(ci, cj, 3), warm = hash(ci, cj, 4) < 0.22 ? 0.035 : 0, pale = 0.5 + 0.1 * (g - 1);
+            deep[o] = stone * (0.55 + 0.45 * Math.min(1, gap / 0.2)) * (0.7 + 0.5 * grain[o * 4 + 3] / 255) + (1 - stone) * 0.42;
+            const tone = own * (0.55 + 0.45 * g) * 1.25;
+            [tone * 1.02 + warm, tone + warm * 0.4, tone * 0.98].forEach((v, k) => { color[o * 4 + k] = byte(v * stone + pale * [1, 0.985, 0.95][k] * (1 - stone)); });
+            color[o * 4 + 3] = 255;
+        }
+        const step = Stonework.MORTAR_M / n * 2;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+            const o = y * n + x, at = (a, b) => deep[((y + b + n) % n) * n + (x + a + n) % n] * 0.03, dx = -(at(1, 0) - at(-1, 0)) / step, dy = -(at(0, 1) - at(0, -1)) / step, l = Math.hypot(dx, dy, 1);
+            bump[o * 4] = byte(0.5 + 0.5 * dx / l); bump[o * 4 + 1] = byte(0.5 + 0.5 * dy / l); bump[o * 4 + 2] = byte(0.5 + 0.5 / l); bump[o * 4 + 3] = 255;
+        }
+        const make = (data, name, srgb) => {
+            const texture = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+            texture.name = name;
+            texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(1 / Stonework.MORTAR_M, 1 / Stonework.MORTAR_M);
+            texture.magFilter = THREE.LinearFilter;
+            texture.minFilter = THREE.LinearMipmapLinearFilter;
+            texture.generateMipmaps = true;
+            texture.anisotropy = 4;
+            if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
+            texture.needsUpdate = true;
+            return texture;
+        };
+        const material = new THREE.MeshStandardMaterial({ name: 'mortared-rubble', map: make(color, 'stone-mortared', true), normalMap: make(bump, 'stone-mortared-bump', false), roughness: 0.92, metalness: 0, envMapIntensity: Stonework.SHEEN });
+        if (typeof LandShade !== 'undefined') LandShade.haze(material);
+        return (Stonework.mortar = material);
+    }
+
     // A stone that is one block (a marker stone, a gatepost): its own faces, read on the three planes of its own place
-    static hewn() {
-        if (Stonework.block) return Stonework.block;
+    // `laid`: many of them in one mesh about its own middle, each face read along the way it runs (its blocks are turned
+    // every way, and a face that looks along the diagonal would be read down one line of the stone)
+    static hewn(laid = false) {
+        const held = laid ? 'blocks' : 'block';
+        if (Stonework[held]) return Stonework[held];
         const material = new THREE.MeshStandardMaterial({ name: 'hewn-stone', vertexColors: true, roughness: Stonework.ROUGH.face, metalness: 0 });
         material.onBeforeCompile = shader => {
             Stonework.bind(shader);
@@ -199,7 +247,7 @@ radiance *= ${Stonework.SHEEN};
 {
     vec3 n = normalize(vHewnN), a = abs(n);
     // (along the face by the way it looks: a piece turned any way round shows no seam but at its edges)
-    vec2 p = a.y > 0.7 ? vHewnAt.xz : vec2(vHewnAt.x + vHewnAt.z, vHewnAt.y);
+    vec2 p = a.y > 0.7 ? vHewnAt.xz : vec2(${laid ? 'dot(vHewnAt.xz, normalize(vec2(-n.z, n.x) + vec2(1e-5)))' : 'vHewnAt.x + vHewnAt.z'}, vHewnAt.y);
     vec2 dx = dFdx(p), dy = dFdy(p);
     float fine = stoneFine(dx, dy);
     vec4 s = stoneFace(p, vec2(vHewnOwn, fract(vHewnOwn * 13.0)), dx, dy);
@@ -212,9 +260,9 @@ radiance *= ${Stonework.SHEEN};
                 .replace('#include <lights_fragment_maps>', Stonework.LIGHT_GLSL)
                 .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${Stonework.NORMAL_GLSL}`);
         };
-        material.customProgramCacheKey = () => 'hewn-stone-1';
+        material.customProgramCacheKey = () => (laid ? 'hewn-stone-laid-1' : 'hewn-stone-1');
         if (typeof LandShade !== 'undefined') LandShade.haze(material);
-        return (Stonework.block = material);
+        return (Stonework[held] = material);
     }
 }
 

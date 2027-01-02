@@ -4154,6 +4154,7 @@ class Game {
             const land = this.stopScene.film ? this.stopScene.film.land : null;
             if (this.environment && this.environment.isWorld) {
                 this.environment.also = land;
+                this.environment.there = this.stopScene.film ? this.stopScene.film.there : null;
                 const late = land && !this.environment.streamer.alsoReady(StopFilm.RULE.landM);
                 this.environment.update(this.vehicle.position, this.stopScene.stop.s, null, Game.SECTION_BUDGET_MS * (late ? 1.5 : 1), rawDeltaTime);
                 // (the far villages of both places stand before the camera goes from one to the other)
@@ -4988,13 +4989,14 @@ class Game {
         const player = scene.riders[scene.playerIndex], at = frame.riders[scene.playerIndex];
         if (this.soundManager && player && at) {
             const film = scene.film && !scene.skipped ? scene.film : null;
-            if (film ? scene.rideT > scene.allParkedS + 0.5 : player.stood || scene.skipped) this.soundManager.stopEngineSound();
+            if (film ? scene.rideT > scene.allParkedS + 0.5 && !film.riding : player.stood || scene.skipped) this.soundManager.stopEngineSound();
             else if (this.gearbox && dt > 0) {
-                const share = at.speed / Math.max(1, this.vehicle.maxSpeed);
-                const throttle = at.parked ? 0 : 0.25;
+                // (a film may ride on elsewhere: StopFilm.convoy)
+                const on = film && film.riding, share = (on ? on.speed : at.speed) / Math.max(1, this.vehicle.maxSpeed);
+                const throttle = at.parked && !on ? 0 : 0.25;
                 this.gearbox.update(dt, share, throttle, 0);
                 const sound = this.soundFrame(dt, throttle, 0);
-                sound.engineOff = !!film && film.engineOff;
+                sound.engineOff = !!film && film.engineOff && !on;
                 if (film) film.hear(sound);
                 this.soundManager.update(sound);
             }
@@ -5106,7 +5108,7 @@ class Game {
         this.stopScene = null;
         if (scene.moments) scene.moments.end();
         if (scene.film) scene.film.dispose();
-        if (this.environment) this.environment.also = null;
+        if (this.environment) this.environment.also = this.environment.there = null;
         const parked = this.environment && this.environment.carPark && this.environment.carPark.parked;
         if (parked) parked.eye = parked.last = null;
         window.removeEventListener('keydown', scene.view.skip, true);

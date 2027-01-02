@@ -45,7 +45,8 @@ describe('the Susten hairpin', () => {
         for (const [line] of [area('susten-hairpin-rim').stop.works.walls]) for (let k = 1; k < line.length; k++) for (let t = 0; t <= 1; t += 0.1) {
             expect(env.rimWorks.at(line[k - 1][0] + (line[k][0] - line[k - 1][0]) * t, line[k - 1][1] + (line[k][1] - line[k - 1][1]) * t, 0.2)).not.toBeNull();
         }
-        for (const w of env.rimWorks.solids) expect(Math.abs(env.route.project(w.x, w.z, null, {}).lateral) - 5).toBeGreaterThan(0.2);
+        // (the wall of the bend 7 km on, where the road is narrower, is measured from that road's own edge: below)
+        for (const w of env.rimWorks.solids.filter(w => w.label !== 'rubble wall')) expect(Math.abs(env.route.project(w.x, w.z, null, {}).lateral) - 5).toBeGreaterThan(0.2);
     });
 
     test('a mouth in bare rock reaches the land on both sides, and leaves the road its room', () => {
@@ -94,5 +95,48 @@ describe('the Susten hairpin', () => {
         const sites = read();
         expect(read().map(s => [s.x, s.y, s.z, s.scale])).toEqual(sites.map(s => [s.x, s.y, s.z, s.scale]));
         for (const s of sites) for (const a of ['susten-hairpin-park', 'susten-hairpin-rim']) expect(area(a) && area(a).paved(s.x, s.z)).toBe(false);
+    });
+});
+
+// The walled bend 7 km on, as a photo from its yard shows it. Last, as it turns the window's second place to it
+describe('the walled bend', () => {
+    const AT = { x: -15993, z: -12233 };
+    beforeAll(async () => {
+        const p = env.route.sample(S, {});
+        env.also = { x: -13545, z: -11222, next: AT };
+        env.update(p, S, null, Infinity);
+        for (let k = 0; k < 4; k++) { await env.streamer.settle(p, S); env.update(p, S, null, Infinity); }
+    }, 120000);
+
+    test('held as the second place a film shows, its land and its road stand in detail while the bike is at the hairpin', () => {
+        expect(env.streamer.alsoReady(130, AT)).toBe(true);
+        const near = env.streamer.sections.filter(({ bbox }) => game.WorldStreamer.distanceToBox(AT.x, AT.z, bbox) < 130);
+        expect(near.length).toBeGreaterThan(0);
+        for (const { index } of near) expect(env.streamer.roads.get(index).lod).toBe(0);
+    });
+
+    test('its mortared wall is solid all round the bend and keeps off the carriageway', () => {
+        const walls = env.rimWorks.solids.filter(w => w.label === 'rubble wall'), at = {};
+        expect(walls.length).toBeGreaterThan(10);
+        for (const w of walls) { env.route.project(w.x, w.z, null, at); expect(Math.abs(at.lateral) - at.width / 2).toBeGreaterThan(0.1); }
+    });
+
+    test('a bike rides from the road on to the yard with no step', () => {
+        const p = env.route.sample(39625, {}), yard = area('susten-loop-yard'), cos = Math.cos(p.heading), sin = Math.sin(p.heading);
+        let last = null, on = false;
+        for (let r = 2; r <= 12; r += 0.25) {
+            const x = p.x + r * cos, z = p.z - r * sin, y = env.ground.groundY(x, z, null);
+            if (last !== null) expect(Math.abs(y - last)).toBeLessThan(0.1);
+            last = y;
+            on = on || yard.holds(x, z);
+        }
+        expect(on).toBe(true);
+    });
+
+    test('a slope grown over in the aerial picture has no bare blocks: the forest, and the bank above the hairpin', () => {
+        const { groves } = env.data;
+        expect(Grove.wooded(groves, -16050, -12220)).toBe(true);
+        expect(Grove.wooded(groves, -13470, -11230)).toBe(true);
+        expect(Grove.wooded(groves, -13600, -11150)).toBe(false);
     });
 });

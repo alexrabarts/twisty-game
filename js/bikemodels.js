@@ -945,5 +945,30 @@ const BikeModels = (() => {
     return made;
   }
 
-  return { dress, parked, standIn, crew, crewBike, preload, preloadCrew, file, entry, ROAD, MODELS, BIKES, RIDER, RIDER_FAR, LENGTHS, FAR };
+  // A bike standing with nobody on it, for a lens close to it (StopFilm.rest): its own file's first level, on the ground at
+  // its own middle and leaned onto its side stand. The materials are its own, the shapes the file's. A promise of a group
+  function fine(id) {
+    return load(entry(id).file).then(model => apart(() => {
+      const level = model.levels[0], group = new THREE.Group(), lean = new THREE.Group(), made = new Map();
+      const finish = (source) => {
+        if (!made.has(source.name)) made.set(source.name, Object.assign(source.clone(), { vertexColors: true }));
+        return made.get(source.name);
+      };
+      for (const name of level.meshes.keys()) if (name !== "luggage") lean.add(node(level, name, finish));
+      const steel = new THREE.MeshStandardMaterial({ color: 0x2a2b2e, roughness: 0.6, metalness: 0.5 }), side = Vehicle.LEFT;
+      const top = new THREE.Vector3(0.09 * side, 0.3, 0.02), end = new THREE.Vector3(0.26 * side, 0.01, 0.08).applyAxisAngle(new THREE.Vector3(0, 0, 1), STAND_LEAN * side), line = end.clone().sub(top);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, line.length(), 10), steel);
+      leg.position.copy(top).add(end).multiplyScalar(0.5);
+      leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), line.normalize());
+      leg.castShadow = true;
+      lean.add(leg);
+      lean.rotation.z = -STAND_LEAN * side;
+      group.add(lean);
+      group.name = "fine-bike";
+      group.userData.free = () => { for (const material of made.values()) material.dispose(); steel.dispose(); leg.geometry.dispose(); };
+      return group;
+    }));
+  }
+
+  return { dress, parked, fine, standIn, crew, crewBike, preload, preloadCrew, file, entry, ROAD, MODELS, BIKES, RIDER, RIDER_FAR, LENGTHS, FAR };
 })();

@@ -23,7 +23,6 @@ class Moments {
         return Object.freeze({
             'gotthard-north': [selfie, flowers],
             tremola: [flowers],
-            'susten-gadmen': [stretch],
             'gadmen-innertkirchen': [toast, cat],
             'scheidegg-innertkirchen': [cat, toast],
             'innertkirchen-iseltwald': [

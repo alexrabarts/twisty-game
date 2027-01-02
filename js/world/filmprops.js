@@ -26,6 +26,11 @@ class FilmProps {
                 Moments.strip(out, [[x, y - 0.03, z], [x + dx * 0.5, y + high * 0.62, z + dz * 0.5], [x + dx * 2.2, y + high, z + dz * 2.2]], [-Math.sin(a), 0, Math.cos(a)], v => 0.0062 * (1 - v) + 0.0007, v => mix([0.13 + 0.15 * v, 0.17 + 0.1 * v, 0.045], wild(q)));
                 return;
             }
+            if (kind === 'turf') {
+                const k = wild(q + 5), lean = high * (0.3 + 0.9 * wild(q + 41));
+                Moments.strip(out, [[x, y - 0.02, z], [x + Math.cos(a) * lean * 0.4, y + high * 0.7, z + Math.sin(a) * lean * 0.4], [x + Math.cos(a) * lean, y + high, z + Math.sin(a) * lean]], [-Math.sin(a), 0, Math.cos(a)], v => 0.013 * (1 - v) + 0.002, v => mix([0.085 + 0.08 * v, 0.15 + 0.12 * v, 0.03 + 0.02 * v], k));
+                return;
+            }
             const stem = kind === 'thistle' ? 0.0042 : 0.002, green = [0.11, 0.15, 0.055];
             for (const across of [[1, 0, 0], [0, 0, 1]]) Moments.strip(out, [[x, y - 0.03, z], [x + dx * 0.35, y + high * 0.5, z + dz * 0.35], top], across, () => stem, () => green);
             if (kind === 'bell') petals([top[0], top[1] - 0.02, top[2]], 5, 0.02, 0.026, [0.2, 0.15, 0.5]);
@@ -57,10 +62,72 @@ class FilmProps {
     }
 
     // The same, thinner, along the outer edge of a wayside area (StopArea.edge `rim`): grass, and a flower here and there
+    // What the black bike of the photos carries, laid on its model: a bag under a red net on the seat behind, a red
+    // roll over it, and a white stripe with a red line along the tank. Where the tank and the seat are is read off the mesh
+    static tourKit(bike) {
+        const kit = new THREE.Group(), ray = new THREE.Raycaster(), at0 = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0).transformDirection(bike.matrixWorld);
+        const top = (x, z) => { ray.set(bike.localToWorld(at0.set(x, 3, z)), down); const hit = ray.intersectObject(bike, true)[0]; return hit ? bike.worldToLocal(hit.point).y : null; };
+        const lacquer = color => new THREE.MeshStandardMaterial({ color, roughness: 0.35, side: THREE.DoubleSide });
+        const stripe = (x0, x1, z0, z1, color, up) => {
+            const pos = [], n = 26, cols = 3, rows = [];
+            for (let i = 0; i <= n; i++) {
+                const t = i / n, z = z0 + (z1 - z0) * t, slim = Math.min(1, (1 - t) * 1.6 + 0.12), row = [];
+                for (let j = 0; j <= cols; j++) { const x = x0 + (x0 + (x1 - x0) * slim - x0) * j / cols, y = top(x, z); row.push(y === null ? null : [x, y + up, z]); }
+                rows.push(row);
+            }
+            for (let i = 0; i < n; i++) for (let j = 0; j < cols; j++) {
+                const q = [rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]];
+                // (not over an edge: the tank's end, a mirror's stalk)
+                if (q.some(p => !p) || Math.max(...q.map(p => p[1])) - Math.min(...q.map(p => p[1])) > 0.05) continue;
+                pos.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
+            }
+            const shape = new THREE.BufferGeometry();
+            shape.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+            shape.computeVertexNormals();
+            kit.add(new THREE.Mesh(shape, lacquer(color)));
+        };
+        stripe(0.055, 0.1, 0.02, 0.36, 0xd9d9d6, 0.0025);
+        stripe(0.104, 0.118, 0.0, 0.33, 0xb3121a, 0.0025);
+        const seat = top(0, -0.62) ?? 0.86, cloth = (color, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness });
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, 12, 12, 12), cloth(0x121315)), ball = new THREE.Vector3();
+        // (a soft bag: a box with its corners drawn in)
+        const at = bag.geometry.attributes.position, wide = [0.19, 0.15, 0.2];
+        for (let i = 0; i < at.count; i++) { const v = ball.fromBufferAttribute(at, i).normalize().toArray(), s = v.map(c => Math.sign(c) * Math.abs(c) ** 0.45); at.setXYZ(i, s[0] * wide[0] * (1 + 0.05 * Math.sin(v[2] * 9)), s[1] * wide[1] * (1 + 0.05 * Math.sin(v[0] * 8)), s[2] * wide[2]); }
+        bag.geometry.computeVertexNormals();
+        bag.position.set(0, seat + wide[1] - 0.015, -0.66);
+        kit.add(bag);
+        const roll = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.27, 6, 16), cloth(0xb4141b, 0.6));
+        roll.rotation.set(Math.PI / 2, 0, 0.35);
+        roll.position.set(0, seat + 2 * wide[1] + 0.03, -0.64);
+        kit.add(roll);
+        const cord = cloth(0xc2231f, 0.7);
+        for (const k of [-2, -1, 0, 1, 2]) for (const way of [0, 1]) {
+            const path = [], off = k * 0.075;
+            for (let i = 0; i <= 14; i++) {
+                const a = Math.PI * i / 14, c = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.45 * 0.95, h = Math.sin(a) ** 0.45 * 0.97;
+                path.push(way ? new THREE.Vector3(off * 1.1, h * (wide[1] + 0.008), c * (wide[2] + 0.008)) : new THREE.Vector3(c * (wide[0] + 0.01), h * (wide[1] + 0.01), off));
+            }
+            const line = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 24, 0.004, 5), cord.clone());
+            line.position.copy(bag.position);
+            kit.add(line);
+        }
+        cord.dispose();
+        kit.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+        return kit;
+    }
+
     static verge(area) {
         const spots = [], wild = FilmProps.wild, [run, fall] = StopArea.EDGE;
         let q = 0;
-        for (const { a, b, o } of area.rim || []) {
+        // (`turf`: mown grass, thick and green, its edge over the asphalt's)
+        if (area.stop.turf) for (const { a, b, o } of area.rim || []) {
+            const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+            for (let k = 0; k < len * 210; k++, q++) {
+                const t = wild(q), u = 1.1 * wild(q + 50000) ** 0.8 - 0.12 - 0.16 * wild(Math.round((a[0] + (b[0] - a[0]) * t) * 1.3) + Math.round((a[2] + (b[2] - a[2]) * t) * 1.3) * 57), own = wild(q + 90000);
+                spots.push({ x: a[0] + (b[0] - a[0]) * t + o[0] * u - area.stop.x, y: a[1] + (b[1] - a[1]) * t - Math.min(fall, fall * Math.max(0, u) / run) - area.stop.plane.y, z: a[2] + (b[2] - a[2]) * t + o[1] * u - area.stop.z, kind: own < 0.006 ? 'hawkbit' : 'turf', high: 0.07 + 0.13 * own });
+            }
+        }
+        else for (const { a, b, o } of area.rim || []) {
             const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
             for (let k = 0; k < len * 34; k++, q++) {
                 const t = wild(q), u = Math.pow(wild(q + 5000), 0.8), r = wild(q + 9000), kind = r < 0.018 ? 'thistle' : r < 0.032 ? 'bell' : r < 0.05 ? 'hawkbit' : 'grass';

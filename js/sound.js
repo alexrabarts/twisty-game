@@ -1226,8 +1226,9 @@ class SoundManager {
     }
 
     // The small sounds of a bike put away (StopFilm): `stand` the side stand's knock on the ground, `visor` the click of
-    // a visor turned up, `tick` the exhaust as it cools. Each short strokes of a ringing tone with a touch of noise
-    playStopSound(kind) {
+    // a visor turned up, `tick` the exhaust as it cools. Each short strokes of a ringing tone with a touch of noise.
+    // `far`: the part of its loudness that is left from where it is heard
+    playStopSound(kind, far = 1) {
         const rule = { stand: [[190, 0.1, 0.045, 0], [1250, 0.035, 0.03, 0]], visor: [[1700, 0.05, 0.012, 0], [1150, 0.04, 0.016, 0.11]], tick: [[3100, 0.016, 0.01, 0]],
             // (Andermatt's: two glasses, the church's bell)
             clink: [[2380, 0.035, 0.1, 0, 1], [3910, 0.022, 0.07, 0, 1], [5630, 0.01, 0.045, 0, 1]],
@@ -1241,7 +1242,7 @@ class SoundManager {
             osc.frequency.setValueAtTime(hz, t);
             if (fall !== 1) osc.frequency.exponentialRampToValueAtTime(hz * fall, t + ring * 3);
             env.gain.setValueAtTime(0, t);
-            env.gain.linearRampToValueAtTime(level, t + 0.0015);
+            env.gain.linearRampToValueAtTime(level * far, t + 0.0015);
             env.gain.setTargetAtTime(0, t + 0.002, ring);
             osc.connect(env);
             env.connect(g.fxBus);

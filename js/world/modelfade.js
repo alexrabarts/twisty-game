@@ -196,9 +196,9 @@ class FadeLevels {
         st.stamp = this.stamp;
     }
 
-    // The choice is made: things not named go
-    settle() {
-        const live = ModelFade.able && ModelFade.live;
+    // The choice is made: things not named go (`cut`: at once, as the picture cuts to another place)
+    settle(cut = false) {
+        const live = ModelFade.able && ModelFade.live && !cut;
         for (const [thing, st] of this.things) {
             if (st.stamp !== this.stamp) st.want = null;
             if (!live) Object.assign(st, { level: st.want, old: null, share: 1 });

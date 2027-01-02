@@ -4207,7 +4207,7 @@ if ( vFadeCut != 0.0 ) {
         this.capsBike = at;
         this.capsDirty = false;
         // (nearest the bike, or the second place whose land is held: WorldStreamer.also)
-        const also = this.also, d = also ? (x, z) => Math.min(Math.hypot(x - at.x, z - at.z), Math.hypot(x - also.x, z - also.z)) : (x, z) => Math.hypot(x - at.x, z - at.z);
+        const also = this.also, d = also ? (x, z) => { let least = Math.hypot(x - at.x, z - at.z); for (let p = also; p; p = p.next) least = Math.min(least, Math.hypot(x - p.x, z - p.z)); return least; } : (x, z) => Math.hypot(x - at.x, z - at.z);
         const order = (p, q) => p.d - q.d || p.x - q.x || p.z - q.z;
         const houseCap = this.houseCap();
         const tiles = [...this.perTile].filter(([, h]) => h.candidates);
@@ -4676,14 +4676,15 @@ if ( vFadeCut != 0.0 ) {
         // The tiles nearest first, and their trees until the cap is sure to be among them: a tile whose nearest point
         // is past the furthest tree taken so far, once the cap is reached, holds none of the nearest. Past it only the
         // trees drawn now are read, as one held in view may stand there
-        const half = WorldData.TILE_M / 2;
+        // (nearest the bike, or a place a film shows beside it: WorldStreamer.also. Its trees stand before the picture turns to it)
+        const half = WorldData.TILE_M / 2, from = [bike, ...WorldStreamer.chain(this.also)];
         const tiles = [];
         for (const [key, held] of this.perTile) {
             if (!held.treeSites || !held.treeSites.length) continue;
             const [tx, tz] = key.split(',').map(Number);
-            const dx = Math.max(0, Math.abs(bike.x - (tx * WorldData.TILE_M + half)) - half);
-            const dz = Math.max(0, Math.abs(bike.z - (tz * WorldData.TILE_M + half)) - half);
-            tiles.push({ held, d: Math.hypot(dx, dz) });
+            let d = Infinity;
+            for (const p of from) d = Math.min(d, Math.hypot(Math.max(0, Math.abs(p.x - (tx * WorldData.TILE_M + half)) - half), Math.max(0, Math.abs(p.z - (tz * WorldData.TILE_M + half)) - half)));
+            tiles.push({ held, d });
         }
         tiles.sort((a, b) => a.d - b.d);
         const all = [];
@@ -4694,6 +4695,7 @@ if ( vFadeCut != 0.0 ) {
                 if (past && (!this.view || !fades.has(site.key))) continue;
                 const dx = site.x - bike.x, dz = site.z - bike.z;
                 site.d = Math.sqrt(dx * dx + dz * dz);
+                for (let k = 1; k < from.length; k++) site.d = Math.min(site.d, Math.hypot(site.x - from[k].x, site.z - from[k].z));
                 // (a bush far off is a speck, and its place in the cap a tree's: high up it is painted, LandShade's scrub)
                 if (site.shape.kind === 'bush' && site.d > Scenery.BUSH_REACH_M && !fades.has(site.key)) continue;
                 if (!past && site.d > furthest) furthest = site.d;
@@ -4932,6 +4934,8 @@ if ( vFadeCut != 0.0 ) {
         if (this.roads.clearance(x, z, radius + Scenery.CLEAR_M.stone + 1, null, false, near) < radius + Scenery.CLEAR_M.stone) return null;
         if (!near.segment || near.segment.edgeId !== null || near.segment.place || Math.abs(near.segment.index - i) > 6) return null;
         if (this.roads.clearanceOfSides(x, z, rule.mouthM) < rule.mouthM) return null;
+        // (nor where a wall of its own stands round a bend: RimWorks.rubble)
+        if (typeof RimWorks !== 'undefined' && RimWorks.guards(ground.stopAreas, s, side)) return null;
         // (nor across the way into a wayside area)
         if ((ground.stopAreas || []).some(area => area.stop.fill && area.holds(x, z, 1))) return null;
         const y = this.footY(x, z, i, Scenery.ROADSIDE_STEP_M);
