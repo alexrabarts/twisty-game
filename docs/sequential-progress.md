@@ -5673,3 +5673,11 @@ Asked for by the owner, of the lay-by on the Susten hairpin: "make all these par
 - Found on the way: the catch took every hard bend for a slide, and the next bend the other way got no steering for up to 0.6 s. It is measured at the rear axle now and from 10 degrees.
 - Changed on purpose: the tail comes out on the throttle only when the lock and the throttle are both held for 0.75 s, and a doughnut needs a second of both below 27 km/h (was half a second below 47). The tests for the power slide now ask for over 15 degrees in first gear (was 20) and over 5 in second (was 10).
 - Not measured: a controller, and a person's own feel of it.
+
+## The feet of the bare rock arches stand on the land (2027-01-02)
+
+- `world-spikes` had counted one more open wall end on susten-gadmen since the bare rock mouths came (s 32 548, 9.72 m). It was a real hole: the arch ended at the road's height, and on the valley's side the land lies 1 to 3 m lower. Past the end of the road's wall one saw in under the tunnel's floor.
+- The rock goes on down to the land now, on every bare tunnel where the land falls away (`RockMouth.build`).
+- The check did not know the rock as something that closes a wall's end. It reads the drawn triangles now, every half metre of the height, and leaves out only the tunnel's own opening. With the old game it still finds the hole; with the new one it finds none. No limit has changed.
+- A new test in `rimworks` fails on the old code (2.47 m of air under the foot). A mouth has up to 72 triangles more on a side that falls away, within its limit of 5,100.
+- The other counts of `world-spikes` on susten-gadmen (land beside the road, set back, overhangs, flaps) are as they were on `main`: still over their limits.

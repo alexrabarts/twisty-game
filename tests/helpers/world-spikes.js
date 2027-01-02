@@ -114,6 +114,8 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
     const land = [], laid = [], ribbons = [], decks = [], stone = [], tiles = [], ground = [], tops = [], arches = [];
     // (the structures' concrete, group 1: its upright faces close a slope's side at a bridge's end, RoadMesh spillEnd)
     const concrete = [];
+    // (the broken rock round a bare tunnel's mouth, RockMouth: a wall that runs up to the tunnel ends against it)
+    const mouths = [], linings = [];
     for (const [key, built] of env.tileMeshes) {
         const mesh = built.mesh || built;
         if (!mesh || !mesh.isMesh || !/lod0$/.test(mesh.name)) continue;
@@ -136,6 +138,8 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
                 if (o.geometry.userData.viaduct) arches.push(o);
             } else if (o.name === 'road-ribbon' || o.name === 'road-side') ribbons.push(gridOf(o, 0, count, 4, 'ribbon'));
             else decks.push(gridOf(o, 0, count, 4, 'deck'));
+            if (o.name === 'rock-mouth') mouths.push(o);
+            if (o.name === 'tube-lining') linings.push(decks[decks.length - 1]);
         });
     }
     const topOf = (grids, x, z, under = Infinity) => {
@@ -215,6 +219,32 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
             if (y <= top + 0.3 && y >= foot - 0.5) return true;
         }
         return false;
+    };
+
+    // Whether the rock of a tunnel's mouth closes a step from `low` up to `high` at a wall's end: a level line along the
+    // wall, from 2.5 m before (x, z) to 3 m past it, meets it at every half metre of the height (not at its middle only,
+    // as for a flat face of stone: the rock hangs over, and a foot that stands in the air is the fault looked for), but
+    // in the tunnel's own room: between its floor and its lining over that
+    const rockCloses = (x, z, ux, uz, low, high) => {
+        const near = [], from = new THREE.Vector3(), part = [0, 1, 2].map(() => new THREE.Vector3());
+        for (const o of mouths) {
+            const pos = o.geometry.attributes.position, at = o.instanceMatrix.array;
+            if (Math.hypot(at[12] - x, at[14] - z) > 30) continue;
+            for (let i = 0; i < pos.count; i += 3) {
+                const t = part.map((p, k) => p.fromBufferAttribute(pos, i + k).toArray().map((v, c) => v + at[12 + c]));
+                if (t.every(p => Math.hypot(p[0] - x, p[2] - z) > 6)) continue;
+                near.push(new THREE.Triangle(...t.map(p => new THREE.Vector3(...p))));
+            }
+        }
+        if (!near.length) return false;
+        const way = new THREE.Vector3(ux, 0, uz), hit = new THREE.Vector3();
+        for (let y = low + 0.25; y < high; y += 0.5) {
+            const ray = new THREE.Ray(from.set(x - ux * 2.5, y, z - uz * 2.5), way);
+            if (near.some(t => ray.intersectTriangle(t.a, t.b, t.c, false, hit) && hit.distanceTo(from) < 5.5)) continue;
+            // (the lining opens out to the rock's edge in its last metre)
+            if (![0.1, 0.4, 1].some(d => { const over = topOf(linings, x + ux * d, z + uz * d); return over !== null && over >= y && topOf([...ribbons, ...linings], x + ux, z + uz, y) !== null; })) return false;
+        }
+        return true;
     };
 
     // The railway's own upright stone (RailMesh.cutting holds the sides of its cuttings with it): every upright quad a
@@ -585,7 +615,7 @@ export function spikeWindow(game, env, store, at, nearM = 350, rules = { rideM: 
             if (!across) record.problems.push('open');
             if (front !== null && end.foot > front + 0.05) record.problems.push(`hangs ${r2(end.foot - front)}`);
             // The step across the end, with no stone across it there
-            if (front !== null && past !== null && past - front > rules.flankM && !stoneAt(end.x + ox * 0.4, (front + past) / 2, end.z + oz * 0.4, 0.5, f)) record.problems.push(`flank ${r2(past - front)}`);
+            if (front !== null && past !== null && past - front > rules.flankM && !stoneAt(end.x + ox * 0.4, (front + past) / 2, end.z + oz * 0.4, 0.5, f) && !rockCloses(end.x + ox * 0.4, end.z + oz * 0.4, ux, uz, front, past)) record.problems.push(`flank ${r2(past - front)}`);
             store.ends.set(id, record.problems.length ? record : null);
         }
     }
