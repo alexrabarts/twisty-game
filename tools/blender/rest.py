@@ -11,14 +11,21 @@
 #   BLENDER_USER_RESOURCES=<profile with MPFB> blender --background --factory-startup --python tools/blender/rest.py
 #
 # Set TWISTY_PREVIEW=<directory> for a render of each.
+#
+# Beside the file goes rest-rig.json, what a crash needs to throw them as it does a rider (js/world/bystander.js): each
+# person's joints as they stand, and for each place of their skin the two joints it hangs on.
+import base64
+import json
 import math
 import os
+import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bmesh
 import bpy
 from mathutils import Vector
+from mathutils.kdtree import KDTree
 
 import common
 import figure as fig
@@ -34,6 +41,19 @@ BLACK, DENIM, WHITE, RED, NAVY, SAND = (hexc(c) for c in (0x1E1F22, 0x2A3442, 0x
 FINGERS = ("index", "middle", "ring", "pinky")
 MAN = dict(gender=1.0, age=0.56, muscle=0.58, weight=0.6, height=0.55, proportions=0.6)
 WOMAN = dict(gender=0.0, age=0.5, muscle=0.5, weight=0.45, height=0.6, proportions=0.6)
+
+# The joints a fall moves, and whose each bone of the body is
+JOINTS = ("seat", "neck", "shoulder_l", "elbow_l", "shoulder_r", "elbow_r", "hip_l", "knee_l", "ankle_l", "hip_r", "knee_r", "ankle_r")
+OWNER = {"upperarm": "shoulder", "lowerarm": "elbow", "hand": "elbow", "thumb": "elbow", **{f: "elbow" for f in FINGERS}, "thigh": "hip", "calf": "knee", "foot": "ankle", "ball": "ankle"}
+RIGS = {}
+
+
+def owner(bone):
+    """The joint of JOINTS that carries a bone of the body."""
+    part = bone.split("_")[0]
+    if part in ("neck", "head"):
+        return JOINTS.index("neck")
+    return JOINTS.index(f"{OWNER[part]}_{bone[-1]}" if part in OWNER else "seat")
 
 
 def shod(part, joint):
@@ -146,6 +166,13 @@ def dressed(name, seed, build, colours, sleeve, pose):
     p = fig.Pose(rig)
     pose(p)
     sh = Shape(name, seed)
+    turned = lambda v: [-G(v).x, G(v).y, -G(v).z]
+    places = {"seat": p.head("pelvis"), "neck": p.head("neck_01"), "head": (p.head("head") + p.tail("head")) / 2}
+    for q in "lr":
+        for joint_, bone in (("shoulder", "upperarm"), ("elbow", "lowerarm"), ("wrist", "hand"), ("hip", "thigh"), ("knee", "calf"), ("ankle", "foot")):
+            places[f"{joint_}_{q}"] = p.head(f"{bone}_{q}")
+    rig_ = RIGS[name] = {"joints": {k: [round(c, 4) for c in turned(v)] for k, v in places.items()}, "skin": []}
+    bones = {b.name for b in rig.data.bones}
     for mat, obj in made.items():
         count = sum(len(f.vertices) - 2 for f in obj.data.polygons)
         thin = obj.modifiers.new("thin", "DECIMATE")
@@ -155,6 +182,13 @@ def dressed(name, seed, build, colours, sleeve, pose):
         mesh = got.to_mesh()
         mesh.calc_loop_triangles()
         at = [Vector((-g.x, g.y, -g.z)) for g in (G(obj.matrix_world @ v.co) for v in mesh.vertices)]
+        for v, co in zip(mesh.vertices, at):
+            held = {}
+            for g in v.groups:
+                bone = obj.vertex_groups[g.group].name
+                if bone in bones:
+                    held[owner(bone)] = held.get(owner(bone), 0) + g.weight
+            rig_["skin"].append((co, sorted(((w, k) for k, w in held.items()), reverse=True)[:2] or [(1, 0)]))
         for tri in mesh.loop_triangles:
             a, b, c = (at[i] for i in tri.vertices)
             n = (b - a).cross(c - a)
@@ -265,12 +299,46 @@ def kit(name, seed, shell, jacket):
     return sh
 
 
+def rigged(path):
+    """Writes RIGS beside the finished file: `skin` has three bytes (joint, joint, the first one's share) for each place a
+    node has a corner at, the places in the order of their whole millimetres (x, then y, then z)."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    size = struct.unpack("<I", raw[12:16])[0]
+    doc, data = json.loads(raw[20:20 + size]), raw[28 + size:]
+    out = {}
+    for node in doc["nodes"]:
+        rig = RIGS.get(node["name"])
+        if not rig:
+            continue
+        tree = KDTree(len(rig["skin"]))
+        for i, (co, _) in enumerate(rig["skin"]):
+            tree.insert(co, i)
+        tree.balance()
+        spots = set()
+        for part in doc["meshes"][node["mesh"]]["primitives"]:
+            a = doc["accessors"][part["attributes"]["POSITION"]]
+            view = doc["bufferViews"][a["bufferView"]]
+            for i in range(a["count"]):
+                spots.add(struct.unpack_from("<3h", data, view.get("byteOffset", 0) + a.get("byteOffset", 0) + i * view.get("byteStride", 8)))
+        code = bytearray()
+        for spot in sorted(spots):
+            held = rig["skin"][tree.find([c / 1000 for c in spot])[1]][1]
+            (w, one), (u, two) = held[0], held[1] if len(held) > 1 else (0, held[0][1])
+            code += bytes((one, two, round(255 * w / (w + u)) if w + u else 255))
+        out[node["name"]] = {"joints": rig["joints"], "skin": base64.b64encode(bytes(code)).decode()}
+    with open(os.path.splitext(path)[0] + "-rig.json", "w") as f:
+        json.dump({"order": JOINTS, "people": out}, f, separators=(",", ":"))
+        f.write("\n")
+
+
 if __name__ == "__main__":
     bpy.ops.preferences.addon_enable(module="bl_ext.user_default.mpfb")
     people = [looker(), pale(), phone(), talker(), percher()]
     common.reset(SEED)
     preview = os.environ.pop("TWISTY_PREVIEW", None)
     finish(os.path.join(common.ASSETS, "places", "rest.glb"), [*people, kit("kit_dark", SEED + 5, hexc(0x1B1C1F), BLACK), kit("kit_pale", SEED + 6, hexc(0xB9BBB8), scale(BLACK, 1.3))], SEED, BUDGET, reach=0.7, normals=True)
+    rigged(os.path.join(common.ASSETS, "places", "rest.glb"))
     if preview:
         eye = ((-1.4, 1.5, -3.2), (0, 0.85, 0))
         previews(preview, {**{name: eye for name in ("looker", "pale", "phone", "talker")}, "percher": ((-1.4, 1.2, -2.4), (0, 0.6, 0)), "kit_dark": ((-0.6, 1.1, -1.7), (0.1, 0.05, 0)), "kit_pale": ((-0.6, 1.1, -1.7), (0.1, 0.05, 0))})

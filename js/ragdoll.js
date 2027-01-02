@@ -396,9 +396,16 @@ const Ragdoll = (() => {
 
         // The speed of his middle along the ground (m/s)
         pace() {
+            const { x, z } = this.way(this.along || (this.along = V()));
+            return Math.hypot(x, z);
+        }
+
+        // That speed as the way he goes
+        way(out) {
             let x = 0, z = 0;
             this.points.forEach(({ p, was }, i) => { x += (p.x - was.x) * TUNING.weights[i]; z += (p.z - was.z) * TUNING.weights[i]; });
-            return Math.hypot(x, z) / this.mass / Math.max(1e-6, this.dt || 1 / 60);
+            const s = this.mass * Math.max(1e-6, this.dt || 1 / 60);
+            return out.set(x / s, 0, z / s);
         }
 
         hold(link) {

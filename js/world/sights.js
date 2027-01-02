@@ -335,16 +335,17 @@ class WorldSights {
         return WorldSights.sitesOf(stage).flatMap(site => (site.lawns || []).map(p => WorldSights.box(site, p)));
     }
 
-    // The solids of a stage's sites: its houses, and its tables and pots where they stand
-    static solidsOf(stage) {
+    // The solids of a stage's sites: its houses, and its tables, its pots, its people and its bikes where they stand (`piece`
+    // and `bike`: which of the site's)
+    static solidsOf(stage, sites = WorldSights.sitesOf(stage)) {
         const out = [];
-        for (const site of WorldSights.sitesOf(stage)) {
+        for (const site of sites) {
             for (const b of site.solids || []) out.push(WorldSights.box(site, b));
-            for (const [node, x, z, turn] of site.pieces) {
+            site.pieces.forEach(([node, x, z, turn], k) => {
                 const solid = WorldSights.PIECES[node];
-                if (solid) out.push(WorldSights.box(site, { x, z, along: solid[0], across: solid[1], label: solid[2] }, turn));
-            }
-            for (const b of site.bikes || []) out.push(WorldSights.box(site, { x: b.x, z: b.z, along: 2.1, across: b.down ? 1.2 : 0.75, label: 'parked bike' }, b.turn));
+                if (solid) out.push({ ...WorldSights.box(site, { x, z, along: solid[0], across: solid[1], label: solid[2] }, turn), site, piece: k });
+            });
+            (site.bikes || []).forEach((b, k) => out.push({ ...WorldSights.box(site, { x: b.x, z: b.z, along: 2.1, across: b.down ? 1.2 : 0.75, label: 'parked bike' }, b.turn), site, bike: k }));
         }
         return out;
     }
@@ -395,6 +396,10 @@ class WorldSights {
         }
         if (!models.size) return null;
         const sights = new WorldSights(env, sites.filter(site => models.has(site.asset)), models);
+        // (without it its people stand as a post does)
+        if (typeof Bystander !== 'undefined' && sights.sites.some(site => site.pieces.some(([node]) => WorldSights.PEOPLE.includes(node)))) {
+            sights.rig = await Bystander.load().catch(error => { console.warn('world sights: the joints of the people did not load', error); return null; });
+        }
         // A mast without its flag is no reason to leave the place out
         if (typeof WorldFlags !== 'undefined' && sights.sites.some(site => site.pieces.some(([node]) => WorldFlags.PIECES[node]))) {
             sights.film = await WorldFlags.load().catch(error => { console.warn('world sights: the flags did not load', error); return null; });
@@ -426,7 +431,7 @@ class WorldSights {
             if (!group) return;
             if (group.userData.flags && far < WorldFlags.MOVES_M) for (const flag of group.userData.flags) WorldFlags.move(flag, performance.now() / 1000);
             ModelFade.show(group, far < WorldSights.REACH_M);
-            for (const mesh of group.children) ModelFade.show(mesh, shown(mesh));
+            for (const mesh of group.children) ModelFade.show(mesh, !mesh.userData.struck && shown(mesh));
         });
     }
 
@@ -562,7 +567,7 @@ class WorldSights {
     // its side as it fell
     standBikes(site, group, base) {
         if (!site.bikes || typeof BikeModels === 'undefined' || !BikeModels.parked || typeof CarModels === 'undefined') return;
-        for (const b of site.bikes) {
+        site.bikes.forEach((b, k) => {
             BikeModels.parked(b.id).then(geometry => {
                 const p = WorldSights.at(site, b.x, b.z), y = this.groundAt(p.x, p.z);
                 const mesh = new THREE.Mesh(geometry, CarModels.mergedFinish());
@@ -573,11 +578,12 @@ class WorldSights {
                 mesh.position.set(p.x - site.x, (y === null ? base : y) + (b.up || 0) - base - low, p.z - site.z);
                 mesh.castShadow = mesh.receiveShadow = true;
                 mesh.userData.small = true;
+                mesh.userData.bike = k;
                 mesh.visible = false;
                 group.add(ModelFade.dress(mesh));
                 if (this.env.onMeshBuilt) this.env.onMeshBuilt(mesh);
             }).catch(error => console.warn(`world sights: a ${b.id} did not load; its place stays empty`, error));
-        }
+        });
     }
 
     // How far past the lean of its stand a fallen bike lies over, rad: onto its bar's end and its foot peg
@@ -587,14 +593,61 @@ class WorldSights {
     addSolids() {
         const scenery = this.env.scenery;
         if (this.solids.length || !scenery) return;
-        this.solids = WorldSights.solidsOf((this.env.config && this.env.config.id) || '');
+        this.solids = WorldSights.solidsOf((this.env.config && this.env.config.id) || '', this.sites);
+        if (typeof Struck !== 'undefined') for (const w of this.solids) {
+            if (w.bike !== undefined) w.strike = vehicle => this.strikeBike(w, vehicle);
+            else if (w.piece !== undefined && WorldSights.PEOPLE.includes(w.site.pieces[w.piece][0])) w.strike = vehicle => this.strikePerson(w, vehicle);
+        }
         const before = scenery.props;
         scenery.props = { at: (x, z, margin = 0) => this.at(x, z, margin) || (before && before.at ? before.at(x, z, margin) : null) };
+    }
+
+    // The people with joints a crash can move (tools/blender/rest.py)
+    static get PEOPLE() { return ['looker', 'pale', 'phone', 'talker', 'percher']; }
+
+    // A bike or a person of a site that a crash reaches takes it, as the traffic does (Struck, Bystander). Null while the
+    // site, or the model of it, is not there
+    strikeBike(w, vehicle) {
+        if (w.struck) return Struck.meet(w.struck, vehicle);
+        const group = this.groups[this.sites.indexOf(w.site)], mesh = group && group.children.find(m => m.userData.bike === w.bike);
+        if (!mesh || !vehicle.group || !Struck.ready()) return null;
+        mesh.updateWorldMatrix(true, false);
+        const at = new THREE.Vector3(), q = new THREE.Quaternion();
+        mesh.matrixWorld.decompose(at, q, new THREE.Vector3());
+        w.was = { x: w.x, z: w.z, heading: w.heading };
+        w.struck = new Struck.Thing(this.env.group, { name: w.label, parts: Struck.partsOf(mesh), at, q, vehicle: 'bike', box: { x0: -0.375, x1: 0.375, z0: -1.05, z1: 1.05, y1: 1.1 },
+            settled: (x, z, heading) => Object.assign(w, { x, z, heading }) });
+        w.mesh = mesh;
+        mesh.userData.struck = true;
+        mesh.visible = false;
+        return Struck.meet(w.struck, vehicle);
+    }
+
+    strikePerson(w, vehicle) {
+        if (w.struck) return Struck.meet(w.struck, vehicle);
+        const [node] = w.site.pieces[w.piece], group = this.groups[this.sites.indexOf(w.site)], still = group && group.children.find(m => m.name === `sight:${node}`);
+        if (!still || !still.isInstancedMesh || !this.rig || !this.rig.people[node] || !vehicle.group || !Struck.ready() || typeof Ragdoll === 'undefined') return null;
+        const n = w.site.pieces.filter(([name], k) => name === node && k < w.piece).length, one = new Bystander(this.env.group, node, still, n, this.rig);
+        one.up = () => { one.dispose(); w.struck = null; };
+        w.struck = one;
+        return Struck.meet(one, vehicle);
+    }
+
+    // A new ride: every bike stands again, whole, and everybody is on their feet
+    mend() {
+        for (const w of this.solids) {
+            if (!w.struck) continue;
+            if (w.struck.person) { w.struck.up(); continue; }
+            Object.assign(w, w.was);
+            w.mesh.userData.struck = false;
+            Struck.mend(w);
+        }
     }
 
     // The solid piece whose footprint (x, z) is in or within `margin` of, or null
     at(x, z, margin = 0) {
         for (const w of this.solids) {
+            if (w.struck && w.struck.wrecked) continue;
             const dx = x - w.x, dz = z - w.z;
             if (Math.abs(dx) + Math.abs(dz) > w.along + w.across + 2 * margin) continue;
             const cos = Math.cos(w.heading), sin = Math.sin(w.heading);
