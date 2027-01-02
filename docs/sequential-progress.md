@@ -5674,6 +5674,13 @@ Asked for by the owner, of the lay-by on the Susten hairpin: "make all these par
 - Changed on purpose: the tail comes out on the throttle only when the lock and the throttle are both held for 0.75 s, and a doughnut needs a second of both below 27 km/h (was half a second below 47). The tests for the power slide now ask for over 15 degrees in first gear (was 20) and over 5 in second (was 10).
 - Not measured: a controller, and a person's own feel of it.
 
+## The car oversteers more easily (2027-01-02)
+
+- Asked for after the steering was made again: the tail came out too late and too little (at 29 km/h 8 degrees after 1.2 s of full lock and throttle with the help on, 41 in the car before).
+- Now 17 to 20 degrees after 1.2 s from 29 to 79 km/h with the help on, and it holds at 20 to 25. In Track 23 to 33, and on to a spin in about 2 s when it is not caught. The foot off in a bend lets the tail step out a little.
+- On the real road from km 0.9 of susten-gadmen a simulated driver with keys stays 1.2 m (root mean square) from the line with the help and 3.4 m in Track. In Track the step on a lifted foot is small on purpose: at 0.3 that driver spun off.
+- A catch in Track 0.4 s late is now a spin; the test asks for 0.3 s.
+
 ## The feet of the bare rock arches stand on the land (2027-01-02)
 
 - `world-spikes` had counted one more open wall end on susten-gadmen since the bare rock mouths came (s 32 548, 9.72 m). It was a real hole: the arch ended at the road's height, and on the valley's side the land lies 1 to 3 m lower. Past the end of the road's wall one saw in under the tunnel's floor.

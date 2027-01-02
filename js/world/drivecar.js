@@ -66,12 +66,15 @@ class CarPhysics {
             tail: { slowMs: 15, fastMs: 38, turned: [0.52, 0.1], straight: [0.16, 0.05] },
             // The side grip the throttle takes from the rear in a bend: with the help off (CarPhysics.free, the rider mode
             // Track), and with it on
-            free: { loose: 0.2, held: 0.05 },
+            free: { loose: 0.3, held: 0.15 },
+            // The foot comes off in a bend: the rear gives up this share of its side grip ([help, Track]), less each moment for
+            // `liftS`, and the tail steps out. (Little of it without the help: at 0.3 a driver with keys spun off the Susten road)
+            lift: [0.3, 0.1], liftS: 0.7,
             // A slide the throttle makes, with the help on: most of the lock and the throttle ask for the tail to be out at `angle`
             // rad once both are held for `holdS`, and `growS` more until it is all there; all of it below `slowMs` and none
             // over `fastMs`. The front wheels hold it there (by `in` and `gain`, as a catch) and the rear
             // gives up `loose` of its side grip, so it goes out and comes in by the throttle, and never snaps
-            power: { from: 0.5, holdS: 0.75, growS: 0.6, angle: 0.58, slowMs: 15, fastMs: 27, loose: 0.3, in: 2.2, gain: 0.35, slip: 0.13 },
+            power: { from: 0.5, holdS: 0.2, growS: 0.5, angle: 0.5, slowMs: 22, fastMs: 50, loose: 0.55, in: 2.2, gain: 0.35, slip: 0.13 },
             // A slide that is caught: steered against over `from` rad it is. (Measured at the rear axle: the middle of a car in
             // a tight slow turn goes up to 10 degrees sideways with no slide at all, and was taken for one: the lock came off.)
             // `from` is past the slip of a hard bend, or the way into the next bend is taken for a catch and the wheels stand
@@ -146,7 +149,7 @@ class CarPhysics {
     // On the ground at (x, z), rolling straight
     place({ x, z, yaw, speed = 0 }) {
         const C = CarPhysics.SPEC;
-        Object.assign(this, { x, z, yaw, vf: speed, vs: 0, turn: 0, y: 0, vy: 0, pitch: 0, roll: 0, pitchV: 0, rollV: 0, steer: 0, gear: 1, rpm: C.idle, shiftT: 0, sinceShift: 9, wanted: 0, power: 0, powerS: 0, throttle: 0, brake: 0, hand: 0, ask: 0, topS: 0, backS: 0, air: 0, accel: 0, side: 0, helped: 0, loop: 0, loopS: 0, free: false, over: null, caught: 0 });
+        Object.assign(this, { x, z, yaw, vf: speed, vs: 0, turn: 0, y: 0, vy: 0, pitch: 0, roll: 0, pitchV: 0, rollV: 0, steer: 0, gear: 1, rpm: C.idle, shiftT: 0, sinceShift: 9, wanted: 0, power: 0, powerS: 0, lifts: 0, throttle: 0, brake: 0, hand: 0, ask: 0, topS: 0, backS: 0, air: 0, accel: 0, side: 0, helped: 0, loop: 0, loopS: 0, free: false, over: null, caught: 0 });
         for (const w of this.wheels) {
             w.ground = w.next = this.heightAt(w, x, z, null);
             w.spin = speed / C.tyreM;
@@ -224,6 +227,7 @@ class CarPhysics {
         const back = this.gear < 0, asks = back ? told.brake : told.throttle, brake = back ? told.throttle : told.brake;
         // (a key is all or nothing: the foot takes `footS` to the floor)
         const throttle = Math.min(asks, this.throttle + dt / C.footS);
+        this.lifts = Math.max(0, this.lifts - dt / C.liftS, (this.throttle - throttle) * Math.min(1, Math.max(0, Math.abs(this.vf) - 6) / 6));
         this.throttle = throttle;
         this.brake = brake;
         this.hand = told.hand;
@@ -346,7 +350,7 @@ class CarPhysics {
         }
         const drive = engine * ratio * C.keep / 2, tied = open || slips ? 0 : C.engineTurn * ratio * ratio / 2;
         // (without the help the throttle takes side grip from the rear in a bend: that is how the tail is brought out by hand)
-        const gives = (this.free ? C.free.loose * (0.3 + 0.7 * Math.min(1, this.powerS / P.holdS)) : C.free.held + C.power.loose * this.power) * (this.caught ? 0 : throttle) * Math.min(1, Math.abs(this.ask)) * Math.max(0, Math.min(1, (38 - v) / 18)) - (against ? K.grips * Math.max(0, Math.min(1, (this.side / Math.max(4, v) - this.turn) * Math.sign(drift) * 2)) : 0);
+        const gives = (this.free ? C.free.loose * (0.3 + 0.7 * Math.min(1, this.powerS / P.holdS)) : C.free.held + C.power.loose * this.power) * (this.caught ? 0 : throttle) * Math.min(1, Math.abs(this.ask)) * Math.max(0, Math.min(1, (38 - v) / 18)) + (this.caught ? 0 : C.lift[this.free ? 1 : 0] * this.lifts * Math.min(1, Math.abs(this.ask)) * Math.max(0, Math.min(1, (45 - v) / 20))) - (against ? K.grips * Math.max(0, Math.min(1, (this.side / Math.max(4, v) - this.turn) * Math.sign(drift) * 2)) : 0);
         const lock = Math.max(-1, Math.min(1, (W[3].spin - W[2].spin) * C.lock / (Math.abs(drive) * C.lockShare + 90))) * (Math.abs(drive) * C.lockShare + 90);
 
         const nose = W[0].load + W[1].load, rest = W[0].rest + W[1].rest, kept = nose > rest * 0.4 && this.gear > 0 ? 1 + (throttle < 0.5 ? C.nose[0] * throttle * 2 : C.nose[0] + (C.nose[1] - C.nose[0]) * (throttle * 2 - 1)) * Math.max(0, Math.min(0.6, rest / nose - 1)) : 1;
