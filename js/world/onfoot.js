@@ -452,6 +452,11 @@ class OnFootSession {
         const wet = (a, b) => (ground.tileZone((i + a) * cell, (j + b) * cell) === WorldData.ZONE.water ? 1 : 0);
         const lake = (wet(0, 0) * (1 - u) + wet(1, 0) * u) * (1 - v) + (wet(0, 1) * (1 - u) + wet(1, 1) * u) * v > 0.5;
         if (!lake && !(data && data.streams && typeof Streams !== 'undefined' && Streams.wet(data.streams, x, z, 0, OnFootSession.STREAM_M))) return false;
+        // (a road on its bridge is dry. The land's zones are squares of 8 m and miss parts of a deck: the car was put back
+        // from the middle of it, time after time)
+        const route = env.route, near = route && typeof route.project === 'function' ? route.project(x, z, null, {}) : null;
+        if (near && near.index >= 0 && Math.abs(near.lateral) <= near.width / 2 + 0.5 && near.distance < near.width) return false;
+        if (typeof ground.sideRoadY === 'function' && ground.sideRoadY(x, z) !== null) return false;
         return ground.kindAt(x, z) !== 'road' && !(env.stopAreas || []).some(a => a.edgeDistance(x, z) < 0.6);
     }
 

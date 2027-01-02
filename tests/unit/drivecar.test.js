@@ -7,6 +7,8 @@
  *   - full lock and full throttle in a low gear throw the tail out, and it is held there and caught; at speed it is not
  *   - at speed a tap of the wheel moves it over and it does not swing afterwards
  *   - the handbrake throws the tail out, and it is caught again
+ *   - with the tail out and the hands off the wheel the throttle alone holds the slide, pressed or fed in and out
+ *   - what its nose clears it drives up, and what is steeper stops it
  *   - it stands on a hill, reverses, flies off a crest and lands
  */
 import { describe, test, expect } from '@jest/globals';
@@ -85,7 +87,8 @@ describe('in a bend', () => {
         // (with keys a bend on full throttle is the common case: the tail comes out when both are held, at town speed)
         const first = slides(10).most, second = slides(20).most, fourth = slides(34).most;
         expect(second).toBeGreaterThan(5);
-        expect(second).toBeLessThan(first);
+        // (held, the foot sets the angle and not the gear)
+        expect(second).toBeLessThan(first + 5);
         expect(fourth).toBeLessThan(8);
     });
 
@@ -401,5 +404,58 @@ describe('off its wheels (CarTumble)', () => {
         const c = car({ speed: 50 });
         drive(c, 2, () => ({ steer: 1, throttle: 1 }), (t, at) => expect(at.over).toBeNull());
         drive(c, 3, () => ({ steer: -1, brake: 1 }), (t, at) => expect(at.over).toBeNull());
+    });
+});
+
+describe('a slide held on the throttle, the hands off the wheel', () => {
+    // Thrown out to 12 degrees with the lock and the throttle, then only the foot
+    const slid = (kmh, free, foot, seconds = 3) => {
+        const c = car({ speed: kmh / KMH }), seen = [];
+        c.free = free;
+        for (let t = 0; Math.abs(c.slide || 0) < 0.21 && t < 4; t += DT) c.step(DT, { steer: 1, throttle: 1, brake: 0, hand: 0 });
+        drive(c, seconds, t => ({ throttle: foot(t) }), (t, at) => { if (t > seconds - 1) seen.push(Math.abs(at.slide) * 180 / Math.PI); });
+        return seen.reduce((a, b) => a + b, 0) / seen.length;
+    };
+    const each = [40, 58, 86].flatMap(kmh => [[kmh, false], [kmh, true]]);
+
+    test.each(each)('at %i km/h (Track %s): all of it holds a wide one, part of it a smaller one, none ends it', (kmh, free) => {
+        const all = slid(kmh, free, () => 1), part = slid(kmh, free, () => 0.6);
+        expect(all).toBeGreaterThan(26);
+        expect(all).toBeLessThan(40);
+        expect(part).toBeGreaterThan(14);
+        expect(part).toBeLessThan(all - 5);
+        expect(slid(kmh, free, () => 0)).toBeLessThan(2);
+    });
+
+    test.each(each)('at %i km/h (Track %s): a key let up three times a second holds it', (kmh, free) => {
+        expect(slid(kmh, free, t => (t * 3 % 1 < 0.8 ? 1 : 0))).toBeGreaterThan(15);
+    });
+
+    test('a straight road and full throttle start none', () => {
+        const c = drive(car({ speed: 10 }), 5, () => ({ throttle: 1 }));
+        expect(Math.abs(c.slide)).toBeLessThan(0.01);
+        expect(c.drift).toBe(0);
+    });
+});
+
+describe('a bank ahead', () => {
+    // 3 m high, met straight on: how high it came and how hard its nose hit
+    const up = (deg, kmh) => {
+        const slope = Math.tan(deg * Math.PI / 180), c = car({ speed: kmh / KMH }, { ...flat, height: (x, z) => Math.max(0, Math.min(3, (z - 12) * slope)) });
+        let high = 0, met = 0;
+        drive(c, 4, () => ({ throttle: 0.5 }), (t, at) => { high = Math.max(high, Math.min(...at.wheels.map(w => w.ground))); met = Math.max(met, at.nosed); });
+        return { high, met };
+    };
+
+    test('10 degrees is a hill: it drives up and nothing touches', () => {
+        const { high, met } = up(10, 36);
+        expect(high).toBeGreaterThan(2.9);
+        expect(met).toBeLessThan(0.5);
+    });
+
+    test.each([35, 45])('%i degrees stops its nose', (deg) => {
+        const { high, met } = up(deg, 36);
+        expect(high).toBeLessThan(1);
+        expect(met).toBeGreaterThan(3);
     });
 });

@@ -6679,7 +6679,11 @@ class Vehicle {
         const land = this.landValues();
         // (in the air neither clock runs: the land under a flight is not ridden. A landing on it starts them again)
         // (a free rider slides down what is too steep to hold, and flies off an edge: freeGround)
-        this.landSteepS = steep > land.landSteepSlope && !aloft && !this.freeGround ? this.landSteepS + deltaTime : 0;
+        // (straight up a bank with way on, a bike's front wheel leads everything and rolls up what would fell it at a
+        // crawl or across it; when it gets slow there the clock runs)
+        const climbs = this.landAlong > 2 * Math.abs(this.landAcross) && this.speed > world.landClimbMs;
+        const holds = climbs ? Math.max(land.landSteepSlope, world.landClimbSlope) : land.landSteepSlope;
+        this.landSteepS = steep > holds && !aloft && !this.freeGround ? this.landSteepS + deltaTime : 0;
         this.landFastS = this.speed > land.landCrashSpeed && !aloft ? this.landFastS + deltaTime : 0;
         if (this.landSteepS >= world.landSteepS) {
             this.worldCrash(this.landAlong < -land.landSteepSlope ? 'Went over the edge of a steep drop' : 'Rode onto a slope too steep to hold', null, this.landAlong < -land.landSteepSlope ? 'drop' : 'steep');

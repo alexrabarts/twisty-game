@@ -49,6 +49,20 @@ const CrashPhysics = (() => {
     // 7 m/s into a wall it is all there is to it
     const SLACK_M = { bike: 0.18, other: 0.05 };
 
+    // The steepest bank each kind's nose and tail clear (degrees), measured off its model (tools/car-angles.mjs). The
+    // off-roader's are the real type's, from memory: its model's bumper hangs lower. A bike's wheels lead everything
+    const SLOPES = {
+        hatchback: [19, 22], van: [20, 23], coach: [9, 9], sports: [9, 15], camper: [22, 10], coupe90: [19, 17], coupe00: [19, 15], saloon00: [16, 17], saloon05: [18, 15], tourer05: [18, 15], saloon12: [15, 14], tourer12: [15, 14], hatch05: [15, 19], popup: [20, 16], roadster: [15, 16], longnose: [15, 16], highrev: [14, 14], flatsix: [15, 14], flatsix96: [15, 14], flatsix84: [18, 14], midlight: [7, 13], tiny: [31, 19], bubble: [19, 28], crossover: [20, 22],
+        offroader: [45, 34]
+    };
+    // A nose that only scrapes goes up with the car: it takes this much more than it clears to stop one
+    const SCRAPES_DEG = 12;
+    // The slope (rise over run) that stops a car of this kind that goes into it with its nose, its tail or its side
+    const stopsAt = (kind, end) => {
+        const row = SLOPES[kind] || SLOPES.hatchback, deg = end > 0 ? row[0] : end < 0 ? row[1] : 30;
+        return Math.tan((deg + SCRAPES_DEG) * Math.PI / 180);
+    };
+
     const kindOf = (name) => KINDS[name] || KINDS.hatchback;
     const bounce = (closing) => Math.max(BOUNCE.least, BOUNCE.most * Math.exp(-Math.max(0, closing) / BOUNCE.overMs));
 
@@ -147,7 +161,7 @@ const CrashPhysics = (() => {
         return best;
     }
 
-    return { touch, KINDS, kindOf, body, face, hit, bounce, severity };
+    return { touch, KINDS, SLOPES, stopsAt, kindOf, body, face, hit, bounce, severity };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { CrashPhysics };

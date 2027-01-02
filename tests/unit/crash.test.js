@@ -672,3 +672,24 @@ describe('a bike on its side', () => {
         expect(side).toBeLessThan(0.995);
     });
 });
+
+describe('a crashed vehicle that slides into a bank', () => {
+    const Wreck = new Function('THREE', 'CrashPhysics', 'module', `${loadScript('wreck.js')}\nreturn Wreck;`)(THREE, CrashPhysics, undefined);
+    // At 10 m/s, nose first, into a rise of `deg` that starts at its nose: how fast it goes on
+    const into = (kind, deg, yaw = 0) => {
+        const size = CrashPhysics.kindOf(kind), slope = Math.tan(deg * Math.PI / 180), group = new THREE.Group(), one = { kind, vx: 0, vz: 10, spin: 0 };
+        group.rotation.y = yaw;
+        Wreck.Scene.prototype.bank.call({ ground: (x, z) => Math.max(0, (z - size.length / 2 + 0.4) * slope) }, one, group);
+        return one.vz;
+    };
+
+    test('the off-roader rides up what stops a sports car, and a wall stops both', () => {
+        for (const kind of ['flatsix', 'midlight', 'highrev', 'longnose', 'sports']) expect({ kind, on: into(kind, 42) < 0 }).toEqual({ kind, on: true });
+        expect(into('offroader', 42)).toBe(10);
+        expect(into('offroader', 75)).toBeLessThan(0);
+    });
+
+    test('a slope of 10 degrees stops none of them', () => {
+        for (const kind of Object.keys(CrashPhysics.SLOPES)) for (const yaw of [0, Math.PI]) expect({ kind, v: into(kind, 10, yaw) }).toEqual({ kind, v: 10 });
+    });
+});
