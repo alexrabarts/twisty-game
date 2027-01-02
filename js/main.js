@@ -540,6 +540,7 @@ class Game {
 
         if (this.looseParts) { this.looseParts.clear(); this.looseParts = null; }
         this.vehicle = new Vehicle(this.scene, null, this.selectedCharacter, this.selectedBike(), { outfit: this.selectedOutfit(), joined: true });
+        if (this.rideCar()) RiderCars.fetchFor(this.rideCar());
         // (the words for the key that lifts the front, which is the squat and the hop on the trail bicycle)
         const hops = !!(this.vehicle.pedals && this.vehicle.pedals.kind.hop);
         document.body.classList.toggle('hops', hops);
@@ -1763,6 +1764,7 @@ class Game {
         this.endJumpCine();
         if (this.wreck) this.endWreck();
         this.closeDrive(false);
+        this.carAway = false;
         this.closeDrone(false);
         this.closeFoot(false);
         this.closeWorldConfirm();
@@ -3014,7 +3016,7 @@ class Game {
                 <div class="finish-time-label">YOUR TIME</div>
                 <div class="finish-time">${RaceTiming.formatTime(this.finishTime)}</div>
                 <div class="finish-deltas">${restarts}${this.ghostFinishLine()}</div>
-                <div class="finish-meta">${HudRules.number(this.roaming ? Math.round(this.vehicle.distanceTraveled) : this.worldRouteDistance())} m${this.shortCut ? ', the leg was cut short: no time kept' : ''}</div>
+                <div class="finish-meta">${HudRules.number(this.roaming ? Math.round(this.vehicle.distanceTraveled) : this.worldRouteDistance())} m${this.drive ? ', by car: no time kept' : this.shortCut ? ', the leg was cut short: no time kept' : ''}</div>
                 <div class="finish-post"></div>
                 ${this.worldUnlockBlock()}
                 <div class="finish-buttons">
@@ -3805,9 +3807,10 @@ class Game {
     // One character's bike on the rider page's stand: their chosen bike in their chosen outfit, dressed in its detailed
     // files (fetched now if they are not in), hidden until it wears them, and shaded by the rider's unlock tier
     buildShowcaseBike(c) {
+        const carId = this.tourSystem.getSelectedCar ? this.tourSystem.getSelectedCar(c.id) : null;
         const bikeId = this.tourSystem.getSelectedBike ? this.tourSystem.getSelectedBike(c.id) : null;
         const outfit = this.tourSystem.getSelectedOutfit ? this.tourSystem.getSelectedOutfit(c.id) : null;
-        const v = new Vehicle(this.scene, null, c, bikeId, { model: false, outfit });
+        const v = carId ? new RiderCars.Show(this.scene, carId) : new Vehicle(this.scene, null, c, bikeId, { model: false, outfit });
         v.position.copy(this.showcaseSpot);
         v.yawAngle = typeof Garage !== 'undefined' ? Garage.YAW : 0;
         v.updateMesh();
@@ -3847,7 +3850,8 @@ class Game {
         };
         this.showcaseBikes[c.id] = v;
         // (the swap calls onModel, at once when the files are in, else when they arrive)
-        if (typeof BikeModels !== 'undefined') BikeModels.dress(v);
+        if (v.isCar) v.dress();
+        else if (typeof BikeModels !== 'undefined') BikeModels.dress(v);
         return v;
     }
 
@@ -3869,9 +3873,10 @@ class Game {
             (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m && kept.add(m));
         }));
         old.group.traverse((o) => {
-            if (o.geometry && !kept.has(o.geometry)) o.geometry.dispose();
+            // (the parts of a car are every car's of its kind: CarModels)
+            if (o.geometry && !kept.has(o.geometry) && !o.geometry.userData.shared) o.geometry.dispose();
             (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
-                if (m && !kept.has(m) && m.dispose) m.dispose();
+                if (m && !kept.has(m) && !m.userData.shared && m.dispose) m.dispose();
             });
         });
         this.showShowcaseBikes();
@@ -3940,7 +3945,8 @@ class Game {
                 this.showcaseT += dt;
                 const angle = this.showcaseAngle();
                 const target = this.showcaseSpot;
-                const r = view.distance;
+                // (a car is more than twice as long as a bike)
+                const shown = this.showcaseBikes[this.showcaseFocusId], r = view.distance * (shown && shown.isCar ? Garage.CAR_OFF : 1);
                 const camX = target.x + Math.cos(angle) * r;
                 const camZ = target.z + Math.sin(angle) * r;
                 // Ease toward the orbit point so focus changes glide across
@@ -4250,6 +4256,7 @@ class Game {
          this.vehicle.squatInput = parked || this.finished ? 0 : squatInput;
          // (`?debug&track`: straight to the car and its test track, once)
          if (!this.drive && !this.trackOpened && this.vehicle.renderPosition && typeof TestTrack !== 'undefined' && TestTrack.wanted(window.location.search)) this.trackOpened = this.openDrive();
+         this.takeCar();
          if (this.drive) { if (!held) this.drive.step(deltaTime, { steer: told.steer, throttle: Math.max(0, told.throttle), brake: Math.max(0, told.brake), hand: told.wheelie ? 1 : 0 }); }
          else this.vehicle.update(deltaTime, told.steer, told.throttle, told.brake, told.wheelie);
          if (tested) {
@@ -4279,8 +4286,8 @@ class Game {
 
         // Check for checkpoint passes and jumps
         if (!this.vehicle.crashed && !this.finished) {
-            // (the car rides no leg: no station, no finish)
-            if (this.drive) this.updateTrack(deltaTime);
+            // (the car of debug mode rides no leg: no station, no finish)
+            if (this.drive && !this.drive.rides) this.updateTrack(deltaTime);
             else this.updateWorldRun(deltaTime);
             this.soundJump();
         }
@@ -4683,7 +4690,8 @@ class Game {
         if (typeof WorldMap !== 'undefined' && this.environment.stage && !this.shortCut && this.environment.submitAllowed && !this.rideTuned) WorldMap.recordBest(this.environment.stage.id, finishTime);
         // A leg that ends at a stop rides on into it: the stop scene (js/world/stopscene.js) shows the card in its bar
         // once the player has ridden up to its turn-in (stepRunIn)
-        if (this.beginRunIn() || this.startStopScene()) return;
+        // (a car has no place in the bikes' stop: the card comes on the line)
+        if (!this.drive && (this.beginRunIn() || this.startStopScene())) return;
         this.showFinishScreen();
     }
 
@@ -5223,7 +5231,8 @@ class Game {
             this.environment.guide.held = false;
             this.worldRun.reset(projection.s);
         }
-        if (this.roaming) {
+        // (a car is put back by its own rule, DriveCar.leaves)
+        if (this.roaming || this.drive) {
             if (!(projection.index >= 0)) return;
             const away = Number.isFinite(projection.distance) ? projection.distance : Math.abs(projection.lateral);
             const up = Number.isFinite(projection.y) ? vehicle.position.y - projection.y : 0;
@@ -6139,15 +6148,33 @@ class Game {
         else if (!spot.ready) this.hideDroneHint();
     }
 
-    // The car of debug mode (js/world/drivecar.js), out where the bike is and away again. Like the free-fly camera it is
-    // for looking round the world: from the moment it is out the ride keeps no time
-    openDrive() {
+    // The car the selected rider takes in the place of the bike (RiderCars), or null: none on a mountain bike trail, and
+    // the test track has the car it always had unless one is chosen
+    rideCar() {
+        const env = this.environment;
+        if (typeof RiderCars === 'undefined' || !this.selectedCharacter || !this.tourSystem.getSelectedCar || !env || env.trail) return null;
+        return this.tourSystem.getSelectedCar(this.selectedCharacter.id);
+    }
+
+    // A ride in the rider's own car: it is out from the first step, and again after a restart. The key of debug mode puts
+    // it away (`carAway`)
+    takeCar() {
+        if (this.drive || this.carAway || !this.vehicle.renderPosition) return;
+        const id = this.rideCar();
+        if (id && this.openDrive(id) && !this.drive.track) this.drive.toStart();
+    }
+
+    // A car (js/world/drivecar.js), out where the bike is and away again: the rider's own, or the one of debug mode. Like
+    // the free-fly camera it keeps the ride off the boards, and a leg ridden in it opens nothing
+    openDrive(id = null) {
         const env = this.environment, v = this.vehicle;
-        if (!Game.debugEnabled(window.location.search) || typeof DriveCar === 'undefined' || !env || !env.isWorld || !v) return false;
+        if ((!id && !Game.debugEnabled(window.location.search)) || typeof DriveCar === 'undefined' || !env || !env.isWorld || !v) return false;
         if (this.drive || this.foot || this.drone || this.paused || this.finished || this.stopScene || this.freeFly || this.worldConfirm || this.wreck || this.worldCrash || v.crashed || v.pickup || this.landHeld) return false;
         this.endJumpCine();
         env.trusted = false;
-        this.drive = new DriveCar(this);
+        this.drive = new DriveCar(this, id || this.rideCar() || undefined);
+        // (its own ride goes by the leg's stations; the one of debug mode goes where it likes)
+        this.drive.rides = !!id && !this.drive.track;
         return true;
     }
 
@@ -6819,7 +6846,8 @@ document.addEventListener('keydown', (event) => {
     if (typeof DriveCar === 'undefined' || event.code !== DriveCar.KEY || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !window.game || !Game.debugEnabled(window.location.search)) return;
     if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && !event.target.readOnly) return;
     if (typeof Modals !== 'undefined' && Modals.top && Modals.top()) return;
-    if (!window.game.closeDrive()) window.game.openDrive();
+    window.game.carAway = window.game.closeDrive();
+    if (!window.game.carAway) window.game.openDrive();
 });
 
 // The replay's key in a ride (Game.openReplay); its own bar, the pause panel and the result card answer it themselves

@@ -142,17 +142,23 @@ class TestTrack {
     }
 
     // The numbers of the car on the track: a copy that can be written, in the place of the frozen ones
-    tune() {
+    // (`kind`: whose: CarPhysics.specOf)
+    tune(kind = 'flatsix') {
         const own = Object.getOwnPropertyDescriptor(CarPhysics, 'SPEC');
         this.usual = own;
-        this.first = CarPhysics.SPEC;
+        this.first = CarPhysics.specOf(kind);
+        this.kind = this.first === CarPhysics.SPEC ? null : kind;
         this.spec = TestTrack.copy(this.first);
         for (const [path, value] of Object.entries(this.saved())) if (TestTrack.DIALS.some(d => d[1] === path) && Number.isFinite(value)) TestTrack.write(this.spec, path, value);
-        Object.defineProperty(CarPhysics, 'SPEC', { configurable: true, get: () => this.spec });
+        if (this.kind) CarPhysics.made[kind] = this.spec;
+        else Object.defineProperty(CarPhysics, 'SPEC', { configurable: true, get: () => this.spec });
     }
 
+    // (each kind of car its own)
+    get store() { return TestTrack.RULE.saved + (this.kind ? `-${this.kind}` : ''); }
+
     saved() {
-        try { return JSON.parse(localStorage.getItem(TestTrack.RULE.saved)) || {}; } catch (error) { return {}; }
+        try { return JSON.parse(localStorage.getItem(this.store)) || {}; } catch (error) { return {}; }
     }
 
     // Only what differs from the car as it is
@@ -161,7 +167,7 @@ class TestTrack {
     }
 
     keep() {
-        try { localStorage.setItem(TestTrack.RULE.saved, JSON.stringify(this.changes())); } catch (error) { console.warn('The car settings could not be kept:', error); }
+        try { localStorage.setItem(this.store, JSON.stringify(this.changes())); } catch (error) { console.warn('The car settings could not be kept:', error); }
     }
 
     // `back` puts the car at the start again
@@ -183,7 +189,9 @@ class TestTrack {
         for (const [name, path, least, most, step, unit, scale] of TestTrack.DIALS) {
             const row = make('label', '', rows), head = make('span', name, row), value = make('b', '', row), dial = make('input', '', row);
             head.title = path;
-            Object.assign(dial, { type: 'range', min: least, max: most, step });
+            // (the ends are the black coupe's: another car's go by how far its own number is from that one)
+            const own = TestTrack.read(this.first, path), share = this.kind ? Math.abs(own / TestTrack.read(CarPhysics.SPEC, path)) || 1 : 1;
+            Object.assign(dial, { type: 'range', min: Math.min(least * share, own), max: Math.max(most * share, own), step: step * Math.min(1, share) });
             const show = () => {
                 const now = TestTrack.read(this.spec, path);
                 dial.value = now;
@@ -234,6 +242,7 @@ class TestTrack {
 
     close() {
         if (this.usual) Object.defineProperty(CarPhysics, 'SPEC', this.usual);
+        if (this.kind) CarPhysics.made[this.kind] = this.first;
         this.usual = null;
         if (this.box) { this.box.remove(); document.body.classList.remove('on-test-track'); }
         this.box = null;

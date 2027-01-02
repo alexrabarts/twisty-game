@@ -289,8 +289,8 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
 
   // A kind's far level in the car's own frame: a geometry for each material the car or its lamps drive (the paint, the
   // roof, a lamp's glow) and one for all the rest. `places` is [{model, name, matrix}]
-  function merged(style, places) {
-    if (mergedOf.has(style)) return mergedOf.get(style);
+  function merged(style, places, key = style) {
+    if (mergedOf.has(key)) return mergedOf.get(key);
     const buckets = new Map();
     for (const { model, name, matrix } of places) {
       for (const { geometry, material } of model.meshes.get(name)) {
@@ -303,11 +303,16 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     }
     const list = [...buckets.values()].map(({ source, pieces }) => ({ source, geometry: mergeGeometry(pieces) }));
     for (const { geometry } of list) geometry.userData.shared = true;
-    mergedOf.set(style, list);
+    mergedOf.set(key, list);
     return list;
   }
 
-  function swap(car, model, far, people = null) {
+  // A car with wheels of its own (RiderCars, `car.ownWheels`: a file with the nodes wheel, wheel_far and caliper): the
+  // kind's model with those in the place of its wheels
+  const shod = (model, own) => (own ? { ...model, meshes: new Map([...model.meshes, ...own.meshes]), places: new Map([...model.places, ...own.places]) } : model);
+
+  function swap(car, kindModel, far, people = null) {
+    const model = shod(kindModel, car.ownWheels ? arrived.get(car.ownWheels) : null);
     const group = car.carGroup;
     const style = kind(car);
     const layout = LAYOUT[style];
@@ -351,7 +356,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
       }
       return own.get(source.name);
     };
-    const finish = finishOf(CARS[style]);
+    const finish = finishOf(CARS[style] + (car.ownWheels || ""));
 
     // Built whole before anything is removed: a model that lacks a part
     // throws here and the procedural car stays as it was
@@ -392,6 +397,16 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
       if (position.x < 0) wheel.rotation.y = Math.PI;
       return hub;
     });
+    // A brake's caliper stands while its wheel turns: at the front edge of a rear disc, and at the rear edge of a front one
+    const calipers = model.meshes.has("caliper") ? hubs.map(([position]) => {
+      const at = new THREE.Group();
+      at.position.copy(position);
+      const block = part(model, "caliper", finish, at);
+      block.position.set(0, 0, 0);
+      if (position.x > 0) block.rotation.x = position.z > 0 ? Math.PI : 0;
+      else block.rotation[position.z > 0 ? "y" : "z"] = Math.PI;
+      return at;
+    }) : [];
     // The people in it, in the near level: past MERGED_M the panes are dark (js/people.js)
     const wave = people ? People.seat(people, style, car.look || 0, fresh) : null;
     // Seen-through glass casts no shadow: the sun comes in through the windows
@@ -400,7 +415,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     });
     // A kind with a far file: the model near, the far file's one part past farM (three's LOD, switched as it draws)
     // Any other kind is its own model again, merged past MERGED_M. Its indicators stay its own
-    const near = new THREE.Group().add(fresh, ...wheels);
+    const near = new THREE.Group().add(fresh, ...wheels, ...calipers);
     const distant = new THREE.Group();
     const down = new THREE.Vector3(0, -HUB, 0);
     const placed = (from, name) => ({ model: from, name, matrix: new THREE.Matrix4().setPosition(from.places.get(name).clone().add(down)) });
@@ -409,7 +424,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
       ...hubs.map(([position, rotation]) => ({ model, name: levelOf("wheel"),
         matrix: new THREE.Matrix4().compose(position, new THREE.Quaternion().setFromEuler(new THREE.Euler(rotation.x, rotation.y + (position.x < 0 ? Math.PI : 0), rotation.z)), new THREE.Vector3(1, 1, 1)) }))];
     const farFinish = far ? finishOf(layout.far) : finish;
-    const parts = merged(style, places).map(({ source, geometry }) => new THREE.Mesh(geometry, source ? farFinish(source) : mergedFinish()));
+    const parts = merged(style, places, style + (car.ownWheels || "")).map(({ source, geometry }) => new THREE.Mesh(geometry, source ? farFinish(source) : mergedFinish()));
     if (!far) for (const lamp of Object.values(lamps)) {
       const twin = lamp.clone();
       twin.position.y -= HUB;
@@ -435,7 +450,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
     paint.vertexColors = true;
     paint.needsUpdate = true;
     group.add(lod);
-    Object.assign(car, lamps, { brakeLamp: brakes, body, wheels, cabin: null, kind: style, wheelRadius: layout.tyre, modelled: true, waveArm: wave });
+    Object.assign(car, lamps, { brakeLamp: brakes, body, wheels, cabin: null, kind: style, calipers, wheelRadius: layout.tyre, modelled: true, waveArm: wave });
   }
 
   // Swaps the car's procedural model for the modelled one. Returns true if
@@ -443,7 +458,7 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
   // (false: the file failed, the car was removed first, or the swap is held
   // until the car next wraps round the leg, out of sight).
   function dress(car) {
-    const url = CARS[kind(car)];
+    const url = CARS[kind(car)], ownUrl = car.ownWheels || null;
     const farUrl = LAYOUT[kind(car)].far;
     // (a car whose people did not load drives empty)
     const peopleUrl = typeof People !== "undefined" ? People.FILE : null;
@@ -458,8 +473,8 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
         return false;
       }
     };
-    if (arrived.has(url) && (!farUrl || arrived.has(farUrl)) && (!peopleUrl || arrived.has(peopleUrl))) return attempt();
-    return Promise.all([url, ...(farUrl ? [farUrl] : [])].map((file) => (arrived.has(file) ? null : load(file))).concat(peopleUrl && !arrived.has(peopleUrl) ? load(peopleUrl).catch((error) => {
+    if (arrived.has(url) && (!ownUrl || arrived.has(ownUrl)) && (!farUrl || arrived.has(farUrl)) && (!peopleUrl || arrived.has(peopleUrl))) return attempt();
+    return Promise.all([url, ...(farUrl ? [farUrl] : []), ...(ownUrl ? [ownUrl] : [])].map((file) => (arrived.has(file) ? null : load(file))).concat(peopleUrl && !arrived.has(peopleUrl) ? load(peopleUrl).catch((error) => {
       console.error("CarModels: the people did not load; the cars drive empty:", error);
       arrived.set(peopleUrl, null);
     }) : [])).then(() => {
@@ -479,7 +494,10 @@ diffuseColor.a = paneInside ? ${INSIDE_ALPHA.toFixed(3)} : mix( ${EDGE_ALPHA.toF
   // Resolves once every kind's file is in
   const everyFile = () => { preload(); return all; };
 
-  return { dress, preload, everyFile, WARM, LATER, kind, mergeGeometry, mergedFinish, CARS, LAYOUT, VANS, PAINTS, FAR_M, MERGED_M, HUB };
+  // The files of one kind, with a car's own wheels: for a car that is about to be driven
+  const want = (style, own = null) => Promise.all([CARS[style], ...(own ? [own] : [])].map((url) => load(url).catch((error) => console.error(`CarModels: ${url} did not load:`, error))));
+
+  return { dress, preload, everyFile, want, WARM, LATER, kind, mergeGeometry, mergedFinish, CARS, LAYOUT, VANS, PAINTS, FAR_M, MERGED_M, HUB };
 })();
 
 // In the page the downloads start with the menu; a test loads what it needs
