@@ -227,7 +227,7 @@ describe('in a bend', () => {
             }, (t, at) => { const drift = Math.abs(Math.atan2(at.vs, Math.max(0.1, at.vf))); if (on !== null) { most = Math.max(most, drift); if (drift > 0.07) end = t - on; } });
             return { most, end };
         };
-        const soon = caught(0.15), late = caught(0.4);
+        const soon = caught(0.15), late = caught(0.3);
         expect(late.most).toBeGreaterThan(soon.most * 1.3);
         expect(late.end).toBeGreaterThan(soon.end * 1.2);
         expect(late.most).toBeLessThan(1.1);
@@ -289,6 +289,26 @@ describe('in a bend', () => {
             return { steer: key, throttle: Math.max(0, Math.min(1, (v - at.vf) * 0.5 + 0.15)) };
         });
         expect(worst).toBeLessThan(5);
+    });
+
+    // "i want it to oversteer more easily": held for a second, lock and throttle bring the tail well out at any town speed
+    test.each([[11, false], [14, false], [18, false], [22, false], [11, true], [14, true], [18, true], [22, true]])('full throttle in a bend at %d m/s brings the tail out within 1.2 s (no help: %s)', (speed, free) => {
+        const c = car({ speed });
+        c.free = free;
+        drive(c, 1.2, () => ({ steer: 1, throttle: 1 }));
+        expect(Math.abs(c.slide)).toBeGreaterThan(0.24);
+        expect(Math.abs(c.slide)).toBeLessThan(0.7);
+    });
+
+    test('the foot off in a bend at 18 m/s lets the tail step out, and it comes back by itself', () => {
+        for (const free of [false, true]) {
+            const c = car({ speed: 18 });
+            let most = 0;
+            c.free = free;
+            drive(c, 2.5, (t) => ({ steer: 1, throttle: t < 0.5 ? 1 : 0 }), (t, at) => { if (t > 0.5) most = Math.max(most, Math.abs(at.slide)); });
+            expect(most).toBeGreaterThan(free ? 0.07 : 0.1); // (little of it without the help, on purpose)
+            expect(Math.abs(c.slide)).toBeLessThan(0.25);
+        }
     });
 
     // The catch took each bend with over 4 degrees of slip for a slide, and the other key did nothing until it had "come in"
