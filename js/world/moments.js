@@ -24,10 +24,6 @@ class Moments {
             'gotthard-north': [selfie, flowers],
             tremola: [flowers],
             'scheidegg-innertkirchen': [cat, toast],
-            'innertkirchen-iseltwald': [
-                Object.freeze({ kind: 'site', site: 'iseltwald', eye: [-0.2, -12.6, 0.7], to: [-0.7, -12.9, 0.62], aim: [-2.2, -17.5, 0.42], hfov: 44, s: 4.4, move: Object.freeze({ piece: 'swan', by: 'glide', mps: 0.28 }) }),
-                Object.freeze({ kind: 'site', site: 'iseltwald', eye: [-1.6, -5.2, 1.0], to: [-2.1, -5.0, 0.95], aim: [-4.4, -8.2, 0.45], hfov: 58, s: 3.2 })
-            ],
             'iseltwald-lauterbrunnen': [look],
             'lauterbrunnen-grindelwald': [Object.freeze({ kind: 'site', site: 'terraceTable', eye: [-2.4, 3.3, 1.7], to: [-2.0, 3.0, 1.66], aim: [0.1, 0, 1.25], hfov: 60, s: 4, riders: [[1.15, -0.15, 'toast'], [-0.35, -0.95, 'toast']] }), look],
             'grindelwald-scheidegg': [selfie, visor],

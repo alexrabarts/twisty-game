@@ -1088,7 +1088,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 if (!stands || out.slope > R.PLANT_STEEP) continue;
                 job.meshes.add(out.mesh);
                 // (the turf of a stand by the road is trodden: short, and nothing taller in it)
-                const trodden = typeof Stands !== 'undefined' && Stands.holds(x, z);
+                const trodden = GroundCover.trodden(env, x, z);
                 const green = R.green(out.colour), steep = Math.min(1, Math.max(0, (out.slope - 0.2) / 0.24));
                 // Bare places a few metres across, more of them where the land is poor or steep
                 const cover = green * (1 - steep * 0.3) * (1 - 0.8 * R.heap(x, out.y, z)) * Math.min(1, Math.max(0, 0.35 + 1.5 * (R.field(x, z, 3.1, 24) * 0.6 + R.field(x, z, 11, 25) * 0.4) - 0.25));
@@ -1150,7 +1150,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
                 job.meshes.add(out.mesh);
                 const green = R.green(out.colour), steep = Math.min(1, Math.max(0, (out.slope - 0.2) / 0.24));
                 if (0.85 * (1 - steep * 0.5) * Math.min(1, 0.35 + green) < 0.35) continue;
-                job.cells.push(x, out.y - 0.02, z, out.gx, out.gz, (0.45 + 1.1 * R.field(x, z, 6, 26)) * (0.45 + 0.55 * green) * (typeof Stands !== 'undefined' && Stands.holds(x, z) ? Stands.TRODDEN : 1), ...out.colour);
+                job.cells.push(x, out.y - 0.02, z, out.gx, out.gz, (0.45 + 1.1 * R.field(x, z, 6, 26)) * (0.45 + 0.55 * green) * (GroundCover.trodden(env, x, z) ? Stands.TRODDEN : 1), ...out.colour);
             }
         }
         job.cells = new Float32Array(job.cells);
@@ -1186,7 +1186,9 @@ reflectedLight.indirectDiffuse *= uIndirect;
         const heap = R.heap(x, y, z) * (1 - crag), loose = (0.03 + 0.12 * bare + 0.3 * Math.max(0, run - 0.52) + 0.5 * heap) * (1 - crag);
         if (h(70) < loose) {
             const big = 0.12 + 0.75 * Math.pow(h(71), 3.4);
-            if (GroundCover.site(env, x, z, big + (big > 0.25 ? R.BOULDER_CLEAR_M : 0.3), out, job.bank)) stone(x, y, z, gx, gz, big, h);
+            // (no boulder on a place from the photos: one lay before somebody asleep there)
+            const kept = big > 0.25 && env.scenery && env.scenery.standsOnSight && env.scenery.standsOnSight(x, z, big);
+            if (!kept && GroundCover.site(env, x, z, big + (big > 0.25 ? R.BOULDER_CLEAR_M : 0.3), out, job.bank)) stone(x, y, z, gx, gz, big, h);
         }
         // (a patch's own: small ones close together, few at its edge)
         if (heap > 0) for (let n = 0; n < R.HEAP.stones; n++) {

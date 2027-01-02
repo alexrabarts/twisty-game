@@ -10,8 +10,8 @@ const own = ['crashphysics.js', 'mirrors.js', 'damage.js', 'tumble.js', 'ragdoll
 const game = loadGame(undefined, [], { 'world/cyclists.js': [loadScript('world/cyclists.js'), ...own.map(loadScript), 'globalThis.bystanders = { Wreck, Bystander, CrashWalls };'].join('\n;\n') });
 const { THREE, WorldSights } = game, { Wreck, Bystander, CrashWalls } = globalThis.bystanders;
 
-const rig = name => JSON.parse(fs.readFileSync(`assets/places/${name}-rig.json`, 'utf8')), REST = rig('rest'), LUNCH = rig('lunch');
-const RIG = { order: REST.order, people: { ...REST.people, ...LUNCH.people } };
+const rig = name => JSON.parse(fs.readFileSync(`assets/places/${name}-rig.json`, 'utf8')), REST = rig('rest'), LUNCH = rig('lunch'), LAKE = rig('lake');
+const RIG = { order: REST.order, people: { ...REST.people, ...LUNCH.people, ...LAKE.people } };
 
 // The figures of the shipped file, as SceneAssets reads them
 function models(file) {
@@ -30,7 +30,7 @@ function models(file) {
     }
     return { meshes };
 }
-const MODEL = models('assets/places/rest.glb'), TABLE = models('assets/places/lunch.glb'), SITE = WorldSights.SITES.hairpinRim;
+const MODEL = models('assets/places/rest.glb'), TABLE = models('assets/places/lunch.glb'), SHORE = models('assets/places/lake.glb'), SITE = WorldSights.SITES.hairpinRim;
 
 // The halt on flat ground, its bikes as plain boxes
 function halt() {
@@ -64,19 +64,19 @@ function ride({ scene, env, ground }, w, yaw, pace) {
 const person = (sights, name) => sights.solids.find(w => w.piece !== undefined && w.site.pieces[w.piece][0] === name);
 
 describe('the rig of the people', () => {
-    test('comes from two files with the joints in one order, and is read from both', async () => {
-        expect(LUNCH.order).toEqual(REST.order);
-        const asked = [], rigs = { 'rest-rig.json': REST, 'lunch-rig.json': LUNCH };
+    test('comes from three files with the joints in one order, and is read from all', async () => {
+        for (const other of [LUNCH, LAKE]) expect(other.order).toEqual(REST.order);
+        const asked = [], rigs = { 'rest-rig.json': REST, 'lunch-rig.json': LUNCH, 'lake-rig.json': LAKE };
         Bystander.loading = null;
         const read = await Bystander.load(async (url) => { asked.push(url); return { ok: true, json: async () => rigs[url.split('/').pop()] }; });
-        expect(asked.length).toBe(2);
+        expect(asked.length).toBe(3);
         expect(Object.keys(read.people).sort()).toEqual([...WorldSights.PEOPLE].sort());
         Bystander.loading = null;
     });
 
     test('has two joints for every corner of each of them, and lies under the skin as it stands', () => {
         for (const name of WorldSights.PEOPLE) {
-            const own = (MODEL.meshes.get(name) || TABLE.meshes.get(name))[0].geometry, geometry = Bystander.skin(own, RIG.people[name].skin), { position: P, skinIndex: I, skinWeight: W } = geometry.attributes;
+            const own = (MODEL.meshes.get(name) || TABLE.meshes.get(name) || SHORE.meshes.get(name))[0].geometry, geometry = Bystander.skin(own, RIG.people[name].skin), { position: P, skinIndex: I, skinWeight: W } = geometry.attributes;
             expect(P.count).toBe(own.attributes.position.count);
             for (let i = 0; i < P.count; i += 7) {
                 expect(W.getX(i) + W.getY(i)).toBeCloseTo(1, 6);

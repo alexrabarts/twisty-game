@@ -71,7 +71,9 @@ class CarPark {
             'susten-hairpin-rim': { yard: true },
             'susten-loop-yard': { yard: true },
             // The helicopters' yard before the old bunker: bare concrete with no bay, no bin and no railing on it
-            'disentis-bunker-end': { yard: true, surface: 'concrete' }
+            'disentis-bunker-end': { yard: true, surface: 'concrete' },
+            // (`low`: no van and no camper within so many metres of the stop: they hid the lake from the picture that ends the leg)
+            'innertkirchen-iseltwald-end': { low: 46 }
         };
     }
     static lookOf(stop) { return CarPark.LOOKS[`${stop.x},${stop.z}`] || CarPark.LOOKS[stop.id] || null; }
@@ -916,6 +918,8 @@ class ParkedCars {
     static get COACH_COLORS() { return [0xf4f4f2, 0x23406e, 0xb8bcc0, 0x7d1f24]; }
     static get NEAR_M() { return 45; }
     static get NEAR_MOST() { return 4; }
+    // (`filmed`, set by a stop's film: its lens is low among them, and in the light models they looked like boxes)
+    static get FILM_MOST() { return 12; }
     // (`lite`, set by the graphics level: fewer light models on a phone's)
     static get MID_M() { return 140; }
     static get MID_MOST() { return ParkedCars.lite ? 16 : 56; }
@@ -972,7 +976,8 @@ class ParkedCars {
             // (nor on the way the player rides out)
             if (CarPark.onWayOut(area.stop, bay.x, bay.z, bay.heading, bay.lengthM, bay.widthM)) continue;
             if (random() >= (bay.kind === 'coach' ? coachShare : carShare)) continue;
-            const kind = bay.kind === 'coach' ? 'coach' : pick(ParkedCars.MIX);
+            const own = bay.kind === 'coach' ? 'coach' : pick(ParkedCars.MIX), high = own === 'van' || own === 'camper';
+            const kind = high && look && look.low > Math.hypot(bay.x - area.stop.x, bay.z - area.stop.z) ? 'tourer05' : own;
             const palette = kind === 'coach' ? ParkedCars.COACH_COLORS : kind === 'camper' ? ParkedCars.CAMPER_COLORS : ParkedCars.COLORS;
             const color = palette[Math.floor(random() * palette.length)];
             // (a car in a bay: nose in mostly, some backed in, a little off the bay's middle; a coach along its bay)
@@ -1280,7 +1285,7 @@ class ParkedCars {
         for (const [kind, list] of byKind) if (this.near.has(kind)) close.push(...list.filter(e => e.d <= ParkedCars.NEAR_M));
         // (the one vehicle of its kind before the cars round it)
         const rank = e => e.d - (e.v.kind === 'sidecar' ? 15 : 0);
-        const nearSet = new Set(close.sort((a, b) => rank(a) - rank(b)).slice(0, ParkedCars.NEAR_MOST));
+        const nearSet = new Set(close.sort((a, b) => rank(a) - rank(b)).slice(0, this.filmed && !ParkedCars.lite ? ParkedCars.FILM_MOST : ParkedCars.NEAR_MOST));
         const next = [];
         for (const [kind, list] of byKind) if (this.mid.has(kind)) next.push(...list.filter(e => e.d <= ParkedCars.MID_M && !nearSet.has(e)));
         const midSet = new Set(next.sort((a, b) => a.d - b.d).slice(0, ParkedCars.MID_MOST));

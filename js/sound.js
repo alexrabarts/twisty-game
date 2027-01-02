@@ -1296,6 +1296,77 @@ class SoundManager {
         }
     }
 
+    // Noise through a band that moves, `path` [[s, Hz of the band, level]]
+    waft(start, path, sharp = 0.8) {
+        const ctx = this.audioContext, source = ctx.createBufferSource(), band = ctx.createBiquadFilter(), env = ctx.createGain();
+        source.buffer = this.noiseBuffer();
+        source.loop = true;
+        band.type = 'bandpass';
+        band.Q.value = sharp;
+        band.frequency.setValueAtTime(path[0][1], start);
+        env.gain.setValueAtTime(0, start);
+        for (const [s, hz, level] of path) {
+            band.frequency.linearRampToValueAtTime(hz, start + s + 0.001);
+            env.gain.linearRampToValueAtTime(level, start + s + 0.001);
+        }
+        source.connect(band);
+        band.connect(env);
+        env.connect(this.graph.fxBus);
+        source.start(start);
+        source.stop(start + path.at(-1)[0] + 0.03);
+        source.onended = () => { source.disconnect(); band.disconnect(); env.disconnect(); };
+    }
+
+    // Small waves on the stones of a lake's edge: each comes in low, breaks a little higher and runs back
+    playWaves(seconds) {
+        if (!this.enabled || !this.wake()) return;
+        const start = this.audioContext.currentTime + 0.05, wild = k => { const v = Math.sin(k * 57.3 + 1.9) * 43758.5453; return v - Math.floor(v); };
+        for (let t = 0, n = 0; t + 0.5 < seconds; t += 0.75 + 0.7 * wild(n), n++) {
+            const level = 0.035 + 0.035 * wild(n + 0.5), long = Math.min(seconds - t, 1.1 + 0.5 * wild(n + 0.25));
+            this.waft(start + t, [[0, 260, 0], [long * 0.3, 420, level * 0.7], [long * 0.42, 900, level], [long * 0.6, 620, level * 0.45], [long, 380, 0]], 0.7);
+        }
+    }
+
+    // A ship's horn across the water
+    playHorn() {
+        if (!this.enabled || !this.wake()) return;
+        const start = this.audioContext.currentTime + 0.05;
+        for (const [hz, level] of [[139, 0.022], [175, 0.016]]) this.voice(start, [[0, hz * 0.97, 300, 0], [0.18, hz, 420, level], [1.35, hz, 430, level], [1.9, hz * 0.985, 320, 0]], 1.4);
+    }
+
+    // Somebody asleep: one slow breath in, one out
+    playBreath(seconds) {
+        if (!this.enabled || !this.wake()) return;
+        const start = this.audioContext.currentTime + 0.05, half = seconds / 2;
+        this.waft(start, [[0, 700, 0], [half * 0.5, 1050, 0.02], [half * 0.92, 1150, 0.006], [half, 800, 0], [half * 1.15, 560, 0.006], [half * 1.4, 520, 0.026], [half * 1.95, 420, 0]], 1.1);
+    }
+
+    // Water off a bird's bill: a few drops, each a short tone that rises
+    playDrops() {
+        if (!this.enabled || !this.wake()) return;
+        const ctx = this.audioContext, start = ctx.currentTime + 0.03;
+        for (const [at, hz, level] of [[0, 720, 0.03], [0.09, 1150, 0.022], [0.23, 980, 0.026], [0.41, 1480, 0.016], [0.68, 1240, 0.014], [1.1, 1620, 0.01]]) {
+            const osc = ctx.createOscillator(), env = ctx.createGain(), t = start + at;
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(hz, t);
+            osc.frequency.exponentialRampToValueAtTime(hz * 1.7, t + 0.05);
+            env.gain.setValueAtTime(0, t);
+            env.gain.linearRampToValueAtTime(level, t + 0.004);
+            env.gain.setTargetAtTime(0, t + 0.008, 0.018);
+            osc.connect(env);
+            env.connect(this.graph.fxBus);
+            osc.start(t);
+            osc.stop(t + 0.2);
+            osc.onended = () => { osc.disconnect(); env.disconnect(); };
+        }
+    }
+
+    // A swan's hiss, soft
+    playHiss() {
+        if (!this.enabled || !this.wake()) return;
+        this.waft(this.audioContext.currentTime + 0.03, [[0, 1800, 0], [0.12, 2600, 0.028], [0.55, 2300, 0.022], [0.95, 1700, 0]], 1.3);
+    }
+
     // Crickets in the grass by the lens: two of them, each a high tone cut into short chirps of four beats
     playCrickets(seconds) {
         if (!this.enabled || !this.wake()) return;

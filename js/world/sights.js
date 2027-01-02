@@ -17,7 +17,7 @@ class WorldSights {
     // A house's fine level is drawn within this, its plain one (`<node>_far` in the file) past it
     static get FAR_M() { return 300; }
 
-    // By name: {stages, asset, x, z, yaw, solids: [{x, z, along, across, label}], plots: boxes no tree stands in, lawns: boxes no tall grass stands in,
+    // By name: {stages, asset, x, z, yaw, solids: [{x, z, along, across, label}], plots: boxes no tree stands in, lawns: boxes no tall grass stands in, short: boxes whose grass is trodden low,
     // pieces: [[node, x, z, turn, up]]}: `up` metres over the ground, 0 where it is left out. `solids` and `plots` in the site's frame, along its z
     static get SITES() {
         return Object.freeze({
@@ -98,9 +98,9 @@ class WorldSights {
             // The Bernese Oberland (tools/blender/oberland_places.py). The lake's edge at Iseltwald, below the car park: a
             // bench made of a red boat's bow under a tree, someone asleep in the grass, and a swan close in
             iseltwald: Object.freeze({
-                stages: ['innertkirchen-iseltwald', 'iseltwald-lauterbrunnen'], asset: 'assets/places/oberland.glb', x: -41381, z: -11752, yaw: Math.PI / 2, reachM: 24,
-                plots: [{ x: 0, z: -8, along: 16, across: 24 }],
-                pieces: [['boat_bench', 1, -7.5, 0.08], ['walnut', 3.8, -5, 0], ['napper', -4.4, -7.4, 0.2], ['shore', -6, -13.4, 0.04], ['shore', 0, -13.7, 0], ['shore', 6, -13.4, 3.2], ['swan', -2.2, -17.5, -0.9]]
+                stages: ['innertkirchen-iseltwald', 'iseltwald-lauterbrunnen'], asset: 'assets/places/lake.glb', x: -41381, z: -11752, yaw: Math.PI / 2, reachM: 24,
+                plots: [{ x: 0, z: -11, along: 22, across: 26 }], short: [{ x: 0, z: -12.5, along: 20, across: 40 }],
+                pieces: [['boat_bench', 1, -13.6, 0.08], ['onlooker', 0.55, -13.78, 0.08, 0.05], ['walnut', 3.8, -10.6, 0], ['walnut_leaves', 3.8, -10.6, 0], ['napper', -4.6, -14.6, 1.75], ['shore', -11.9, -16.9, 0.06], ['shore', -6, -17.2, 0.03], ['shore', 0, -17.3, 0], ['shore', 6, -17.2, -0.04], ['shore', 11.9, -16.9, -0.06], ['swan', -2.2, -22.6, -0.9]]
             }),
             // The two flags over the street of Lauterbrunnen, the valley and its falls behind them
             streetFlags: Object.freeze({
@@ -295,11 +295,11 @@ class WorldSights {
             gunpit: null, outlook: null, heather: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], cairn: [1.1, 1.1, 'cairn'], post: [0.3, 0.3, 'signpost'], picnic: [1.6, 1.8, 'table'], beer: null, beer_set: null, firewood: [0.5, 2.4, 'firewood'],
             looker: [0.5, 0.6, 'rider'], pale: [0.5, 0.6, 'rider'], phone: [0.5, 0.6, 'rider'], talker: [0.5, 0.6, 'rider'], percher: [0.9, 0.6, 'rider'], kit_dark: null, kit_pale: null, garage: null, gloves: null, glove: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
             parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null, timber_house: null,
-            swan: null, boat_bench: [1.1, 2.6, 'bench'], shore: null, walnut: [0.6, 0.6, 'tree'], napper: [0.6, 2, 'rider'], street_flags: null, grid_pad: null,
+            swan: null, boat_bench: [1.1, 2.6, 'bench'], onlooker: null, shore: null, walnut: [0.6, 0.6, 'tree'], walnut_leaves: null, napper: [0.6, 2, 'rider'], street_flags: null, grid_pad: null,
             front: null, leaf: null, pad: null, net: null, chalet: null, steel_post: [1.24, 1.24, 'post'], shot_sign: [0.2, 0.2, 'sign']
         });
     }
-    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'glove', 'pingpong', 'rose', 'frame', 'faun', 'statue', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'beer_set', 'firewood', 'sign', 'lamp', 'board', 'steel_post', 'shot_sign', 'swan', 'boat_bench', 'napper', 'looker', 'pale', 'phone', 'talker', 'percher', 'kit_dark', 'kit_pale']); }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'glove', 'pingpong', 'rose', 'frame', 'faun', 'statue', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'beer_set', 'firewood', 'sign', 'lamp', 'board', 'steel_post', 'shot_sign', 'swan', 'boat_bench', 'onlooker', 'napper', 'looker', 'pale', 'phone', 'talker', 'percher', 'kit_dark', 'kit_pale']); }
 
     // How far before its front (its -z) a house is set on the ground: it is as wide as the slope it stands on
     static get FOOT() { return Object.freeze({ front: 1.5, chalet: 1.2, hotel: 3.4, lodge: 2.8, arcade: 0.8, shingled: 0.8, planked: 0.8, rusted: 0.8, airshaft: 14, timber_house: 1.5 }); }
@@ -342,6 +342,11 @@ class WorldSights {
     // Its kept lawns: no tall grass, flower or stone stands there
     static lawnsOf(stage) {
         return WorldSights.sitesOf(stage).flatMap(site => (site.lawns || []).map(p => WorldSights.box(site, p)));
+    }
+
+    // Where its grass is short: people sit and lie there, and park on it
+    static shortOf(stage) {
+        return WorldSights.sitesOf(stage).flatMap(site => (site.short || []).map(p => WorldSights.box(site, p)));
     }
 
     // The solids of a stage's sites: its houses, and its tables, its pots, its people and its bikes where they stand (`piece`
@@ -626,7 +631,7 @@ class WorldSights {
     }
 
     // The people with joints a crash can move (tools/blender/rest.py, lunch.py)
-    static get PEOPLE() { return ['looker', 'pale', 'phone', 'talker', 'percher', 'kneeler']; }
+    static get PEOPLE() { return ['looker', 'pale', 'phone', 'talker', 'percher', 'kneeler', 'onlooker', 'napper']; }
 
     // A bike or a person of a site that a crash reaches takes it, as the traffic does (Struck, Bystander). Null while the
     // site, or the model of it, is not there

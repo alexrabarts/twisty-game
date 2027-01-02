@@ -34,7 +34,9 @@ const Stands = {
         // Below the Susten's top, at the stock fence: turf with grey patches
         Object.freeze({ id: 'susten', stages: ['goeschenen-susten', 'susten-gadmen'], x: -10537, z: -11273, heading: 0.05, along: 22, across: 11, bare: 0.5, tone: [0.44, 0.43, 0.41] }),
         // The spur over the valley down from the Gotthard: gravel to its edge (the owner, 2026-12-30)
-        Object.freeze({ id: 'gotthard-spur', stages: ['lookout-andermatt', 'gotthard-north'], x: -2229.5, z: 4966.8, heading: 3.47, along: 25, across: 22, bare: 0.92, tone: [0.46, 0.45, 0.42] })
+        Object.freeze({ id: 'gotthard-spur', stages: ['lookout-andermatt', 'gotthard-north'], x: -2229.5, z: 4966.8, heading: 3.47, along: 25, across: 22, bare: 0.92, tone: [0.46, 0.45, 0.42] }),
+        // Under the walnut and before the red boat on Lake Brienz: dark chippings
+        Object.freeze({ id: 'iseltwald-lake', stages: ['innertkirchen-iseltwald', 'iseltwald-lauterbrunnen'], x: -41394.6, z: -11755.4, heading: 0.05, along: 11, across: 6.4, bare: 0.93, tone: [0.36, 0.34, 0.31] })
     ]),
     GRIP: Object.freeze({ name: 'chippings', grip: 0.78, offroadGrip: 0.93, rough: 0.9 }),
 
