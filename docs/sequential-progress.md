@@ -5718,3 +5718,12 @@ Asked for by the owner, of the lay-by on the Susten hairpin: "make all these par
 - The bank above the hairpin was a field of bare blocks; the aerial picture shows it grown over, so it has bushes instead.
 - In WebGL the spruces at the bend are blunter than in WebGPU.
 - Tried with the group behind, ahead, far behind and absent, with a skip in every shot (test), and on a real ride. Not measured: frame time at the cuts, a phone. The sounds are not listened to.
+
+## The end of the leg to Innertkirchen told in eight shots (2027-01-02)
+
+- The storyboard was signed off by the owner. The group rides in past the town sign; a bike on its side at a garage with its rider beside it, before the lunch on purpose; in front of the restaurant; the bike outside with a jacket over the tank; the cat; the beer; the roesti; the held view. Shots 1, 3 and 8 are made up and were named so.
+- New models from `tools/blender/lunch.py`: the cat, a glove, someone crouching, a hand, a jacket, a helmet and two guests. The plates, the mats, the mill, the glasses and the steam are made in `js/world/lunchprops.js`.
+- The bank behind the road is a wood now (`assets/groves/innertkirchen-bank.json`), on the ride too; bare rock stood there like broken glass.
+- A bike on its side leans until something of it touches the ground beside its tyres (`WorldSights.lies`). It hung on its handlebar before.
+- Found on the way: a house's drive was drawn up to 0.32 m above the paving of the stop, and bikes rode through it up to the axles. A way is laid to the paving near a stop now and not drawn on it (`WorldAccess.meetStops`). Over all 18 legs this changes three drives, all in Haslital. The new test fails on the old code.
+- Tried with the group behind, ahead, far behind and absent, with a skip in every shot (test), in WebGL and WebGPU, and on a real ride. Not measured: frame time at the cuts, a phone. The sounds are not listened to.

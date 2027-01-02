@@ -1231,6 +1231,8 @@ class SoundManager {
     playStopSound(kind, far = 1) {
         const rule = { stand: [[190, 0.1, 0.045, 0], [1250, 0.035, 0.03, 0]], visor: [[1700, 0.05, 0.012, 0], [1150, 0.04, 0.016, 0.11]], tick: [[3100, 0.016, 0.01, 0]],
             // (Andermatt's: two glasses, the church's bell)
+            // (Innertkirchen's: a leather glove on concrete, a knife or a fork on a plate)
+            glove: [[140, 0.07, 0.03, 0], [310, 0.03, 0.018, 0.004]], plate: [[3350, 0.018, 0.05, 0, 1], [5120, 0.014, 0.035, 0, 1], [3480, 0.011, 0.045, 0.13, 1], [6900, 0.006, 0.02, 0.13, 1]],
             clink: [[2380, 0.035, 0.1, 0, 1], [3910, 0.022, 0.07, 0, 1], [5630, 0.01, 0.045, 0, 1]],
             church: [[165, 0.03, 0.9, 0, 1], [330, 0.05, 0.75, 0, 1], [392, 0.03, 0.5, 0, 1], [495, 0.018, 0.4, 0, 1], [661, 0.03, 0.35, 0, 1], [990, 0.012, 0.16, 0, 1]] }[kind];
         if (!rule || !this.enabled || !this.wake()) return;
@@ -1250,6 +1252,90 @@ class SoundManager {
             osc.stop(t + ring * 8);
             osc.onended = () => { osc.disconnect(); env.disconnect(); };
         }
+    }
+
+    // A voice: a buzz through a mouth that opens and shuts, `path` [[s, Hz of the buzz, Hz of the mouth, level]]
+    voice(start, path, sharp = 3) {
+        const ctx = this.audioContext, osc = ctx.createOscillator(), mouth = ctx.createBiquadFilter(), env = ctx.createGain(), [[, hz, open]] = path;
+        osc.type = 'sawtooth';
+        mouth.type = 'bandpass';
+        mouth.Q.value = sharp;
+        osc.frequency.setValueAtTime(hz, start);
+        mouth.frequency.setValueAtTime(open, start);
+        env.gain.setValueAtTime(0, start);
+        for (const [s, f, o, level] of path) {
+            osc.frequency.linearRampToValueAtTime(f, start + s + 0.001);
+            mouth.frequency.linearRampToValueAtTime(o, start + s + 0.001);
+            env.gain.linearRampToValueAtTime(level, start + s + 0.001);
+        }
+        osc.connect(mouth);
+        mouth.connect(env);
+        env.connect(this.graph.fxBus);
+        osc.start(start);
+        osc.stop(start + path.at(-1)[0] + 0.03);
+        osc.onended = () => { osc.disconnect(); mouth.disconnect(); env.disconnect(); };
+    }
+
+    // A short miaow (StopFilm)
+    playMiaow() {
+        if (!this.enabled || !this.wake()) return;
+        this.voice(this.audioContext.currentTime + 0.02, [[0, 480, 700, 0], [0.06, 590, 900, 0.03], [0.17, 760, 1900, 0.075], [0.3, 690, 1500, 0.06], [0.44, 520, 800, 0.02], [0.5, 470, 600, 0]], 2.2);
+    }
+
+    // People at the tables further off: three voices by turns, syllables with no words in them
+    playMurmur(seconds) {
+        if (!this.enabled || !this.wake()) return;
+        const start = this.audioContext.currentTime + 0.05, wild = k => { const v = Math.sin(k * 91.7 + 3.1) * 43758.5453; return v - Math.floor(v); };
+        let n = 0;
+        for (const [voice, base] of [112, 138, 205].entries()) for (let t = 0.3 * voice; t < seconds;) {
+            const long = 0.1 + 0.13 * wild(n + 1), hz = base * (0.9 + 0.3 * wild(n + 2)), open = 380 + 620 * wild(n + 3), level = 0.011 * (0.6 + 0.4 * wild(n + 4)) * Math.min(1, (seconds - t) / 0.8);
+            this.voice(start + t, [[0, hz, open * 0.8, 0], [0.03, hz * 1.03, open, level], [long * 0.7, hz * 0.98, open * 1.15, level * 0.8], [long, hz * 0.94, open * 0.8, 0]], 2.5);
+            // (now and then they stop to listen)
+            t += long + 0.02 + 0.07 * wild(n + 5) + (wild(n + 6) > 0.84 ? 0.5 + 0.6 * wild(n + 7) : 0);
+            n += 9;
+        }
+    }
+
+    // Crickets in the grass by the lens: two of them, each a high tone cut into short chirps of four beats
+    playCrickets(seconds) {
+        if (!this.enabled || !this.wake()) return;
+        const ctx = this.audioContext, start = ctx.currentTime + 0.05;
+        for (const [hz, level, every, first] of [[4350, 0.008, 0.52, 0], [4720, 0.005, 0.61, 0.23]]) {
+            const osc = ctx.createOscillator(), env = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = hz;
+            env.gain.setValueAtTime(0, start);
+            for (let t = first; t + 0.2 < seconds; t += every) for (let k = 0; k < 4; k++) {
+                const at = start + t + 0.045 * k;
+                env.gain.setValueAtTime(0, at);
+                env.gain.linearRampToValueAtTime(level * (0.6 + 0.13 * k), at + 0.012);
+                env.gain.linearRampToValueAtTime(0, at + 0.034);
+            }
+            osc.connect(env);
+            env.connect(this.graph.fxBus);
+            osc.start(start);
+            osc.stop(start + seconds);
+            osc.onended = () => { osc.disconnect(); env.disconnect(); };
+        }
+    }
+
+    // A train a long way off: a low rumble that comes up and goes
+    playFarTrain(seconds) {
+        if (!this.enabled || !this.wake()) return;
+        const ctx = this.audioContext, start = ctx.currentTime + 0.05, source = ctx.createBufferSource(), low = ctx.createBiquadFilter(), env = ctx.createGain();
+        source.buffer = this.noiseBuffer();
+        source.loop = true;
+        low.type = 'lowpass';
+        low.frequency.value = 210;
+        env.gain.setValueAtTime(0, start);
+        env.gain.linearRampToValueAtTime(0.05, start + seconds * 0.45);
+        env.gain.linearRampToValueAtTime(0, start + seconds);
+        source.connect(low);
+        low.connect(env);
+        env.connect(this.graph.fxBus);
+        source.start(start);
+        source.stop(start + seconds);
+        source.onended = () => { source.disconnect(); low.disconnect(); env.disconnect(); };
     }
 
     // A few notes on a flute, out of doors (StopFilm): soft tones with a little breath in them and a late vibrato. The

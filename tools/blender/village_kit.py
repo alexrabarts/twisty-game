@@ -19,9 +19,11 @@
 #   glass    a window pane: red is the window's number in its house (over
 #            255), green how bright that corner is when the window is lit
 #   lamp     a lamp's glass, always lit: its colour times the game's gain
+import json
 import math
 import os
 import random
+import struct
 
 import bpy
 from mathutils import Vector
@@ -357,9 +359,58 @@ def occlude(scene, shapes, objects, reach, floor):
         bpy.data.objects.remove(ground)
 
 
-def finish(path, shapes, seed, budget, reach=1.6, floor=True, normals=False):
+def weld(path, near=40):
+    """Corners of one place and one normal, whose colours lie within `near` of each other (of 255), become one, in the middle
+    of their colours. For a finished file of round bodies: every face brought its own three."""
+    data = open(path, "rb").read()
+    length = struct.unpack_from("<I", data, 12)[0]
+    doc, body = json.loads(data[20:20 + length]), data[28 + length:]
+    chunks, views, accessors = [], [], []
+
+    def add(blob, accessor, stride=None):
+        at = sum(len(c) for c in chunks)
+        views.append({"buffer": 0, "byteOffset": at, "byteLength": len(blob), **({"byteStride": stride} if stride else {})})
+        chunks.append(blob + b"\0" * (-len(blob) % 4))
+        accessors.append({**accessor, "bufferView": len(views) - 1})
+        return len(accessors) - 1
+
+    for primitive in (p for m in doc["meshes"] for p in m["primitives"]):
+        names = ("POSITION", "NORMAL", "COLOR_0")
+        if set(primitive["attributes"]) != set(names):
+            raise SystemExit(f"{path}: weld knows {names} only")
+        old = [doc["accessors"][primitive["attributes"][n]] for n in names]
+        at = [doc["bufferViews"][a["bufferView"]].get("byteOffset", 0) for a in old]
+        index = doc["accessors"][primitive["indices"]]
+        wide, code = {5123: (2, "H"), 5125: (4, "I")}[index["componentType"]]
+        corners = struct.unpack_from(f"<{index['count']}{code}", body, doc["bufferViews"][index["bufferView"]].get("byteOffset", 0))
+        spots, groups, where = {}, [], []
+        for i in range(old[0]["count"]):
+            p, n, c = body[at[0] + 8 * i:at[0] + 8 * i + 6], struct.unpack_from("<3b", body, at[1] + 4 * i), body[at[2] + 4 * i:at[2] + 4 * i + 3]
+            for g in spots.setdefault(p, []):
+                _, turn, sum_, count = groups[g]
+                if max(abs(a - b) for a, b in zip(turn, n)) <= 3 and max(abs(s / count - v) for s, v in zip(sum_, c)) <= near:
+                    groups[g] = (p, turn, [s + v for s, v in zip(sum_, c)], count + 1)
+                    where.append(g)
+                    break
+            else:
+                spots[p].append(len(groups))
+                where.append(len(groups))
+                groups.append((p, n, list(c), 1))
+        out = [b"".join(g[0] + b"\0\0" for g in groups), b"".join(struct.pack("<3bx", *g[1]) for g in groups), b"".join(bytes(round(v / g[3]) for v in g[2]) + b"\xff" for g in groups)]
+        primitive["attributes"] = {n: add(blob, {**a, "count": len(groups)}, stride) for n, blob, a, stride in zip(names, out, old, (8, 4, None))}
+        primitive["indices"] = add(struct.pack(f"<{len(corners)}H", *(where[c] for c in corners)), {**index, "componentType": 5123})
+    body = b"".join(chunks)
+    doc.update(accessors=accessors, bufferViews=views, buffers=[{"byteLength": len(body)}])
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<III", 0x46546C67, 2, 28 + len(text) + len(body)) + struct.pack("<II", len(text), 0x4E4F534A) + text + struct.pack("<II", len(body), 0x004E4942) + body)
+    print(f"{os.path.basename(path)}: {os.path.getsize(path)} bytes welded")
+
+
+def finish(path, shapes, seed, budget, reach=1.6, floor=True, normals=False, unit=0.001):
     """Bakes and writes `shapes` as the nodes of one file, each under `budget` triangles. `normals`: the file carries them,
-    for shapes that are `rounded`."""
+    for shapes that are `rounded`. `unit`: the step of its places, m."""
     scene = bpy.context.scene
     materials = {}
 
@@ -393,7 +444,7 @@ def finish(path, shapes, seed, budget, reach=1.6, floor=True, normals=False):
         shader.inputs["Base Color"].default_value = (1, 1, 1, 1)
     # Where every face is flat the game works the normals out and the file carries none
     common.export_glb(path, objects + marks, colours=True, texcoords=False, normals=normals)
-    size = pack_colours(path, unit=0.001, srgb=normals)
+    size = pack_colours(path, unit=unit, srgb=normals)
     counts = {shape.name: sum(len(face) - 2 for face in shape.faces) for shape in shapes}
     print(f"{os.path.basename(path)}: {sum(counts.values())} triangles, {size} bytes", counts)
     for name, count in counts.items():

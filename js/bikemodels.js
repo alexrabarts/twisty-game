@@ -961,6 +961,7 @@ const BikeModels = (() => {
       leg.position.copy(top).add(end).multiplyScalar(0.5);
       leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), line.normalize());
       leg.castShadow = true;
+      leg.name = "fine-stand";
       lean.add(leg);
       lean.rotation.z = -STAND_LEAN * side;
       group.add(lean);

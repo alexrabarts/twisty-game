@@ -20,8 +20,8 @@ const StopScene = {
     openHelmet: () => null, shutHelmet() {},
     seat(r) { r.bike.rider.position.copy(r.kept.position); r.bike.rider.quaternion.copy(r.kept.quaternion); r.stood = false; }
 };
-const WorldSights = new Function('THREE', loadScript('world/sights.js') + '\nreturn WorldSights;')(THREE);
-const { StopFilm } = new Function('THREE', 'EndShot', 'StopScene', 'WorldSights', `const StopArea = { UP_M: 0.03, EDGE: [0.9, 0.35] };\n${loadScript('world/moments.js')}\n${loadScript('world/filmprops.js')}\n${loadScript('world/stopfilm.js')}\nreturn { StopFilm };`)(THREE, EndShot, StopScene, WorldSights);
+const WorldSights = new Function('THREE', 'const Vehicle = { LEFT: 1, RIGHT: -1 };\n' + loadScript('world/sights.js') + '\nreturn WorldSights;')(THREE);
+const { StopFilm } = new Function('THREE', 'EndShot', 'StopScene', 'WorldSights', `const StopArea = { UP_M: 0.03, EDGE: [0.9, 0.35] }, Vehicle = { LEFT: 1, RIGHT: -1 };\n${loadScript('world/moments.js')}\n${loadScript('world/filmprops.js')}\n${loadScript('world/lunchprops.js')}\n${loadScript('world/stopfilm.js')}\nreturn { StopFilm };`)(THREE, EndShot, StopScene, WorldSights);
 const ID = 'airolo-lookout', LIST = StopFilm.LIST[ID];
 
 function rider(k) {
@@ -40,7 +40,7 @@ function set(extra = {}) {
     const scene = { riders, playerIndex: 0, ride: {}, rideT: 0, aspect: 1.6, stop: { id: 'stop' }, settleHold() {}, playerParkedS: parkedAt(0), allParkedS: parkedAt(3), hold: { eye: { x: 0, y: 6, z: -14 }, yaw: Math.PI, pitch: -0.1, fov: 45 } };
     const area = { stop: { id: 'stop' }, edgeDistance: (x, z) => Math.max(0, z - 8, -20 - z, Math.abs(x) - 30) };
     const env = { config: { id: ID }, ground: { groundY: () => 0 }, cameraFaces: () => null, stopAreas: [area], ...extra };
-    const game = { scene: new THREE.Group(), sights: null, soundManager: { playStopSound: n => heard.push(n), playCowbell: () => heard.push('bell'), playFlute: (...part) => heard.push(['flute', ...part].join(' ')), breeze() {} } };
+    const game = { scene: new THREE.Group(), sights: null, soundManager: { playStopSound: n => heard.push(n), playCowbell: () => heard.push('bell'), playMiaow: () => heard.push('miaow'), playMurmur: () => heard.push('murmur'), playCrickets: () => heard.push('crickets'), playFarTrain: () => heard.push('train'), playFlute: (...part) => heard.push(['flute', ...part].join(' ')), breeze() {} } };
     return { riders, scene, heard, game, env, film: StopFilm.begin(scene, env, game) };
 }
 
@@ -397,5 +397,116 @@ describe('the film of Gadmen', () => {
         expect(after.bikes).toEqual(before.bikes);
         all.film.dispose();
         expect(all.freed).toEqual(['bike']);
+    });
+});
+
+describe('the film of Innertkirchen', () => {
+    const PLACE = 'gadmen-innertkirchen', ROWS = StopFilm.LIST[PLACE], SITES = ['garage', 'garageRider', 'innertkirchen', 'lunchCat'].map(name => WorldSights.SITES[name]);
+    async function place({ lands = true, mates = 3, model = true } = {}) {
+        const freed = [], body = () => new THREE.MeshStandardMaterial();
+        globalThis.BikeModels = { fine: async (id) => {
+            const bike = new THREE.Group(), lean = new THREE.Group();
+            lean.rotation.z = -0.17;
+            lean.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.9, 2).translate(0, 0.45, 0), body()));
+            bike.add(lean);
+            bike.userData.free = () => freed.push(id);
+            return bike;
+        } };
+        globalThis.SceneAssets = { loadModel: async () => { if (!model) throw new Error('offline'); return { meshes: new Map(['hand', 'jacket', 'helmet', 'diner', 'diner_red'].map(name => [name, [{ geometry: new THREE.BoxGeometry(0.1, 0.1, 0.1), material: body() }]])) }; } };
+        const all = set({ config: { id: PLACE }, streamer: { alsoReady: () => lands }, group: new THREE.Group() });
+        all.game.sights = { sites: SITES, groups: SITES.map((site) => {
+            const group = new THREE.Group(), many = new Map();
+            group.position.set(site.x, 0, site.z);
+            for (const [node, x, z, turn] of site.pieces) many.set(node, [...(many.get(node) || []), [x, z, turn]]);
+            for (const [node, at] of many) {
+                const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.4, 0.5).translate(0, 0.2, -0.1), body(), at.length);
+                at.forEach(([x, z, turn], k) => mesh.setMatrixAt(k, new THREE.Matrix4().makeRotationY(site.yaw + turn).setPosition(x, 0, z)));
+                mesh.name = `sight:${node}`;
+                group.add(mesh);
+            }
+            return group;
+        }) };
+        all.riders.length = mates + 1;
+        all.scene.allParkedS = parkedAt(mates);
+        all.freed = freed;
+        all.film = StopFilm.begin(all.scene, all.env, all.game);
+        for (let k = 0; k < 6; k++) await Promise.resolve();
+        delete globalThis.BikeModels;
+        delete globalThis.SceneAssets;
+        return all;
+    }
+    // (jsdom has no canvas, and says so at length)
+    if (typeof HTMLCanvasElement !== 'undefined') HTMLCanvasElement.prototype.getContext = () => null;
+    const state = ({ game, riders, env }) => ({
+        sight: game.sights.groups.map(g => g.children.map(m => [m.name, ...(m.instanceMatrix ? m.instanceMatrix.array : [])].join()).sort()), made: env.group.children.length,
+        bikes: riders.map(r => [r.bike.group.position.x, r.bike.group.position.z, r.bike.group.rotation.y, r.bike.rider.visible])
+    });
+    const START = ROWS.map((_, i) => ROWS.slice(0, i).reduce((n, r) => n + r.s, 0));
+
+    test('its shots come in order with their sounds, and the fallen bike comes before the lunch', async () => {
+        const all = await place(), seen = [], missed = [];
+        let clock = -1;
+        play(all, 30, (cam) => {
+            const { film, scene } = all, at = film.list.indexOf(film.row);
+            if (seen.at(-1) !== at) seen.push(at);
+            if (film.missed) missed.push(film.row.kind);
+            expect([cam.eye.x, cam.eye.y, cam.eye.z, cam.yaw, cam.pitch].every(Number.isFinite)).toBe(true);
+            expect(scene.rideT).toBeGreaterThanOrEqual(clock);
+            clock = scene.rideT;
+        });
+        expect(missed).toEqual([]);
+        expect(seen).toEqual(ROWS.map((row, k) => k));
+        expect(ROWS.map(row => row.kind)).toEqual(['road', 'fallen', 'bay', 'outside', 'cat', 'lift', 'plates', 'hold']);
+        for (const name of ['crickets', 'glove', 'murmur', 'miaow', 'plate', 'clink', 'train']) expect(all.heard).toContain(name);
+    });
+
+    test('where the land of the garage, the table\'s file or the group is missing, the rest is shown', async () => {
+        for (const [want, left] of [[{ lands: false }, ['fallen']], [{ model: false }, ['outside', 'lift', 'plates']], [{ mates: 0 }, []]]) {
+            const warn = console.warn;
+            console.warn = () => {};
+            const all = await place(want), shown = new Set();
+            console.warn = warn;
+            play(all, 30, () => { if (!all.film.missed) shown.add(all.film.row.kind); });
+            expect([...shown]).toEqual(ROWS.map(row => row.kind).filter(kind => !left.includes(kind)));
+        }
+    });
+
+    test('the glove falls to the concrete, and the cat turns its head to the lens and then away', async () => {
+        const all = await place(), [, people, , cats] = all.game.sights.groups, heights = [], turned = [];
+        const glove = people.children.find(m => m.name === 'sight:glove'), at = new THREE.Matrix4();
+        play(all, START[5] - 0.1, () => {
+            if (all.film.row.kind === 'fallen') { glove.getMatrixAt(0, at); heights.push(at.elements[13]); }
+            const cat = cats.children.find(m => m.name === 'film-cat');
+            if (cat) turned.push(cat.geometry.attributes.position.array.slice());
+        });
+        expect(Math.max(...heights)).toBeGreaterThan(0.5);
+        expect(heights.at(-1)).toBeCloseTo(0, 3);
+        const moved = a => Math.max(...a.map((v, i) => Math.abs(v - turned[0][i])));
+        expect(moved(turned.at(-1))).toBeGreaterThan(0.01);
+    });
+
+    for (const [i, row] of ROWS.entries()) test(`a skip in shot ${i + 1}, ${row.kind}, leaves nothing behind`, async () => {
+        const all = await place(), before = state(all);
+        play(all, START[i] + 1.2);
+        expect(all.film.list.indexOf(all.film.row)).toBe(i);
+        all.film.end();
+        expect([all.film.held, all.film.land, all.film.there, all.riders.some(r => r.waits)]).toEqual([true, null, null, false]);
+        expect(state(all)).toEqual(before);
+        all.film.dispose();
+        expect(all.freed.sort()).toEqual(['bike07_mt09_black', 'bike10_tiger900']);
+    });
+});
+
+describe('a bike on its side', () => {
+    test('lies with its tyres on the ground, at the turn where its flank meets it', () => {
+        // two tyres 0.3 m in radius and 0.1 m wide, and a flank 0.25 m out at 0.5 m
+        const points = [];
+        for (const z of [-0.7, 0.7]) for (let k = 0; k < 24; k++) for (const x of [-0.05, 0.05]) points.push(x, 0.3 + 0.3 * Math.sin(k * Math.PI / 12), z + 0.3 * Math.cos(k * Math.PI / 12), 0, 0.9, 0);
+        points.push(0.25, 0.5, 0, 0.25, 0.5, 0);
+        const { turn: over, low } = WorldSights.lies([new THREE.Float32BufferAttribute(points, 3)]), height = (x, y) => y * Math.cos(over) - x * Math.sin(over) - low;
+        expect(height(0.25, 0.5)).toBeLessThan(0.02);
+        expect(height(0.25, 0.5)).toBeGreaterThan(-0.02);
+        expect(Math.min(...[-0.05, 0.05].map(x => height(x, 0)))).toBeLessThan(0.02);
+        expect(over).toBeGreaterThan(0.6);
     });
 });

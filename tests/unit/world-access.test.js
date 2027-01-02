@@ -318,6 +318,23 @@ describe.each(Object.entries(FOLDERS))('the ways to the buildings of %s', (base,
         }
     });
 
+    test('no way lies over the paving of a stop', () => {
+        const over = [];
+        for (const area of env.stopAreas) {
+            env.access.settle({ x: area.stop.x, z: area.stop.z });
+            for (const mesh of env.access.group.children) {
+                const at = mesh.geometry.attributes.position;
+                for (let i = 0; i < at.count; i++) {
+                    const x = at.getX(i), y = at.getY(i), z = at.getZ(i);
+                    if (!area.holds(x, z)) continue;
+                    const by = y - area.heightAt(x, z);
+                    if (by > 0.04) over.push(`${area.stop.id} ${mesh.name} ${x.toFixed(1)},${z.toFixed(1)} ${by.toFixed(2)}`);
+                }
+            }
+        }
+        expect(over).toEqual([]);
+    });
+
     test('the ribbons round a village are one mesh within its share', () => {
         const rec = json.buildings.find(r => r.reach === 'path');
         env.access.settle({ x: rec.door.x, z: rec.door.z });
