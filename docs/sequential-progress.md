@@ -5632,3 +5632,10 @@ Asked for by the owner: the details of an aerial picture of the hairpin on the S
 - Looked at from the drone picture's own eye, from above, below and inside, on four legs, in both renderers, and on a ride through the arch and the bend.
 - The tests of the old strip car park and of "no wayside area but the lay-by" changed with the behaviour.
 - Not measured: frame time, a phone.
+
+## 2027-01-02: walls that went out for a frame, and boards with no works
+
+- A low wall beside the road went out for a frame at a time. When a tile's scenery is made again (a side road near it drawn or let go of, the land cut again), the old group left the scene and the new one came in only after the window's choice of houses, rocks and tufts: 106 build steps on the Susten tile tried, spread over frames. The new group now takes the old one's place in the same step. `tests/unit/stone-gap.test.js` fails on the old code (0 walls drawn) and passes now.
+- A checkpoint with no room for roadworks no longer draws its warning boards alone. Keeping works out of the Susten hairpin had left four groups of boards on the open road at km 3.7 of susten-gadmen.
+- `world-build-steps` keeps its two old Tremola failures.
+- Not measured: frame time.
