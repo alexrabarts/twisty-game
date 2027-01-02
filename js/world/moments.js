@@ -24,7 +24,6 @@ class Moments {
             'gotthard-north': [selfie, flowers],
             tremola: [flowers],
             'scheidegg-innertkirchen': [cat, toast],
-            'iseltwald-lauterbrunnen': [look],
             'lauterbrunnen-grindelwald': [Object.freeze({ kind: 'site', site: 'terraceTable', eye: [-2.4, 3.3, 1.7], to: [-2.0, 3.0, 1.66], aim: [0.1, 0, 1.25], hfov: 60, s: 4, riders: [[1.15, -0.15, 'toast'], [-0.35, -0.95, 'toast']] }), look],
             'grindelwald-scheidegg': [selfie, visor],
             'innertkirchen-guttannen': [stretch],

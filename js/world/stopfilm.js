@@ -99,6 +99,17 @@ class StopFilm {
                 { kind: 'above', s: 2.5, hfov: 75, site: 'iseltwald', eye: [2.6, -12.4, 0.35], to: [2.6, -12.4, 0.35], aim: [2.9, -11.9, 6] },
                 { kind: 'swan', s: 4, hfov: 44, site: 'iseltwald', eye: [-3.9, -19.5, 0.5], to: [-3.6, -19.9, 0.42], aim: [-2.25, -22.5, 0.5] },
                 { kind: 'hold', s: Infinity }
+            ].map(Object.freeze)),
+            // Lauterbrunnen: in under the flags, the Staubbach over the bikes, the sun in the valley, and then somebody is
+            // hungry. Places are [x, up, z]; `fall` is the way from the car park to the fall (the game's heading)
+            'iseltwald-lauterbrunnen': Object.freeze([
+                { kind: 'street', s: 4, hfov: 58, eye: [-52069.2, 1.3, 4474], bearing: 184, from: 50077, mps: 9.5, gapM: 7 },
+                { kind: 'bay', s: 3, hfov: 50, still: 0.9 },
+                { kind: 'falls', s: 5, hfov: 62, fall: -0.592, bikes: [[-52032.2, 4799.9, 0.1], [-52033.7, 4798.2, -0.05]] },
+                { kind: 'lane', s: 3, hfov: 78, eye: [-52112, 1.65, 4703], to: [-52112.5, 1.65, 4705], bearing: 190, pitch: 23, sun: [-11, 59, 80], pole: [-52106.2, 4714, [-52150, 40, 4640], [-52098, 9, 4760]] },
+                { kind: 'hangry', s: 3.5, hfov: 50, fall: -0.592, at: [-52031.2, 4801.2] },
+                { kind: 'cookie', s: 4.5, hfov: 46, fall: -0.592, at: [-52031.2, 4801.2] },
+                { kind: 'hold', s: Infinity }
             ].map(Object.freeze))
         });
     }
@@ -158,6 +169,9 @@ class StopFilm {
         // (the bike that is looked at from close to: its file comes while the group rides in)
         this.served = null;
         if (list.some(row => ['outside', 'lift', 'plates'].includes(row.kind)) && typeof SceneAssets !== 'undefined') SceneAssets.loadModel(StopFilm.SERVED).then((model) => { if (!this.gone) this.served = model; }).catch(error => console.warn('stop film: what is on the table did not load', error));
+        // (a face that can frown, and hands with fingers)
+        this.hunger = null;
+        if (list.some(row => row.kind === 'hangry' || row.kind === 'cookie') && typeof HungerProps !== 'undefined') HungerProps.load().then((made) => { if (!this.gone) this.hunger = made; }).catch(error => console.warn('stop film: nobody is hungry', error));
         this.fines = new Map();
         if (typeof BikeModels !== 'undefined' && BikeModels.fine) for (const id of new Set(list.map(row => row.fine).filter(Boolean))) BikeModels.fine(id).then((fine) => { if (this.gone) fine.userData.free(); else this.fines.set(id, fine); }).catch(error => console.warn('stop film: the black bike did not load', error));
     }
@@ -196,7 +210,7 @@ class StopFilm {
         if (kind === 'engine') return parked - R.stopS;
         if (kind === 'window' || kind === 'yard') return this.whenLeft(leftM);
         if (kind === 'visor' || kind === 'church') return parked + R.offS;
-        if (['rail', 'valley', 'chat', 'beers', 'ruin', 'lookout', 'thistles', 'thumbs', 'overlook', 'drone', 'rest', 'watch', 'pass', 'outside', 'cat', 'lift', 'plates', 'shade', 'boat', 'asleep', 'above', 'swan', 'hold'].includes(kind)) return scene.allParkedS + StopScene.GET_OFF_S + 0.05;
+        if (['rail', 'valley', 'chat', 'beers', 'ruin', 'lookout', 'thistles', 'thumbs', 'overlook', 'drone', 'rest', 'watch', 'pass', 'outside', 'cat', 'lift', 'plates', 'shade', 'boat', 'asleep', 'above', 'swan', 'falls', 'lane', 'hangry', 'cookie', 'hold'].includes(kind)) return scene.allParkedS + StopScene.GET_OFF_S + 0.05;
         return 0;
     }
 
@@ -1511,11 +1525,213 @@ class StopFilm {
         };
     }
 
+    // Low at the edge of the street under the flags: the group comes from behind the lens and goes off down the street
+    street(row) {
+        const [x, up, z] = row.eye, y = this.groundY(x, z), a = row.bearing * Math.PI / 180;
+        if (!Number.isFinite(y)) return null;
+        const group = this.convoy(row), eye = { x, y: y + up, z };
+        this.lasting('playCloth', row.s);
+        return {
+            away: true,
+            at: (t) => { group.put(t); return this.aim({ ...eye }, { x: x + 20 * Math.sin(a), y: eye.y + 3, z: z - 20 * Math.cos(a) }, row.hfov); },
+            end: () => group.back()
+        };
+    }
+
+    // ---- Lauterbrunnen's two ----
+
+    rider(id) { return this.scene.riders.find(r => r.bike.character && r.bike.character.id === id) || null; }
+
+    // [to the right, up, ahead] of somebody who stands at p and faces h
+    static by(p, h, [right, up, ahead]) { return StopFilm.at({ ...p, h }, [ahead, -right, up]); }
+
+    // Behind two bikes: their riders sit on them and put their heads back, and the lens goes up along the water after them
+    falls(row) {
+        const { me } = this, her = this.rider('lucy'), two = [her || me, her === me ? this.rider('guy') : her ? me : null].filter(r => r && r.kept && !r.bike.figure);
+        if (!two.length) return null;
+        const places = row.bikes.map(([x, z]) => ({ x, y: this.groundY(x, z), z }));
+        if (!places.every(p => Number.isFinite(p.y))) return null;
+        const lent = two.map((r, k) => this.lend(r, places[k], row.fall + row.bikes[k][2])), level = two.map(r => r.bike.helmet && r.bike.helmet.rotation.clone());
+        const mid = StopFilm.between(places[0], places[1], 0.5), eye = StopFilm.by(mid, row.fall, [1.1, 1.6, -3.9]), ease = v => Moments.ease(Math.max(0, Math.min(1, v)));
+        this.lasting('playFalls', row.s);
+        return {
+            at: (t, share) => {
+                two.forEach((r, k) => {
+                    const { bike } = r;
+                    lent[k].put();
+                    bike.rider.position.copy(r.kept.position);
+                    bike.rider.quaternion.copy(r.kept.quaternion);
+                    for (const q of [-1, 1]) { bike.legs[q].rest(); bike.arms[q].rest(); }
+                    if (bike.helmet) bike.helmet.rotation.x = level[k].x - 0.42 * ease((t - 0.3 - 0.35 * k) / 1.5);
+                });
+                return this.aim({ ...eye }, StopFilm.by(mid, row.fall, [-1.2, 1.6 + 7.5 * ease((share - 0.3) / 0.65), 20]), row.hfov);
+            },
+            end: () => two.forEach((r, k) => {
+                lent[k].back();
+                if (r.bike.helmet) r.bike.helmet.rotation.copy(level[k]);
+                // (seated first: a helmet opened twice had a second face in it and its visor turned twice)
+                StopScene.seat(r);
+                r.stood = StopScene.stand(r, (x, z) => this.env.ground.groundY(x, z, null));
+            })
+        };
+    }
+
+    // In the lane between the wooden houses, the sun over the cliffs: a few slow steps
+    lane(row) {
+        const [from, to] = [row.eye, row.to].map(([x, up, z]) => ({ x, y: this.groundY(x, z) + up, z })), a = row.bearing * Math.PI / 180, p = row.pitch * Math.PI / 180;
+        if (!Number.isFinite(from.y) || !Number.isFinite(to.y)) return null;
+        const { game } = this, { graphics } = game, was = game.sunOffset, [x, y, z] = row.sun, put = (px, pz) => ({ x: px, y: this.groundY(px, pz), z: pz });
+        // (the sun where the photo has it, over the valley: for this shot alone, for the day's stands behind the lens)
+        const shine = (offset) => { game.sunOffset = offset; if (graphics && graphics.setSunOffset) { graphics.setSunOffset(offset); graphics.panoramaAge = Infinity; } };
+        const [px, pz, ...ends] = row.pole, foot = put(px, pz);
+        if (Number.isFinite(foot.y)) this.acts.add(FilmProps.pole(foot, ends.map(([ex, up, ez]) => ({ x: ex, y: foot.y + up, z: ez }))));
+        this.sound('bell', 0.25);
+        this.once('hungry', () => this.lasting('playStomach', 1));
+        const sun = { x, y, z };
+        return { end: () => { if (was) shine(was); }, at: (t, share) => { if (game.sunOffset !== sun) shine(sun); const e = StopFilm.between(from, to, share); return this.aim(e, { x: e.x + 30 * Math.sin(a) * Math.cos(p), y: e.y + 30 * Math.sin(p), z: e.z - 30 * Math.cos(a) * Math.cos(p) }, row.hfov); } };
+    }
+
+    // The two of them off their bikes and out of their helmets, with hands. Null without either, or without the face
+    hungry(row) {
+        const her = this.rider('lucy'), him = this.rider('guy'), { acts, hunger } = this, [x, z] = row.at, place = { x, y: this.groundY(x, z), z };
+        if (!hunger || !her || !him || !her.kept || !him.kept || !Number.isFinite(place.y)) return null;
+        const hats = [Moments.bare(her.bike, 2), Moments.bare(him.bike, 1)], own = her.bike.helmet.children.find(o => o.name === 'face'), face = HungerProps.face(hunger);
+        own.visible = false;
+        her.bike.helmet.add(face);
+        const hands = [], tone = (bike) => { const c = bike.riderSpec && bike.riderSpec.suitColor; return typeof c === 'number' ? c : 0x1d1e21; };
+        // A bare hand in place of the glove on a side: `put(grip, quaternion)` sets it and the arm behind it
+        const hand = (m, side) => {
+            const arm = m.r.bike.arms[side], made = acts.add(HungerProps.hand(hunger, side, tone(m.r.bike))), at = new THREE.Vector3();
+            for (const glove of arm.ends) glove.visible = false;
+            hands.push(() => { for (const glove of arm.ends) glove.visible = true; });
+            return { made, side, put: (p, turn) => { made.position.set(p.x, p.y, p.z); made.quaternion.copy(turn); arm.place(m.rider.worldToLocal(at.copy(made.userData.wrist).applyQuaternion(turn).add(made.position)), null); } };
+        };
+        // (the heights of the shots are for a face 1.44 m up: `by` moves them to where hers is)
+        const by = (h) => { her.bike.helmet.updateWorldMatrix(true, false); const more = her.bike.helmet.getWorldPosition(new THREE.Vector3()).y - place.y - 1.44; return ([right, up, ahead]) => StopFilm.by(place, h, [right, up + more, ahead]); };
+        return { her, him, place, face, hand, by, end: () => { her.bike.helmet.remove(face); face.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); own.visible = true; for (const back of [...hands, ...hats]) if (back) back(); } };
+    }
+
+    // The way a thing in a hand is turned: `h` where its face looks, tipped back by `tip`, rolled by `roll`
+    static held(h, tip = 0, roll = 0) { return new THREE.Quaternion().setFromEuler(new THREE.Euler(-tip, h, roll, 'YXZ')); }
+
+    // The bag is turned over, and one crumb falls out. She folds her arms, taps her foot, and behind her he turns round
+    hangry(row) {
+        const two = this.hungry(row);
+        if (!two) return null;
+        const { acts } = this, { her, him, place, face } = two, h = row.fall + Math.PI - 0.5, ease = v => Moments.ease(Math.max(0, Math.min(1, v)));
+        const m = acts.move(her, place.x, place.z, h, 'stand', true), by = two.by(h), back = by([0.95, 0, -2.6]), other = acts.move(him, back.x, back.z, row.fall - 0.4, 'stand', false);
+        const right = two.hand(m, -1), left = two.hand(m, 1), bag = acts.add(HungerProps.bag()), crumb = acts.add(HungerProps.crumbs(2, 0.005, 0xd9a441)), mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), level = her.bike.helmet.rotation.clone();
+        this.lasting('playRustle', 1.3);
+        return {
+            at: (t, share) => {
+                const fold = ease((t - 1.75) / 0.5), shake = Math.sin(t * 21) * (t < 1.25 ? 1 : 0) * ease(t / 0.2), look = ease((t - 1.5) / 0.4), cross = ease((t - 1.1) / 0.5);
+                acts.pose(m, 0);
+                other.heading = row.fall - 0.4 + (Math.PI - 0.1) * ease((t - 1.9) / 1.1);
+                acts.pose(other, 0);
+                const q = by(mix([0.1, 1.24 + 0.012 * shake, 0.36], [-0.17, 1.14, 0.17], fold)), w = by(mix([-0.14, 1.0, 0.27], [0.17, 1.08, 0.23], fold));
+                right.put(q, StopFilm.held(h + fold, 0.1 * (1 - fold), -1.45 + 0.07 * shake - 0.2 * fold));
+                left.put(w, StopFilm.held(h - fold, 0.2 * (1 - fold), 1.1 + 0.55 * fold));
+                // (let go of as the arms fold)
+                const drop = Math.max(0, t - 1.72), b = by([0.09, 1.145 + 0.012 * shake, 0.37]);
+                bag.position.set(b.x, b.y - 4.2 * drop * drop, b.z);
+                bag.rotation.set(0.15, h, 0.14 * shake + drop * 1.5);
+                bag.visible = drop < 0.55;
+                const c = by([0.09, 1.03, 0.37]);
+                crumb.position.set(c.x, c.y, c.z);
+                crumb.userData.step(t - 0.9);
+                face.userData.set({ frown: 0.35 + 0.65 * cross, shut: Math.max(0, 1 - Math.abs(t - 1.45) / 0.09) });
+                // (down at the bag, and then at whoever is to blame)
+                face.userData.look(0.12 - 0.3 * look, -0.42 * (1 - look));
+                her.bike.helmet.rotation.set(level.x + 0.3 * (1 - look) + 0.04 * look, level.y - 0.16 * look, level.z + 0.05 * look);
+                if (fold >= 1) {
+                    const beat = Math.max(0, Math.sin((t - 2.25) * 15)), leg = her.bike.legs[1], to = leg.at().clone();
+                    leg.place(to, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.3 * beat));
+                    for (let k = 0; k < 4; k++) if (t > 2.45 + k * 0.42) this.once(`tap${k}`, () => this.sound('boot'));
+                }
+                if (t > 2.7) this.once('hungry2', () => this.lasting('playStomach', 0.8));
+                return this.aim(by([-0.5, 1.5, 1.75 - 0.35 * ease(share)]), by([0.16, 1.4, 0]), row.hfov);
+            },
+            end: () => { her.bike.helmet.rotation.copy(level); two.end(); }
+        };
+    }
+
+    // He holds out a biscuit with a smile on it. She looks at it, still cross, takes it, bites, and has the smile herself
+    cookie(row) {
+        const two = this.hungry(row);
+        if (!two) return null;
+        const { acts } = this, { her, him, place, face } = two, h = row.fall + Math.PI - 0.5, ease = v => Moments.ease(Math.max(0, Math.min(1, v)));
+        const m = acts.move(her, place.x, place.z, h, 'stand', true), by = two.by(h), from = by([-0.62, 0, 0.78]), toHer = Math.atan2(place.x - from.x, place.z - from.z);
+        const other = acts.move(him, from.x, from.z, toHer, 'stand', false), level = her.bike.helmet.rotation.clone();
+        const his = two.hand(other, -1), hers = two.hand(m, 1), cookie = acts.add(HungerProps.biscuit()), crumbs = acts.add(HungerProps.crumbs(12)), edge = HungerProps.BISCUIT.r * 0.8;
+        // (each has it by its edge at a place of its own round it, so it changes hands without turning)
+        const grip = (who, roll, at, turn) => { const q = turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), roll)), d = new THREE.Vector3(0, -edge, 0).applyQuaternion(q); who.put({ x: at.x + d.x, y: at.y + d.y, z: at.z + d.z }, q); };
+        const mouth = new THREE.Vector3(), rest = by([-0.26, 0.84, 0.24]);
+        return {
+            at: (t) => {
+                acts.pose(m, 0);
+                acts.pose(other, 0);
+                const give = ease(t / 0.9), take = ease((t - 1.5) / 0.55), up = ease((t - 2.15) / 0.55), bite = t > 2.85, down = ease((t - 3.05) / 0.45), happy = ease((t - 3.15) / 0.45);
+                const offer = StopFilm.between(by([-0.3, 1.02, 0.52]), by([-0.06, 1.3, 0.5]), give), facing = h - 0.5;
+                // (its top edge in her mouth)
+                her.bike.helmet.rotation.set(level.x + 0.2 * give * (1 - up) + 0.06 * up, level.y, level.z + 0.07 * happy);
+                her.bike.helmet.updateWorldMatrix(true, false);
+                mouth.set(0, -0.058, 0.123).applyMatrix4(her.bike.helmet.matrixWorld);
+                const tip = 0.7 * up * (1 - down) + 0.2 * down, bitten = { x: mouth.x + Math.sin(h) * 0.037, y: mouth.y - 0.034, z: mouth.z + Math.cos(h) * 0.037 }, eaten = by([-0.1, 1.27, 0.3]);
+                const at = StopFilm.between(StopFilm.between(offer, bitten, up), eaten, down), turn = StopFilm.held(facing + 0.5 * up * (1 - down), tip);
+                cookie.position.set(at.x, at.y, at.z);
+                cookie.quaternion.copy(turn);
+                if (bite) this.once('bite', () => { cookie.userData.bite(); this.sound('crunch'); });
+                const let_ = ease((t - 2.0) / 0.5);
+                grip(his, -0.45, StopFilm.between(offer, by([-0.42, 0.95, 0.5]), let_), StopFilm.held(facing));
+                grip(hers, 0.75, StopFilm.between(rest, at, take), turn);
+                crumbs.position.set(mouth.x, mouth.y, mouth.z);
+                crumbs.userData.step(t - 2.87);
+                const chew = bite ? 0.5 + 0.5 * Math.sin((t - 2.9) * 14) : 0, open = bite ? 0.1 * chew * (1 - happy) : 0.75 * ease((t - 2.45) / 0.3);
+                face.userData.set({ frown: (0.85 - 0.4 * take) * (1 - up), smile: happy * (0.95 - 0.12 * chew), open, shut: Math.max(0, 1 - Math.abs(t - 1.35) / 0.09, 0.9 * ease((t - 2.75) / 0.12) * (1 - ease((t - 3.1) / 0.2))) });
+                face.userData.look(-0.1 - 0.1 * happy, -0.4 * give * (1 - happy));
+                // (over his shoulder, close on it, and up to her face)
+                const near = ease((t - 0.75) / 0.65), lift = ease((t - 1.95) / 0.7), face_ = by([0, 1.44, 0.06]);
+                const eye = StopFilm.between(StopFilm.between(by([-0.5, 1.6, 1.9]), by([-0.28, 1.4, 1.02]), near), by([-0.36, 1.47, 1.02]), lift), see = StopFilm.between(StopFilm.between(by([-0.1, 1.3, 0.2]), offer, near), face_, lift);
+                return this.aim(eye, see, row.hfov);
+            },
+            end: () => { her.bike.helmet.rotation.copy(level); two.end(); }
+        };
+    }
+
     // The composed view, still (StopScene.hold)
     hold() {
         const { scene } = this;
         scene.settleHold(0, true);
-        return { at: () => ({ eye: scene.hold.eye, yaw: scene.hold.yaw, pitch: scene.hold.pitch, roll: 0, fov: scene.hold.fov }) };
+        const gift = !this.over && this.list.some(row => row.kind === 'cookie'), eats = gift && this.eats(scene.hold);
+        if (gift) this.lasting('playFalls', 9);
+        return { at: (t) => { if (eats) eats.at(t); return { eye: scene.hold.eye, yaw: scene.hold.yaw, pitch: scene.hold.pitch, roll: 0, fov: scene.hold.fov }; }, end: eats ? eats.end : undefined };
+    }
+
+    // In the held view she goes on with the biscuit, a bite every few seconds, and he stands by her
+    eats({ eye, yaw }) {
+        // (ahead of the lens and to its right, turned half to it, clear of the bikes)
+        const x = -Math.sin(yaw), z = -Math.cos(yaw), two = this.hungry({ at: [eye.x + 9.5 * x - 2.6 * z, eye.z + 9.5 * z + 2.6 * x] });
+        if (!two) return null;
+        const { acts } = this, { her, him, place, face } = two, h = yaw + 0.45, by = two.by(h), level = her.bike.helmet.rotation.clone(), ease = v => Moments.ease(Math.max(0, Math.min(1, v)));
+        const m = acts.move(her, place.x, place.z, h, 'stand', true), side = by([-0.95, 0, 0.35]), other = acts.move(him, side.x, side.z, h + 1.1, 'stand', false), hand = two.hand(m, 1), cookie = acts.add(HungerProps.biscuit()), edge = HungerProps.BISCUIT.r * 0.8, mouth = new THREE.Vector3();
+        cookie.userData.bite();
+        // (no cloud of vapour over her lunch)
+        her.nextPuff = him.nextPuff = Infinity;
+        return {
+            at: (t) => {
+                acts.pose(m, 0);
+                acts.pose(other, 0);
+                const beat = t % 4.2, up = ease((beat - 2.4) / 0.5) * (1 - ease((beat - 3.3) / 0.5)), chew = beat < 2.2 ? 0.5 + 0.5 * Math.sin(beat * 13) : 0;
+                her.bike.helmet.updateWorldMatrix(true, false);
+                mouth.set(0, -0.058, 0.123).applyMatrix4(her.bike.helmet.matrixWorld);
+                const at = StopFilm.between(by([-0.1, 1.2, 0.3]), { x: mouth.x + Math.sin(h) * 0.037, y: mouth.y - 0.034, z: mouth.z + Math.cos(h) * 0.037 }, up), turn = StopFilm.held(h, 0.2 + 0.5 * up), q = turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.75)), d = new THREE.Vector3(0, -edge, 0).applyQuaternion(q);
+                cookie.position.set(at.x, at.y, at.z);
+                cookie.quaternion.copy(turn);
+                hand.put({ x: at.x + d.x, y: at.y + d.y, z: at.z + d.z }, q);
+                face.userData.set({ smile: 0.9 * (1 - up), open: 0.6 * up + 0.1 * chew });
+            },
+            end: () => { her.bike.helmet.rotation.copy(level); two.end(); }
+        };
     }
 
     // ---- what the riders do ----
@@ -1598,7 +1814,7 @@ class StopFilm {
         if (this.ticks && this.ticks.length && (this.held || !['engine', 'visor', 'church', 'rest', 'fallen', 'shade'].includes(this.row.kind))) this.ticks.length = 0;
         while (this.ticks && this.ticks.length && scene.rideT >= this.ticks[0]) { this.ticks.shift(); this.sound('tick'); }
         // The air once the last engine is off, and the cows far down the valley
-        const open = this.row && { rail: 0.5, chat: 0.5, beers: 0.5, ruin: 1, lookout: 1, valley: 1, drone: 1, rest: 1, watch: 1, pass: 0.6, fallen: 0.5, outside: 0.3, cat: 0.3, lift: 0.5, plates: 0.2, shade: 1, boat: 0.7, asleep: 0.4, above: 1, swan: 0.3, hold: 1 }[this.row.kind];
+        const open = this.row && { rail: 0.5, chat: 0.5, beers: 0.5, ruin: 1, lookout: 1, valley: 1, drone: 1, rest: 1, watch: 1, pass: 0.6, fallen: 0.5, outside: 0.3, cat: 0.3, lift: 0.5, plates: 0.2, shade: 1, boat: 0.7, asleep: 0.4, above: 1, swan: 0.3, falls: 0.6, lane: 0.6, hangry: 0.25, cookie: 0.1, hold: 1 }[this.row.kind];
         this.breeze(open || (this.engineOff ? 0.3 : 0));
         // (`bell`: the church of the village, across the fields)
         if (this.row && this.row.bell) for (const [k, at] of [0.4, 2].entries()) if (this.t >= at) this.once(`far${k}`, () => this.sound('church', 0.3));

@@ -1,5 +1,6 @@
 // A leg's end told in shots (js/world/stopfilm.js): the shots come in their order, each at the part of the ride it is
 // about, the card comes up in the last, and a skip puts back what a shot moved
+import { readFileSync, statSync } from 'node:fs';
 import { describe, test, expect } from '@jest/globals';
 import { loadScript, realThree } from '../helpers/load-game.js';
 import { ALL_STAGES } from '../helpers/world-stages.js';
@@ -21,7 +22,7 @@ const StopScene = {
     seat(r) { r.bike.rider.position.copy(r.kept.position); r.bike.rider.quaternion.copy(r.kept.quaternion); r.stood = false; }
 };
 const WorldSights = new Function('THREE', 'const Vehicle = { LEFT: 1, RIGHT: -1 };\n' + loadScript('world/sights.js') + '\nreturn WorldSights;')(THREE);
-const { StopFilm, LakeProps } = new Function('THREE', 'EndShot', 'StopScene', 'WorldSights', `const StopArea = { UP_M: 0.03, EDGE: [0.9, 0.35] }, Vehicle = { LEFT: 1, RIGHT: -1 };\n${loadScript('world/moments.js')}\n${loadScript('world/filmprops.js')}\n${loadScript('world/lunchprops.js')}\n${loadScript('world/lakeprops.js')}\n${loadScript('world/stopfilm.js')}\nreturn { StopFilm, LakeProps };`)(THREE, EndShot, StopScene, WorldSights);
+const { StopFilm, LakeProps, HungerProps } = new Function('THREE', 'EndShot', 'StopScene', 'WorldSights', `const StopArea = { UP_M: 0.03, EDGE: [0.9, 0.35] }, Vehicle = { LEFT: 1, RIGHT: -1 };\n${loadScript('world/moments.js')}\n${loadScript('world/filmprops.js')}\n${loadScript('world/lunchprops.js')}\n${loadScript('world/lakeprops.js')}\n${loadScript('world/hungerprops.js')}\n${loadScript('world/stopfilm.js')}\nreturn { StopFilm, LakeProps, HungerProps };`)(THREE, EndShot, StopScene, WorldSights);
 const ID = 'airolo-lookout', LIST = StopFilm.LIST[ID];
 
 function rider(k) {
@@ -579,6 +580,103 @@ describe('the film of Lake Brienz', () => {
         expect(state(all)).toEqual(before);
         all.film.dispose();
         expect(all.freed).toEqual(['bike02_speed_triple']);
+    });
+});
+
+describe('the film of Lauterbrunnen', () => {
+    const PLACE = 'iseltwald-lauterbrunnen', ROWS = StopFilm.LIST[PLACE], MADE = JSON.parse(readFileSync(new URL('../../assets/places/hangry.json', import.meta.url), 'utf8'));
+    const route = { sample: (s, out) => Object.assign(out, { x: 0, y: 0, z: s - 50000, heading: 0, width: 7 }) };
+    async function place({ who = ['alex', 'lucy', 'guy', 'tim'], face = true } = {}) {
+        // (the crumb's grain: a plain wave does)
+        globalThis.LandShade = { noise: (x, z) => 0.5 + 0.5 * Math.sin(x * 3.1 + z * 4.7) };
+        globalThis.RiderDetail = { head: () => { const g = new THREE.Group(); g.name = 'face'; return g; } };
+        const { load } = HungerProps, { warn } = console;
+        HungerProps.load = async () => { if (!face) throw new Error('offline'); return MADE; };
+        console.warn = () => {};
+        const all = set({ config: { id: PLACE }, streamer: { alsoReady: () => true }, group: new THREE.Group(), route, startS: 0, endS: 50270 });
+        for (const name of ['Cloth', 'Falls', 'Rustle', 'Stomach']) all.game.soundManager[`play${name}`] = () => all.heard.push(name.toLowerCase());
+        all.game.sunOffset = { x: 40, y: 100, z: 30 };
+        all.riders.length = who.length;
+        all.scene.allParkedS = parkedAt(who.length - 1);
+        for (const [k, r] of all.riders.entries()) {
+            const helmet = new THREE.Group(), glove = side => new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshStandardMaterial());
+            helmet.position.y = 1.45;
+            helmet.add(new THREE.Mesh(new THREE.SphereGeometry(0.14), new THREE.MeshStandardMaterial()));
+            r.bike.rider.add(helmet);
+            Object.assign(r.bike, { helmet, character: { id: who[k] }, riderSpec: { suitColor: 0x101010 } });
+            for (const side of [-1, 1]) { const end = glove(side); r.bike.rider.add(end); r.bike.arms[side].ends = [end]; }
+        }
+        all.film = StopFilm.begin(all.scene, all.env, all.game);
+        for (let k = 0; k < 6; k++) await Promise.resolve();
+        console.warn = warn;
+        HungerProps.load = load;
+        return all;
+    }
+    const state = ({ game, riders, env }) => ({
+        sun: { ...game.sunOffset }, made: env.group.children.length + game.scene.children.length,
+        heads: riders.map(({ bike }) => [bike.helmet.children.length, bike.helmet.rotation.x, bike.helmet.rotation.y, bike.helmet.rotation.z, ...[-1, 1].map(side => bike.arms[side].ends[0].visible)]),
+        bikes: riders.map(r => [r.bike.group.position.x, r.bike.group.position.z, r.bike.group.rotation.y, r.bike.rider.visible])
+    });
+    const START = ROWS.map((_, i) => ROWS.slice(0, i).reduce((n, r) => n + r.s, 0));
+    const shown = (all) => { const seen = []; play(all, 32, (cam) => { expect([cam.eye.x, cam.eye.y, cam.eye.z, cam.yaw, cam.pitch].every(Number.isFinite)).toBe(true); const { kind } = all.film.row; if (!all.film.missed && seen.at(-1) !== kind) seen.push(kind); }); return seen; };
+
+    test('its seven shots come in order with their sounds', async () => {
+        const all = await place();
+        expect(shown(all)).toEqual(['street', 'bay', 'falls', 'lane', 'hangry', 'cookie', 'hold']);
+        for (const name of ['cloth', 'falls', 'stomach', 'rustle', 'boot', 'crunch']) expect(all.heard).toContain(name);
+    });
+
+    test('each helmet is opened once however often its rider sits down and stands up', async () => {
+        const all = await place(), open = new Map(), { stand, seat } = StopScene;
+        StopScene.stand = (r, y) => { open.set(r, (open.get(r) || 0) + 1); expect(open.get(r)).toBe(1); return stand(r, y); };
+        StopScene.seat = (r) => { open.set(r, 0); return seat(r); };
+        try { play(all, 32); } finally { Object.assign(StopScene, { stand, seat }); }
+    });
+
+    test('the same two are hungry and kind when one of them is the player', async () => {
+        for (const who of [['lucy', 'guy', 'tim'], ['guy', 'tim', 'lucy']]) expect(shown(await place({ who }))).toContain('cookie');
+    });
+
+    test('without the two, or without the face, the rest is shown', async () => {
+        for (const want of [{ who: ['alex'] }, { who: ['lucy', 'tim'] }, { face: false }]) expect(shown(await place(want))).toEqual(['street', 'bay', 'falls', 'lane', 'hold']);
+    });
+
+    test('the sun stands over the valley in the lane alone', async () => {
+        const all = await place(), high = new Map();
+        play(all, 32, () => high.set(all.film.row.kind, { ...all.game.sunOffset }));
+        for (const [kind, sun] of high) expect([kind, sun.x]).toEqual([kind, kind === 'lane' ? ROWS[3].sun[0] : 40]);
+    });
+
+    for (const [i, row] of ROWS.entries()) test(`a skip in shot ${i + 1}, ${row.kind}, leaves nothing behind`, async () => {
+        const all = await place(), before = state(all);
+        play(all, START[i] + 1.2);
+        expect(all.film.list.indexOf(all.film.row)).toBe(i);
+        all.film.end();
+        expect([all.film.held, all.film.land, all.film.there]).toEqual([true, null, null]);
+        expect(state(all)).toEqual(before);
+        all.film.dispose();
+    });
+});
+
+describe('the hungry face', () => {
+    const MADE = JSON.parse(readFileSync(new URL('../../assets/places/hangry.json', import.meta.url), 'utf8'));
+    test('frowns and smiles: the corners of the mouth go down with the one and up with the other', () => {
+        const { at, shapes } = MADE.face, n = at.length / 3, low = (k) => at[3 * k + 1];
+        const mouth = [...Array(n).keys()].filter(k => at[3 * k + 2] > 0 && low(k) < -450 && low(k) > -750 && Math.abs(at[3 * k]) > 200 && Math.abs(at[3 * k]) < 320);
+        // (a shape holds [vertex, x, y, z] of those it moves alone)
+        const mean = (name) => { const up = new Map(); for (let i = 0; i < shapes[name].length; i += 4) up.set(shapes[name][i], shapes[name][i + 2]); return mouth.reduce((sum, k) => sum + (up.get(k) || 0), 0) / mouth.length; };
+        expect(mouth.length).toBeGreaterThan(10);
+        expect(mean('smile')).toBeGreaterThan(5);
+        expect(mean('frown')).toBeLessThan(-2);
+    });
+
+    test('the file is no larger than a picture', () => { expect(statSync(new URL('../../assets/places/hangry.json', import.meta.url)).size).toBeLessThan(600 * 1024); });
+
+    test('a bite takes a piece out of the biscuit\'s top edge and nothing from the foot', () => {
+        const B = HungerProps.BISCUIT, top = Math.PI / 2;
+        expect(HungerProps.edge(top, true)).toBeLessThan(HungerProps.edge(top, false) - 0.008);
+        expect(HungerProps.edge(-top, true)).toBeCloseTo(HungerProps.edge(-top, false), 6);
+        expect(HungerProps.edge(top, false)).toBeGreaterThan(B.ice);
     });
 });
 

@@ -2771,7 +2771,7 @@ void main() {`)
                     if (this.ground.town && this.ground.town.pavedShare(x, z) > 0) continue;
                     if (typeof Airbase !== 'undefined' && Airbase.covers(x, z)) continue;
                     const y = this.ground.tileHeight(x, z);
-                    if (y === null || y > 2300) continue;
+                    if (y === null || y > 2300 || TerrainMesh.sheerAt(tile.tx, tile.tz, x, z, (a, b) => this.ground.tileHeight(a, b))) continue;
                     const roll = h(4), scrub = TerrainMesh.isScrub(cls, y);
                     const kind = cls === 5 ? 'bush' : y > 1750 || roll < 0.6 ? (cls === 2 && (roll < 0.2 || (scrub && roll > Scenery.SCRUB_TREES)) ? 'bush' : 'conifer') : 'broadleaf';
                     const shapes = this.shapesOf(kind);
@@ -2821,7 +2821,7 @@ void main() {`)
         const plant = (x, z, kind, salt, low, stopM) => {
             const ix = Math.round(x * 10), iz = Math.round(z * 10), h = k => Scenery.hash(ix, iz, salt + k);
             const y = this.ground.tileHeight(x, z);
-            if (y === null || y > low || bare(x, z, stopM)) return;
+            if (y === null || y > low || bare(x, z, stopM) || TerrainMesh.sheerAt(tile.tx, tile.tz, x, z, (a, b) => this.ground.tileHeight(a, b))) return;
             const shapes = this.shapesOf(kind);
             if (!shapes.length) return;
             const shape = Scenery.pickShape(shapes, h(5), y), scale = kind === 'broadleaf' ? 0.5 + 0.5 * h(6) : kind === 'conifer' ? 0.5 + 0.4 * h(6) : 0.9 + 0.8 * h(6), width = 0.95 + 0.3 * h(8);

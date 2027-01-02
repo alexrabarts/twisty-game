@@ -76,7 +76,7 @@ const OUTFITS = {
             torsoStyle: 'touring', upperArmStyle: 'chevron', forearmStyle: 'cuff',
             pantsColor: 0x15161a, pantsAccent: 0x15161a, pantsTrim: 0xe0e0e0, // A white mark on the shin
             thighStyle: 'pocket', shinStyle: 'mark',
-            helmetColor: 0xf0f4f8, helmetAccent: 0x15171c, helmetTrim: 0x3a3d44, // White crown, black front and chin
+            helmetColor: 0xd6dade, helmetAccent: 0x15171c, helmetTrim: 0x3a3d44, // White crown, black front and chin
             helmetStyle: 'chin',
             gloveColor: 0x111215, gloveStyle: 'armour',
             bootColor: 0x141518, bootAccent: 0x0e0e10, bootStyle: 'road',

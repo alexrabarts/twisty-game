@@ -508,7 +508,7 @@ if (edgeAt > 0.0) {
     // (about 3 pixels of a screen 900 high), and it tilts the light by `tilt`, more on a steep slope.
     // Where the land is a wood, crowns of `crownM` metres, or of `crownPx` of the distance where that is more, tilted by `crownTilt`,
     // coming in over `woodM`; alder scrub (TerrainMesh.scrubShares) has crowns of `bushM` over `scrubM`, of the tone `scrub`; and nearer, over `floorM`, the dark floor of a wood between the modelled trees
-    static get FAR() { return { fromM: 250, fullM: 1100, share: 0.003, leastM: 2, tilt: 0.12, tiltSteep: 0.34, cliff: [0.34, 0.58], snowM: [2700, 3700], snowLie: [0.6, 0.42], snowCorner: 0.2, ribM: [1700, 2400], crownM: 6, crownPx: 0.0065, crownTilt: 0.35, woodM: [350, 900], floorM: [50, 220], bushM: 3.2, scrubM: [30, 120], scrub: [0.031, 0.049, 0.026] }; }
+    static get FAR() { return { fromM: 250, fullM: 1100, share: 0.003, leastM: 2, tilt: 0.12, tiltSteep: 0.34, cliff: [0.34, 0.58], sheer: [0.5, 0.64], snowM: [2700, 3700], snowLie: [0.6, 0.42], snowCorner: 0.2, ribM: [1700, 2400], crownM: 6, crownPx: 0.0065, crownTilt: 0.35, woodM: [350, 900], floorM: [50, 220], bushM: 3.2, scrubM: [30, 120], scrub: [0.031, 0.049, 0.026] }; }
     static get FAR_GLSL() {
         const F = LandShade.FAR, f = v => (Number.isInteger(v) ? `${v}.0` : `${v}`);
         return `
@@ -809,6 +809,36 @@ vec2 landTilt = vec2(0.0);${stands ? '\nvec4 landStand = vec4(0.0);\nvec2 standT
         diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * vec3(1.0, 0.86, 0.9) * (0.38 + (0.9 + 0.5 * crown.y) * crown.x) * (0.7 + 0.7 * glade), wood);
         landTilt = mix(landTilt, crown.zw * ${f(LandShade.FAR.crownTilt)}, wood);
     }
+    // A wall hundreds of metres high, as over Lauterbrunnen: the water that runs down it has drawn it out into tall streaks,
+    // near black where it is wet and pale where it is dry, with the rust of fresh breaks between them, and a ledge now and
+    // then that holds some green. By the land's own normal, which no cut for a road has (they lie between two nodes of it)
+    float sheer = smoothstep(${f(LandShade.FAR.sheer[0])}, ${f(LandShade.FAR.sheer[1])}, 1.0 - abs(landUp.y)) * uDetail * (1.0 - wood) * (1.0 - smoothstep(2200.0, 2800.0, vLandPos.y));
+    if (sheer > 0.0) {
+        bool east = abs(landUp.x) > abs(landUp.z);
+        float h = vLandPos.y, along = east ? vLandPos.z : vLandPos.x;
+        // (each streak bends a little on its way down)
+        along += (landNoise(vec2(along * 0.021, h * 0.014)) - 0.5) * 22.0 + (landNoise(vec2(along * 0.09 + 5.0, h * 0.05)) - 0.5) * 5.0;
+        // Ribs and gullies, which also turn the light; streaks of some metres; runnels of half a metre, gone before they shimmer
+        vec3 rib = landNoiseSlope(vec2(along * 0.055, h * 0.009));
+        float streak = landNoise(vec2(along * 0.15 + 9.0, h * 0.008)), runnel = dist < 900.0 ? mix(landNoise(vec2(along * 0.62, h * 0.03)), 0.5, smoothstep(350.0, 900.0, dist)) : 0.5;
+        float grain = dist < 700.0 ? mix(landNoise(vec2(along * 0.9 + 3.0, h * 0.5)), 0.5, smoothstep(200.0, 700.0, dist)) : 0.5;
+        float wetAt = smoothstep(0.42, 0.72, streak * 0.5 + runnel * 0.26 + rib.x * 0.24 + 0.1 * (landNoise(vec2(along * 0.013, h * 0.011)) - 0.5));
+        float rust = smoothstep(0.52, 0.76, landNoise(vec2(along * 0.045 + 31.0, h * 0.019)) * 0.7 + landNoise(vec2(along * 0.17, h * 0.07)) * 0.3);
+        vec3 face = mix(vec3(0.15, 0.147, 0.142), vec3(0.2, 0.158, 0.112), rust * 0.8);
+        // (broken rock between the streaks: bulges of ten metres and blocks of two, lit from above)
+        float bulge = landNoise(vec2(along * 0.07 + 17.0, h * 0.11)) * 0.6 + landNoise(vec2(along * 0.24, h * 0.33 + 4.0)) * 0.4;
+        face *= 0.45 + 0.5 * rib.x + 0.3 * (runnel - 0.5) + 0.5 * (grain - 0.5) + 0.62 * bulge;
+        face = mix(face, vec3(0.036, 0.038, 0.043), wetAt * 0.84);
+        // (the beds come through across the streaks, and a ledge holds turf and bushes)
+        float ledge = landNoise(vec2(along * 0.012 + 3.0, h * 0.065 + 0.6 * rib.x));
+        face *= 0.86 + 0.28 * ledge;
+        float green = smoothstep(0.74, 0.84, ledge) * smoothstep(0.42, 0.62, landNoise(vec2(along * 0.16, h * 0.3)));
+        face = mix(face, vec3(0.06, 0.082, 0.03), 0.85 * green);
+        // (near, the ground's own rock keeps its say)
+        diffuseColor.rgb = mix(diffuseColor.rgb, face, sheer * mix(0.55, 0.94, smoothstep(40.0, 200.0, dist)));
+        float lean = rib.y * 0.5 * sheer;
+        landTilt = landTilt * (1.0 - 0.6 * sheer) + (east ? vec2(0.0, lean) : vec2(lean, 0.0));
+    }
     #ifdef LAND_SCRUB
     // Alder scrub: closed bushes with a gap of grass here and there, its edge ragged
     float scrub = max(0.0, vClump - 1.0) * uDetail;
@@ -997,7 +1027,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
             // (the near tiles only: the far land lies past the mask round the bike)
             if (detail && town && typeof TownGround !== 'undefined' && (webgl2 || renderer.extensions?.has('OES_standard_derivatives'))) TownGround.inject(shader);
         };
-        const key = `land4-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 3 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${paved ? '-paved' : ''}${weathered ? '-weathered' : ''}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
+        const key = `land5-${curvature ? 1 : 0}${detail ? 1 : 0}${stone ? 3 : 0}${edge ? 'e' : ''}${floor === 1 ? '' : `-${floor}`}${paved ? '-paved' : ''}${weathered ? '-weathered' : ''}${detail && typeof LandDetail !== 'undefined' ? '-grain' : ''}${detail && town && typeof TownGround !== 'undefined' ? '-town' : ''}`;
         // Read at each compile: GroundTex.bare and GroundCover.bare leave each out (a probe's check that off is the old land)
         material.customProgramCacheKey = () => `${key}${detail && !LandShade.compact && typeof GroundTex !== 'undefined' && !GroundTex.bare ? '-ground' : ''}${detail && typeof GroundCover !== 'undefined' && !GroundCover.bare ? '-cover' : ''}`;
         material.needsUpdate = true;

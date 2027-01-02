@@ -5736,3 +5736,14 @@ Asked for by the owner, of the lay-by on the Susten hairpin: "make all these par
 - Tall vans and campers no longer stand within 46 m of the stop: they hid the lake. Parked cars are drawn whole while a film runs; only four were.
 - No loose boulder lies on a place from the photos any more, on any leg.
 - Tried with the group behind, ahead, far behind and absent, with a skip in every shot (test), in WebGL and WebGPU, and on a real ride. Not measured: frame time at the cuts, a phone. The sounds are not listened to.
+
+## The end of the leg to Lauterbrunnen told in seven shots (2027-01-02)
+
+- The storyboard was signed off by the owner, with a change in the owner's words: Lucy gets hangry, then Guy gives her a smiley face biscuit. In under the flags; into the car park; two riders look up at the Staubbach; the sun over the valley from a lane; the empty bag; the biscuit; the held view, where she still eats. The first three follow photos in part, the riders in them are made up.
+- The Staubbach falls through the air now as a veil of water. It was a white band painted on the rock. Falls of 150 m or more on any leg are drawn this way.
+- The cliffs over the valley have tall wet and dry streaks instead of a pattern like scales, and no trees grow out of a vertical face.
+- New models from `tools/blender/hangry.py`: a face that can frown, smile, blink and bite, and a hand.
+- The pale spire beside the cliffs was the made-up back of a hill at the edge of the drawn land. It has the colour of woods now, on every leg, up to the tree line.
+- Churches far off have tall round-headed windows; they had the square ones of a block of flats.
+- Found on the way: two riders were stood up twice and had a second face in the helmet. The new test fails on that code.
+- Tried with the group ahead, behind, far behind and absent, with Alex, Lucy and Guy as the player, with a skip in every shot (test), in WebGL and WebGPU, and on a real ride. Not measured: frame time at the cuts, a phone. The sounds are not listened to.

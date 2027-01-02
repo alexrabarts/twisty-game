@@ -203,6 +203,15 @@ describe('the far side of a hill the drawn tiles end on', () => {
         expect(FarLand.farSides(0, 0, [false, false, false, false], peak, flat(990))).toBeNull();
     });
 
+    test('has the look of a wooded slope under the tree line and the far land\'s own above it', () => {
+        const look = (y) => { const got = FarLand.farSides(0, 0, [true, false, false, false], () => y, flat(y - 300)); return [got.colours.slice(0, 3), got.normals.slice(0, 3)]; };
+        const [low, up] = look(1200), [high] = look(2100);
+        expect(low[1]).toBeGreaterThan(low[0] * 1.3);
+        expect(high[0]).toBeCloseTo(0.1, 6);
+        expect(Math.hypot(...up)).toBeCloseTo(1, 6);
+        expect(up[0]).toBeLessThan(-0.5);
+    });
+
     test('is not made where the far land is as high, and goes round a corner with both sides open', () => {
         expect(FarLand.farSides(0, 0, [true, true, true, true], () => 1000, flat(995))).toBeNull();
         const P = FarLand.farSides(0, 0, [true, false, true, false], () => 1100, flat(1000)).positions;

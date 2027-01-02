@@ -30,7 +30,7 @@ class FarWoods {
             const c = TerrainMesh.clumpAt(tx, tz, ci, cj, cover[cj * cn + ci]);
             if (!c) continue;
             const y = height(c.x, c.z);
-            if (y === null || !Number.isFinite(y) || !TerrainMesh.clumpGrows(c, y)) continue;
+            if (y === null || !Number.isFinite(y) || !TerrainMesh.clumpGrows(c, y) || TerrainMesh.sheerAt(tx, tz, c.x, c.z, height)) continue;
             out.push({ ...c, y: y - 1.5, order: Scenery.hash(c.ix, c.iz, 27) });
         }
         return out.sort((a, b) => a.order - b.order);

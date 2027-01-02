@@ -1547,11 +1547,11 @@ describe('FarLand', () => {
 
     test('far meshes drop with the curvature of the Earth in their shader, the tiles do not', () => {
         expect(LandShade.DROP_PER_M2 * 40000 * 40000).toBeCloseTo(109, 0);
-        expect(Horizon.material().customProgramCacheKey()).toBe('land4-110');
-        expect(TerrainMesh.material().customProgramCacheKey()).toBe('land4-010e-town|clump');
+        expect(Horizon.material().customProgramCacheKey()).toBe('land5-110');
+        expect(TerrainMesh.material().customProgramCacheKey()).toBe('land5-010e-town|clump');
         // Retaining walls: the land's lighting and the stone courses, flat (no curvature, no ground noise), with the
         // paving's shade (LandShade.pavedShade: a wall in shadow was blue beside a grey road)
-        expect(RoadMesh.stoneMaterial().customProgramCacheKey()).toBe('land4-003-paved');
+        expect(RoadMesh.stoneMaterial().customProgramCacheKey()).toBe('land5-003-paved');
     });
 });
 

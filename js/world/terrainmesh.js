@@ -730,6 +730,18 @@ if ( vClump < 0.998 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.
         return y <= 2250 && !(TerrainMesh.isScrub(clump.cls, y) && Scenery.hash(clump.ix, clump.iz, 26) >= Scenery.SCRUB_TREES);
     }
 
+    // The steepest land a tree stands on, as rise over run: a wood's cell of 16 m that holds a mountain wall had spruces
+    // stuck to the bare rock, half way up the Staubbach's cliff
+    static get SHEER() { return 1.6; }
+    // Whether the land at (x, z) is steeper, by `height(x, z)` and read inside tile (tx, tz) alone, so it is the same
+    // whichever of its neighbours are here
+    static sheerAt(tx, tz, x, z, height) {
+        const M = WorldData.TILE_M, in_ = (v, t) => Math.min((t + 1) * M - 0.01, Math.max(t * M, v)), C = WorldData.CELL_M;
+        const x0 = in_(x - C, tx), x1 = in_(x + C, tx), z0 = in_(z - C, tz), z1 = in_(z + C, tz), a = height(x0, z), b = height(x1, z), c = height(x, z0), d = height(x, z1);
+        if (a === null || b === null || c === null || d === null) return false;
+        return Math.hypot((b - a) / (x1 - x0), (d - c) / (z1 - z0)) > TerrainMesh.SHEER;
+    }
+
     // Whether a wood's cell may have a second clump: on the graphics levels whose window has the room (Game, the levels
     // over 436 000 triangles). With one to a cell the far side of a valley was a hillside with trees on it, not a wood
     static setThick(on) { TerrainMesh.thick = !!on; }
@@ -752,6 +764,8 @@ if ( vClump < 0.998 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.
                 if (!open) continue;
                 const y = tile.heights[j * n + i];
                 if (!TerrainMesh.clumpGrows(c, y)) continue;
+                const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(n - 1, j + 1);
+                if (Math.hypot((tile.heights[j * n + i1] - tile.heights[j * n + i0]) / (i1 - i0), (tile.heights[j1 * n + i] - tile.heights[j0 * n + i]) / (j1 - j0)) > TerrainMesh.SHEER * WorldData.CELL_M) continue;
                 out.push({ x: c.x, y: y - 1.5, z: c.z, r: c.r, h: c.h, c: c.c });
             }
         }

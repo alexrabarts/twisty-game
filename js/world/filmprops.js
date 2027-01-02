@@ -140,6 +140,19 @@ class FilmProps {
         return mesh;
     }
 
+    // A wooden pole at `foot` with its two wires away to `ends`, each hanging a little
+    static pole(foot, ends, high = 8.2) {
+        const wood = new THREE.CylinderGeometry(0.085, 0.13, high + 0.6, 12), black = [], top = new THREE.Vector3(foot.x, foot.y + high, foot.z);
+        wood.translate(foot.x, foot.y + high / 2 - 0.3, foot.z);
+        const mesh = new THREE.Mesh(wood, new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 1 }));
+        for (const end of ends) for (const off of [0, -0.45]) black.push(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...Array(9)].map((_, i) => { const k = i / 8; return new THREE.Vector3(top.x + (end.x - top.x) * k, top.y + off + (end.y - top.y) * k - 1.1 * 4 * k * (1 - k) * 0.5, top.z + (end.z - top.z) * k); })), 24, 0.013, 5), new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.8 })));
+        for (const wire of black) wire.castShadow = false;
+        mesh.add(...black);
+        mesh.castShadow = true;
+        mesh.name = 'pole';
+        return mesh;
+    }
+
     static flowerBox() {
         const group = new THREE.Group(), wild = FilmProps.wild, out = { pos: [], col: [] };
         const timber = color => new THREE.MeshStandardMaterial({ color, roughness: 0.9 }), block = (w, h, d, x, y, z, color) => {
