@@ -277,6 +277,8 @@ const CHARACTERS = [
         bikeColor: '0x021b74', // Deep blue tank, gold wheels
         // (the bicycle is open from the start: BIKE_MODELS `free`)
         bikes: ['bike08_xsr900', 'bike21_trail', 'bike17_minimoto', 'bike13_panigale'],
+        // (js/world/ridercars.js)
+        cars: ['car02_five', 'car03_highrev'],
         outfits: OUTFITS.steve,
         kit: OUTFITS.steve[0].kit,
         // The tallest of them
@@ -314,6 +316,8 @@ const CHARACTERS = [
         crewBike: 'bike02_speed_triple',
         // The numbers in `physics` are the triple's, his first bike until the 125 (Vehicle.physicsOf)
         physicsBike: 'bike02_speed_triple',
+        // (js/world/ridercars.js)
+        cars: ['car01_claw'],
         outfits: OUTFITS.alex,
         kit: OUTFITS.alex[0].kit,
         build: { height: 1.0, width: 1.05 },
@@ -347,6 +351,8 @@ const CHARACTERS = [
         bikeColor: '0x030925', // Deep blue over silver and black
         // The scooter first, then his gloss black naked four (the one he rides on every trip)
         bikes: ['bike14_forza', 'bike06_z750'],
+        // (js/world/ridercars.js)
+        cars: ['car04_tiny', 'car05_longnose'],
         outfits: OUTFITS.tim,
         kit: OUTFITS.tim[0].kit,
         // Tall and slim
@@ -418,6 +424,8 @@ const CHARACTERS = [
         // In the group she rides the trail bike, and the numbers in `physics` are that bike's (as Alex's triple)
         crewBike: 'bike15_crf250',
         physicsBike: 'bike15_crf250',
+        // (js/world/ridercars.js)
+        cars: ['car06_saloon'],
         outfits: OUTFITS.lucy,
         kit: OUTFITS.lucy[0].kit,
         // Slighter than the others

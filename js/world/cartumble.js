@@ -40,9 +40,21 @@ class CarTumble {
 
     static back(q, v) { return CarTumble.turn([-q[0], -q[1], -q[2], q[3]], v); }
 
+    // The points of RULE on a car of this size (`C`: CarPhysics.specOf): the wheels where its axles are, the shell out to its
+    // own bumpers, sides and roof
+    static pointsOf(C) {
+        const R = CarTumble.RULE, front = C.wheelbase * (1 - C.frontShare), rear = front - C.wheelbase, wide = C.trackFront / 1.486, [, nose, , tail] = C.ends || [0, 0.893, 0, 0.957], roof = ((C.roofM || 1.27) - C.heightM) / 0.8;
+        const wheels = R.wheels.map(([x, , z]) => [Math.sign(x) * (z > 0 ? C.trackFront : C.trackRear) / 2 + Math.sign(x) * 0.1 * wide, -C.heightM, z > 0 ? front : rear]);
+        const along = z => z > 1.457 ? front + (z - 1.457) / 0.893 * nose : z < -0.893 ? rear + (z + 0.893) / 0.957 * tail : rear + (z + 0.893) / 2.35 * C.wheelbase;
+        return [...wheels, ...R.shell.map(([x, y, z]) => [x * wide, y > 0 ? y * roof : y * C.heightM / 0.47, along(z)])];
+    }
+
     // `P`: a CarPhysics, as it is at this moment
     constructor(P) {
-        const C = P.constructor.SPEC, way = P.way();
+        const C = P.spec, way = P.way();
+        this.points = CarTumble.pointsOf(C);
+        // (a light car's metal gives with less: the numbers of RULE are the black coupe's)
+        this.stiff = C.kg / 1420;
         this.kg = C.kg;
         this.turns = [C.pitchTurn, C.yawTurn, C.rollTurn];
         this.q = CarTumble.from(P.yaw, P.pitch, P.roll);
@@ -66,7 +78,7 @@ class CarTumble {
 
     // One step of the game. `height(x, z)` is the ground. Returns true when the car is on its wheels again
     step(dt, height, grip = 1) {
-        const R = CarTumble.RULE, n = R.steps, h = dt / n, { p, v, w } = this, points = [...R.wheels, ...R.shell];
+        const R = CarTumble.RULE, n = R.steps, h = dt / n, { p, v, w } = this, points = this.points;
         // The ground under each point, as a plane for this step: its height where the point will be, and how it leans
         const g = (x, z) => { const y = height(x, z); return Number.isFinite(y) ? y : p[1] - 5; };
         const e = 1.2, sx = Math.max(-2, Math.min(2, (g(p[0] + e, p[2]) - g(p[0] - e, p[2])) / (2 * e))), sz = Math.max(-2, Math.min(2, (g(p[0], p[2] + e) - g(p[0], p[2] - e)) / (2 * e))), long = Math.hypot(sx, 1, sz);
@@ -89,7 +101,7 @@ class CarTumble {
                 if (!(deep > 0)) return;
                 const s = [v[0] + w[1] * r[2] - w[2] * r[1], v[1] + w[2] * r[0] - w[0] * r[2], v[2] + w[0] * r[1] - w[1] * r[0]];
                 const into = -(s[0] * normal[0] + s[1] * normal[1] + s[2] * normal[2]);
-                const N = Math.max(0, Math.min(R.most, R.push * Math.min(deep, 0.6) + R.damp[into > 0 ? 0 : 1] * into));
+                const N = this.stiff * Math.max(0, Math.min(R.most, R.push * Math.min(deep, 0.6) + R.damp[into > 0 ? 0 : 1] * into));
                 this.touching++;
                 if (i > 3 && into > this.hardest) { this.hardest = into; this.hit = at; }
                 const over = s.map((each, j) => each + into * normal[j]);

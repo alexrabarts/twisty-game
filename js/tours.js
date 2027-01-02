@@ -56,6 +56,14 @@ class TourSystem {
         } catch (e) {
             console.warn('TourSystem: the saved bike choices could not be read; every rider starts on their first bike:', e);
         }
+        // and the car of each that is out in the place of the bike (RiderCars): none for a rider on a bike
+        this.selectedCars = {};
+        try {
+            const saved = JSON.parse(localStorage.getItem('twistyCars') || '{}');
+            if (saved && typeof saved === 'object') this.selectedCars = saved;
+        } catch (e) {
+            console.warn('TourSystem: the saved car choices could not be read; every rider starts on a bike:', e);
+        }
         // Each rider's chosen outfit, by character id; a rider with none
         // saved wears their first
         this.selectedOutfits = {};
@@ -196,6 +204,29 @@ class TourSystem {
         }
     }
 
+    // A rider's own cars, open with the rider, and the one chosen over the bike, or null
+    carsOf(characterId) {
+        const character = typeof CHARACTERS !== 'undefined' ? CHARACTERS.find(c => c.id === characterId) : null;
+        return character && typeof RiderCars !== 'undefined' ? (character.cars || []).filter(RiderCars.has) : [];
+    }
+
+    getSelectedCar(characterId) {
+        const chosen = this.selectedCars[characterId];
+        return this.carsOf(characterId).includes(chosen) ? chosen : null;
+    }
+
+    // Chooses a car for a rider and remembers it; null for their bike again
+    selectCar(characterId, carId) {
+        if (carId && !this.carsOf(characterId).includes(carId)) return;
+        if (carId) this.selectedCars[characterId] = carId;
+        else delete this.selectedCars[characterId];
+        try {
+            localStorage.setItem('twistyCars', JSON.stringify(this.selectedCars));
+        } catch (e) {
+            console.warn('TourSystem: the car choice could not be saved:', e);
+        }
+    }
+
     // The outfit a rider wears, by id: the one chosen for them if they have it, else their first
     getSelectedOutfit(characterId) {
         if (typeof CHARACTERS === 'undefined') return null;
@@ -219,7 +250,8 @@ class TourSystem {
 
     // The rider select's text for a bike: its descriptive name and year
     static bikeTitle(bikeId) {
-        const bike = typeof BIKE_MODELS !== 'undefined' ? BIKE_MODELS[bikeId] : null;
+        const car = typeof RiderCars !== 'undefined' && RiderCars.has(bikeId) ? RiderCars.LIST[bikeId] : null;
+        const bike = car || (typeof BIKE_MODELS !== 'undefined' ? BIKE_MODELS[bikeId] : null);
         return bike ? `${bike.name} (${bike.year})` : bikeId;
     }
 
@@ -479,7 +511,7 @@ class TourSystem {
                 return `
                     <button type="button" class="rider-tile${on ? ' on' : ''}${open ? '' : ' locked'}" id="riderTile-${c.id}" data-character-id="${c.id}" aria-pressed="${on}">
                         ${this.isRiderFresh(c.id) ? '<span class="new-badge">NEW</span>' : ''}
-                        ${picture(c.id, this.getSelectedBike(c.id))}
+                        ${picture(c.id, this.getSelectedCar(c.id) || this.getSelectedBike(c.id))}
                         <span class="rider-tile-name">${c.name}</span>
                         <span class="rider-tile-state">${state}</span>
                     </button>`;
@@ -525,21 +557,25 @@ class TourSystem {
                 const open = this.openBikes(c.id);
                 const bike = this.getSelectedBike(c.id);
                 const at = Math.max(0, bikes.indexOf(bike));
+                const cars = this.carsOf(c.id), car = this.getSelectedCar(c.id);
                 // The next bike opens with a ride finished on the best one open
                 const locked = open.length < bikes.length;
-                const hint = !locked ? '' : `<div class="bike-count bike-locked" id="bikeLockHint">${icon('lock')} ${at === open.length - 1 ? 'Finish a ride on this bike to open the next' : 'Finish a ride on the last open bike to open the next'}</div>`;
+                const hint = !locked || car ? '' : `<div class="bike-count bike-locked" id="bikeLockHint">${icon('lock')} ${at === open.length - 1 ? 'Finish a ride on this bike to open the next' : 'Finish a ride on the last open bike to open the next'}</div>`;
                 // Every bike of theirs as a picture: a locked one is a dark shape, and cannot be chosen
                 const shelf = `<div class="bike-shelf">${bikes.map((id, i) => `
-                        <button type="button" class="bike-tile${i === at ? ' on' : ''}" id="bikeTile-${i}" data-bike="${id}" aria-label="${i < open.length ? TourSystem.bikeTitle(id) : 'Locked bike'}" aria-pressed="${i === at}"${i < open.length ? '' : ' disabled'}>${picture(c.id, id)}${i < open.length ? '' : icon('lock')}</button>`).join('')}</div>`;
-                const picker = bikes.length > 1 ? `
+                        <button type="button" class="bike-tile${i === at && !car ? ' on' : ''}" id="bikeTile-${i}" data-bike="${id}" aria-label="${i < open.length ? TourSystem.bikeTitle(id) : 'Locked bike'}" aria-pressed="${i === at && !car}"${i < open.length ? '' : ' disabled'}>${picture(c.id, id)}${i < open.length ? '' : icon('lock')}</button>`).join('')}</div>`;
+                const garage = !cars.length ? '' : `<div class="bike-shelf car-shelf" role="group" aria-label="Cars">${cars.map((id, i) => `
+                        <button type="button" class="bike-tile${id === car ? ' on' : ''}" id="bikeTile-car${i}" data-bike="${id}" aria-label="${TourSystem.bikeTitle(id)}" aria-pressed="${id === car}">${picture(c.id, id)}</button>`).join('')}</div>`;
+                const picker = bikes.length + cars.length > 1 ? `
                     <div class="bike-picker" role="group" aria-label="Bike">
-                        <div class="bike-name" id="bikeName">${TourSystem.bikeTitle(bike)}<span class="bike-count">BIKE ${at + 1} / ${bikes.length}</span></div>
+                        <div class="bike-name" id="bikeName">${TourSystem.bikeTitle(car || bike)}<span class="bike-count">${car ? `CAR ${cars.indexOf(car) + 1} / ${cars.length}` : `BIKE ${at + 1} / ${bikes.length}`}</span></div>
                         <div class="bike-arrows">
-                            <button class="bike-arrow" id="bikePrevBtn" aria-label="Previous bike"${at === 0 ? ' disabled' : ''}>▲</button>
-                            <button class="bike-arrow" id="bikeNextBtn" aria-label="Next bike"${at >= open.length - 1 ? ' disabled' : ''}>▼</button>
+                            <button class="bike-arrow" id="bikePrevBtn" aria-label="Previous bike"${at === 0 && !car ? ' disabled' : ''}>▲</button>
+                            <button class="bike-arrow" id="bikeNextBtn" aria-label="Next bike"${(car || (cars.length ? null : open[at])) === (cars.length ? cars[cars.length - 1] : open[open.length - 1]) ? ' disabled' : ''}>▼</button>
                         </div>
                     </div>
                     ${shelf}
+                    ${garage}
                     ${hint}` : `<div class="showcase-sub bike-name" id="bikeName">${TourSystem.bikeTitle(bike)}</div>`;
                 // The outfit row, under the bike row: the rider's own outfits, the first their usual one
                 const outfits = Array.isArray(c.outfits) ? c.outfits : [];
@@ -553,7 +589,7 @@ class TourSystem {
                         </div>
                     </div>` : '';
                 // The stars are the rider on the bike in the row above, so they change as the row steps
-                const stats = TourSystem.statsOf(c, bike);
+                const stats = car ? RiderCars.LIST[car].stats : TourSystem.statsOf(c, bike);
                 card.innerHTML = `
                     ${fresh ? '<div class="new-badge">NEW RIDER</div>' : ''}
                     <div class="showcase-name">${c.name}</div>
@@ -578,7 +614,8 @@ class TourSystem {
             if (before) before.addEventListener('click', () => moveOutfitFocus(-1));
             if (after) after.addEventListener('click', () => moveOutfitFocus(1));
             card.querySelectorAll('.bike-tile:not([disabled])').forEach(tile => tile.addEventListener('click', () => {
-                moveBikeFocus(c.bikes.indexOf(tile.dataset.bike) - c.bikes.indexOf(this.getSelectedBike(c.id)));
+                const row = rides(c);
+                moveBikeFocus(row.indexOf(tile.dataset.bike) - row.indexOf(this.getSelectedCar(c.id) || this.getSelectedBike(c.id)));
             }));
             // Replacing the picker detaches its focused button. At the end of a list keep the way back in reach.
             if (focused && focused.startsWith('bikeTile') && document.getElementById(focused)) {
@@ -592,16 +629,22 @@ class TourSystem {
             if (this.onRiderShowcase) this.onRiderShowcase(c.id);
         };
 
+        // What a rider can go out on: the open bikes, and then the cars
+        const rides = c => [...this.openBikes(c.id), ...this.carsOf(c.id)];
+
         // Steps the focused rider's bikes up or down their list, remembers the
         // choice and puts that bike on the stage. The list has two ends (the
         // least powerful bike first): it does not wrap round
         const moveBikeFocus = (delta) => {
             const c = riderOrder[this.riderFocusIndex];
-            if (this.riderTierFor(c.id) !== 'lit' || !Array.isArray(c.bikes) || c.bikes.length < 2) return;
-            const at = c.bikes.indexOf(this.getSelectedBike(c.id));
-            const to = Math.max(0, Math.min(this.openBikes(c.id).length - 1, at + delta));
+            const row = rides(c);
+            if (this.riderTierFor(c.id) !== 'lit' || row.length < 2) return;
+            const at = row.indexOf(this.getSelectedCar(c.id) || this.getSelectedBike(c.id));
+            const to = Math.max(0, Math.min(row.length - 1, at + delta));
             if (to === at) return;
-            this.selectBike(c.id, c.bikes[to]);
+            const car = this.carsOf(c.id).includes(row[to]);
+            if (!car) this.selectBike(c.id, row[to]);
+            this.selectCar(c.id, car ? row[to] : null);
             renderRiderCard();
             if (this.onBikeShowcase) this.onBikeShowcase(c.id);
         };
@@ -697,13 +740,17 @@ class TourSystem {
             const rider = c.bikes[0] === reveal.bike;
             if (rider) this.freshRiders.add(c.id);
             this.selectBike(c.id, reveal.bike);
+            this.selectCar(c.id, null);
             focusRider(c.id);
             if (this.onReveal) this.onReveal(c.id);
         };
         if (reveals.length) this.riderFocusIndex = Math.max(0, riderOrder.findIndex(c => c.id === reveals[0].rider));
 
         // Kick off the 3D rider showcase
-        if (reveals.length) this.selectBike(reveals[0].rider, reveals[0].bike);
+        if (reveals.length) {
+            this.selectBike(reveals[0].rider, reveals[0].bike);
+            this.selectCar(reveals[0].rider, null);
+        }
         if (this.onRiderShowcaseStart) this.onRiderShowcaseStart(riderOrder[this.riderFocusIndex].id);
         renderRiderCard();
         focusPrimary('riderContinueBtn');
@@ -741,7 +788,7 @@ TourSystem.FIRST_RIDER = 'alex';
 
 // The thresholds until 2026-12-24, and the stores a player of then can have (TourSystem.migrateStart)
 TourSystem.TIM_FIRST_UNLOCKS = Object.freeze({ tim: 0, lucy: 1, shane: 2, guy: 3, steve: 5, alex: 7 });
-TourSystem.STORES = Object.freeze(['twistyProgress', 'twistyCharacter', 'twistyBikes', 'twistyBikeUnlocks', 'twistyOutfits']);
+TourSystem.STORES = Object.freeze(['twistyProgress', 'twistyCharacter', 'twistyBikes', 'twistyBikeUnlocks', 'twistyOutfits', 'twistyCars']);
 
 // The thresholds before 2026-11-26, on the old procedural legs alone: a save from then keeps the riders they gave it
 TourSystem.LEGACY_UNLOCKS = Object.freeze({ tim: 0, shane: 2, lucy: 3, guy: 4, alex: 5, steve: 6 });

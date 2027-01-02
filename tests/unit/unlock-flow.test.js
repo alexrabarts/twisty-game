@@ -16,7 +16,7 @@ const charactersSource = vehicleSource.slice(0, vehicleSource.indexOf(end) + end
 // The catalogue's rules are the statics at the end of the file (the bike a rider rides, its physics, the card's stars:
 // the rider card shows Vehicle.statsOf); they need the class's name and nothing of the class itself
 const rulesSource = `class Vehicle {}\nVehicle.BIKES = {};\n${vehicleSource.slice(vehicleSource.indexOf('const knownBike ='))}`;
-(0, eval)(`${read('modals.js')}\n${charactersSource}\n${rulesSource}\n${read('tours.js')}\n${read('world/tour.js')}\n${read('world/legs.js')}\nglobalThis.TourSystem = TourSystem; globalThis.CHARACTERS = CHARACTERS; globalThis.BIKE_MODELS = BIKE_MODELS; globalThis.WorldLegs = WorldLegs; globalThis.WorldTour = WorldTour;`);
+(0, eval)(`${read('modals.js')}\n${charactersSource}\n${rulesSource}\n${read('world/ridercars.js')}\n${read('tours.js')}\n${read('world/tour.js')}\n${read('world/legs.js')}\nglobalThis.TourSystem = TourSystem; globalThis.CHARACTERS = CHARACTERS; globalThis.BIKE_MODELS = BIKE_MODELS; globalThis.WorldLegs = WorldLegs; globalThis.WorldTour = WorldTour;`);
 
 // The legs of the tour, in ride order
 const LEGS = WorldTour.built();
@@ -192,14 +192,15 @@ describe('the bike picker', () => {
 
     test('shows a rider with one bike without arrows, and names no maker', () => {
         // (every rider has two bikes or more now: Tim with his scooter alone stands for a rider with one)
-        const tim = CHARACTERS.find(c => c.id === 'tim'), bikes = tim.bikes;
+        const tim = CHARACTERS.find(c => c.id === 'tim'), { bikes, cars } = tim;
         tim.bikes = ['bike14_forza'];
+        tim.cars = [];
         try {
             showRider(tour, 'tim');
             expect(document.getElementById('bikeNextBtn')).toBeNull();
             expect(document.getElementById('bikeName').textContent).toBe('Sports scooter, blue and silver (2019)');
         } finally {
-            tim.bikes = bikes;
+            Object.assign(tim, { bikes, cars });
         }
     });
 
@@ -285,11 +286,34 @@ describe('a rider\'s bikes open one by one, and the outfit row', () => {
     });
     afterEach(() => Modals.reset());
 
+    test('a rider\'s cars stand after the open bikes, are chosen over the bike and leave it chosen', () => {
+        localStorage.setItem('twistyBikeUnlocks', JSON.stringify({ alex: 2 }));
+        const tour = new TourSystem(), name = () => document.getElementById('bikeName').textContent;
+        showRider(tour, 'alex');
+        expect(document.querySelectorAll('.car-shelf .bike-tile')).toHaveLength(1);
+        expect(tour.getSelectedCar('alex')).toBe(null);
+        tour.moveBikeFocus(1);
+        expect(tour.getSelectedBike('alex')).toBe('bike19_hornet600');
+        tour.moveBikeFocus(1);
+        expect(tour.getSelectedCar('alex')).toBe('car01_claw');
+        expect(tour.getSelectedBike('alex')).toBe('bike19_hornet600');
+        expect(name()).toContain('CAR 1 / 1');
+        expect(document.getElementById('bikeNextBtn').disabled).toBe(true);
+        expect(new TourSystem().getSelectedCar('alex')).toBe('car01_claw');
+        tour.moveBikeFocus(-1);
+        expect(tour.getSelectedCar('alex')).toBe(null);
+        expect(tour.getSelectedBike('alex')).toBe('bike19_hornet600');
+        // Nobody takes another's car
+        tour.selectCar('guy', 'car01_claw');
+        expect(tour.getSelectedCar('guy')).toBe(null);
+    });
+
     test('every rider starts with their first bike only, the least powerful, and the picker stops there', () => {
         const tour = new TourSystem();
         for (const c of CHARACTERS) {
-            expect(tour.openBikes(c.id)).toEqual([c.bikes[0]]);
-            expect(tour.isBikeUnlocked(c.id, c.bikes[1])).toBe(false);
+            // (a bicycle is open from the start: BIKE_MODELS `free`)
+            expect(tour.openBikes(c.id)).toEqual(c.bikes.filter((id, i) => !i || TourSystem.freeBike(id)));
+            expect(tour.isBikeUnlocked(c.id, c.bikes.find((id, i) => i && !TourSystem.freeBike(id)))).toBe(false);
         }
         showRider(tour, 'guy');
         expect(document.getElementById('riderInfoCard').textContent).toContain('1 / 4');

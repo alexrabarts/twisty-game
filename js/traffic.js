@@ -3184,6 +3184,8 @@ class Car {
         this.look = options.look === undefined ? this.color % 61 : options.look;
         this.waves = !!options.waves;
         this.cruise = !!options.cruise;
+        // Wheels of its own (CarModels `shod`): a rider's car
+        this.ownWheels = options.wheels || null;
         // The model it is drawn with: its own once CarModels has it, else the nearest, scaled to its size
         this.modelKind = this.vehicleKind ? (typeof CarModels !== 'undefined' && CarModels.CARS[this.vehicleKind] ? this.vehicleKind : this.spec.model) : null;
         // (CarModels draws the model `style` names: CarModels.LAYOUT has its size, tyres and axles)

@@ -14,7 +14,7 @@
 import { describe, test, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
-const { CarPhysics, DriveCar } = new Function(`${readFileSync(new URL('../../js/world/cartumble.js', import.meta.url), 'utf8')}\n${readFileSync(new URL('../../js/world/drivecar.js', import.meta.url), 'utf8')}\nreturn { CarPhysics, DriveCar };`)();
+const { CarPhysics, DriveCar, CarTumble } = new Function(`${readFileSync(new URL('../../js/world/cartumble.js', import.meta.url), 'utf8')}\n${readFileSync(new URL('../../js/world/drivecar.js', import.meta.url), 'utf8')}\nreturn { CarPhysics, DriveCar, CarTumble };`)();
 const DT = 1 / 60, G = 9.81, KMH = 3.6;
 const flat = { height: () => 0, grip: () => 1, drag: () => 0 };
 const car = (at = {}, world = flat) => new CarPhysics({ x: 0, z: 0, yaw: 0, ...at }, world);
@@ -457,5 +457,78 @@ describe('a bank ahead', () => {
         const { high, met } = up(deg, 36);
         expect(high).toBeLessThan(1);
         expect(met).toBeGreaterThan(3);
+    });
+});
+
+// The riders' other cars (CarPhysics.KINDS) against the published figures of the real types
+describe('the other kinds', () => {
+    const made = (kind, speed = 0, free = false) => Object.assign(new CarPhysics({ x: 0, z: 0, yaw: 0, speed }, flat, kind), { free });
+    const pedals = (told) => ({ steer: 0, throttle: 0, brake: 0, hand: 0, ...told });
+    const run = (c, seconds, told, look = () => {}) => { for (let t = 0; t < seconds; t += DT) { c.step(DT, pedals(typeof told === 'function' ? told(c) : told)); look(c, t); } return c; };
+    const KINDS = { highrev: [5.8, 7.2, 230, 265], longnose: [6.5, 8, 215, 240], saloon00: [9.2, 11.5, 185, 210], tiny: [30, 50, 98, 120] };
+
+    test.each(Object.entries(KINDS))('%s: its sprint, its top speed, its brakes', (kind, [soon, late, slow, fast]) => {
+        let sprint = null;
+        const c = run(made(kind), 70, { throttle: 1 }, (car, t) => { if (sprint === null && car.vf * KMH > 100) sprint = t; });
+        expect(sprint).toBeGreaterThan(soon);
+        expect(sprint).toBeLessThan(late);
+        expect(c.vf * KMH).toBeGreaterThan(slow);
+        expect(c.vf * KMH).toBeLessThan(fast);
+        const b = made(kind, 100 / KMH);
+        let stop = null;
+        run(b, 6, { brake: 1 }, car => { if (stop === null && car.vf < 0.5) stop = car.z; });
+        // (stronger brakes than the real cars have, as the black coupe's are: the owner asked for them)
+        expect(stop).toBeGreaterThan(22);
+        expect(stop).toBeLessThan(44);
+    });
+
+    test.each(Object.keys(KINDS))('%s stands on its wheels at rest, and holds a full lock without a roll', (kind) => {
+        const c = run(made(kind), 2, {});
+        expect(Math.abs(c.y - c.spec.heightM)).toBeLessThan(0.03);
+        expect(c.wheels.reduce((sum, w) => sum + w.load, 0)).toBeCloseTo(c.spec.kg * G, -2);
+        for (const v of [40, 80, 120]) expect(run(made(kind, v / KMH), 4, { steer: 1 }).over).toBeFalsy();
+    });
+
+    test('the throttle brings the tail out on the cars driven behind, and never on the one driven in front', () => {
+        const most = (kind) => { let out = 0; run(made(kind, 50 / KMH, true), 2, { steer: 1, throttle: 1 }, c => { out = Math.max(out, Math.abs(c.slide || 0) * 57.3); }); return out; };
+        for (const kind of ['highrev', 'longnose', 'tiny']) expect(most(kind)).toBeGreaterThan(20);
+        expect(most('saloon00')).toBeLessThan(6);
+        let hand = 0;
+        run(made('saloon00', 50 / KMH), 1, { steer: 1, hand: 1 }, c => { hand = Math.max(hand, Math.abs(c.slide || 0) * 57.3); });
+        expect(hand).toBeGreaterThan(20);
+    });
+
+    test.each(Object.keys(KINDS))('%s thrown on its roof lies on the ground at its own size, and comes to rest', (kind) => {
+        const c = made(kind, 15);
+        c.step(DT, pedals());
+        c.over = new CarTumble(c);
+        c.over.p[1] += 1.5;
+        c.over.kick([0, 2, 0], [0, 0, 5]);
+        let most = 0;
+        run(c, 8, {}, () => { most = Math.max(most, c.y); });
+        expect(most).toBeLessThan(4);
+        // (one that came down on its wheels may still roll out)
+        expect(Math.abs(c.vf)).toBeLessThan(c.over ? 0.6 : 3.5);
+        // (the middle of it is no lower than half its roof and no higher than its side)
+        expect(c.y).toBeGreaterThan(0.3);
+        expect(c.y).toBeLessThan(1);
+    });
+
+    test.each(['flatsix', ...Object.keys(KINDS)])('%s rolling backwards with no foot on a pedal slows down', (kind) => {
+        const c = made(kind, -6);
+        run(c, 5, {});
+        expect(Math.abs(c.vf)).toBeLessThan(5.8);
+        run(c, 25, {});
+        expect(Math.abs(c.vf)).toBeLessThan(2.5);
+    });
+
+    test('the points a rolled coupe lies on are those it had', () => {
+        const near = (a, b) => a.forEach((at, i) => at.forEach((v, j) => expect(Math.abs(v - b[i][j])).toBeLessThan(0.02)));
+        near(CarTumble.pointsOf(CarPhysics.SPEC), [...CarTumble.RULE.wheels, ...CarTumble.RULE.shell]);
+    });
+
+    test('the black coupe keeps its own numbers', () => {
+        expect(CarPhysics.specOf('flatsix')).toBe(CarPhysics.SPEC);
+        expect(CarPhysics.specOf('anything')).toBe(CarPhysics.SPEC);
     });
 });

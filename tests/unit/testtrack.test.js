@@ -47,4 +47,20 @@ describe('the test track', () => {
         expect(t.changes()).toEqual({ 'drift.most': 0.8 });
         t.close();
     });
+
+    test('another car on the track is tuned by itself', () => {
+        const usual = CarPhysics.specOf('tiny'), t = track();
+        t.tune('tiny');
+        expect(CarPhysics.specOf('tiny').kg).toBe(600);
+        TestTrack.write(t.spec, 'drift.most', 0.8);
+        t.keep();
+        expect(CarPhysics.specOf('tiny').drift.most).toBe(0.8);
+        expect(CarPhysics.SPEC.drift.most).not.toBe(0.8);
+        t.close();
+        expect(CarPhysics.specOf('tiny')).toBe(usual);
+        const coupe = track();
+        coupe.tune();
+        expect(coupe.changes()).toEqual({});
+        coupe.close();
+    });
 });

@@ -34,20 +34,21 @@ try {
     page.on('request', request => (new URL(request.url()).hostname === '127.0.0.1' || /^(data|blob):/.test(request.url()) ? request.continue() : request.abort()));
     await page.goto(`http://127.0.0.1:${server.address().port}/?webgl`, { waitUntil: 'load' });
     await page.waitForFunction('window.game && window.game.showcaseBikes && window.game.graphics.environmentTarget', { polling: 250 });
-    const list = await page.evaluate(() => CHARACTERS.flatMap(c => c.bikes.map(bike => ({ rider: c.id, bike }))));
+    const list = await page.evaluate(() => CHARACTERS.flatMap(c => [...c.bikes, ...(c.cars || [])].map(bike => ({ rider: c.id, bike }))));
     for (const { rider, bike } of list) {
         const name = `${rider}-${bike}`;
         if (option('only') && option('only') !== name) continue;
         const data = await page.evaluate(async (riderId, bikeId) => {
             const c = CHARACTERS.find(character => character.id === riderId), scene = new THREE.Scene();
-            const v = new Vehicle(scene, null, c, bikeId, { model: false, outfit: c.outfits[0].id });
+            const isCar = RiderCars.has(bikeId), v = isCar ? new RiderCars.Show(scene, bikeId) : new Vehicle(scene, null, c, bikeId, { model: false, outfit: c.outfits[0].id });
             v.position.set(0, 0, 0);
             v.yawAngle = 0;
             v.updateMesh();
             await new Promise((done, fail) => {
                 v.onModel = done;
                 setTimeout(() => fail(new Error('the model did not load')), 60000);
-                BikeModels.dress(v);
+                if (isCar) v.dress();
+                else BikeModels.dress(v);
                 if (v.modelled) done();
             });
             const shop = window.garageShop || (window.garageShop = (() => {
@@ -80,7 +81,10 @@ try {
             camera.position.set(6.4, 1.9, 3.6);
             camera.lookAt(0, 0.79, 0);
             // (a cyclist sits higher than a motorbike's rider: a step back, or the helmet is cut off)
-            if (BIKE_MODELS[bikeId].pedal) {
+            if (isCar) {
+                camera.position.multiplyScalar(1.72);
+                camera.lookAt(0, 0.58, -0.1);
+            } else if (BIKE_MODELS[bikeId].pedal) {
                 camera.position.multiplyScalar(1.14);
                 camera.lookAt(0, 0.9, 0);
             }

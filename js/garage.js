@@ -18,6 +18,8 @@ const Garage = {
     // Which way the bike stands: turned from its side toward the camera (radians), so that the sway shows its front
     // three-quarter and its side
     YAW: -0.55,
+    // How much farther off the camera stands for a car (RiderCars.Show)
+    CAR_OFF: 1.75,
     // The reveal: the bike stands as a dark shape this long, then the light comes on (ms)
     DARK_MS: 1300,
 
@@ -41,7 +43,7 @@ const Garage = {
         }
         const axles = vehicle.axles || { front: [0, 0.7, 0.3], rear: [0, -0.7, 0.3] };
         const front = axles.front[1], rear = axles.rear[1];
-        for (const [z, long, wide, dark] of [[front, 0.78, 0.5, 0.95], [rear, 0.78, 0.55, 0.95], [(front + rear) / 2, (front - rear) * 1.7, 1.15, 0.6]]) {
+        for (const [z, long, wide, dark] of [[front, 0.78, 0.5, 0.95], [rear, 0.78, 0.55, 0.95], [(front + rear) / 2, (front - rear) * (vehicle.isCar ? 1.75 : 1.7), vehicle.width ? vehicle.width * 1.25 : 1.15, 0.6]].slice(vehicle.isCar ? 2 : 0)) {
             const patch = new THREE.Mesh(new THREE.PlaneGeometry(wide, long), new THREE.MeshBasicMaterial({ map: Garage.soft, color: 0, transparent: true, opacity: dark, depthWrite: false, toneMapped: false, fog: false }));
             patch.name = 'garage-footing';
             patch.userData.contactShadow = true;

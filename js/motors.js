@@ -57,8 +57,8 @@ Sound.MOTORS = (() => {
 
         // --- the cars, by their kind in the traffic
         hatchback: { like: 'carfour', cc: 1400 }, van: { like: 'diesel', cc: 1900 }, sports: { like: 'flatsix' }, camper: { like: 'diesel', cc: 2300, tail: 2.8 }, coach: { like: 'bigdiesel' },
-        coupe90: { like: 'carsix', cc: 2000 }, coupe00: { like: 'carsix', cc: 3000 }, saloon00: { like: 'carfour', cc: 1600 }, saloon05: { like: 'carsix', cc: 2500 }, tourer05: { like: 'diesel', cc: 2000 }, saloon12: { like: 'carfour', cc: 2000 }, tourer12: { like: 'diesel', cc: 2000 },
-        hatch05: { like: 'carfour', cc: 1600 }, popup: { like: 'carfour', cc: 1600, top: 7200, tail: 1.6, can: 950, open: 0.2 }, roadster: { like: 'carsix', cc: 2800, open: 0.22 }, longnose: { like: 'carfour', cc: 2000, tail: 1.8, can: 900, open: 0.22 },
+        coupe90: { like: 'carsix', cc: 2000 }, coupe00: { like: 'carsix', cc: 3000 }, saloon00: { like: 'carfour', cc: 1990 }, saloon05: { like: 'carsix', cc: 2500 }, tourer05: { like: 'diesel', cc: 2000 }, saloon12: { like: 'carfour', cc: 2000 }, tourer12: { like: 'diesel', cc: 2000 },
+        hatch05: { like: 'carfour', cc: 1600 }, popup: { like: 'carfour', cc: 1600, top: 7200, tail: 1.6, can: 950, open: 0.2 }, roadster: { like: 'carsix', cc: 2800, open: 0.22 }, longnose: { like: 'carsix', cc: 2793, top: 6500, tail: 1.8, can: 900, open: 0.24 },
         highrev: { like: 'carfour', cc: 1997, idle: 850, top: 9000, tail: 1.6, can: 1200, open: 0.28, induction: 0.7 },
         // (each bank of three has its own manifold, one longer than the other)
         flatsix: { like: 'carsix', deep: 0.62, banks: [1, 0.55], cc: 3800, idle: 780, top: 7400, primary: 0.7, tail: 1.9, uneven: 0.1, can: 1050, open: 0.3, box: 95, runner: 0.42, induction: 1, rough: 0.05, mech: 0.05, pops: 0.35 },

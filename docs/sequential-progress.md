@@ -5697,3 +5697,14 @@ Asked for by the owner, of the lay-by on the Susten hairpin: "make all these par
 - The check did not know the rock as something that closes a wall's end. It reads the drawn triangles now, every half metre of the height, and leaves out only the tunnel's own opening. With the old game it still finds the hole; with the new one it finds none. No limit has changed.
 - A new test in `rimworks` fails on the old code (2.47 m of air under the foot). A mouth has up to 72 triangles more on a side that falls away, within its limit of 5,100.
 - The other counts of `world-spikes` on susten-gadmen (land beside the road, set back, overhangs, flaps) are as they were on `main`: still over their limits.
+
+## Cars for four riders, each with its own driving model (2027-01-02)
+
+- Asked for with pictures: a black rear-engined coupe with split-spoke wheels for Alex and one with five plain spokes for Steve, a silver high-revving roadster for Steve, a tiny orange car with slightly larger alloy wheels and a silver long-nosed roadster for Tim, a silver saloon for Lucy.
+- Each kind has its own weight, balance, springs, engine, gears and driven axle. From a stand to 100 km/h: 4.7 s, 6.4, 7.2, 10.3 and 38.5 (coupe, high-revving, long-nosed, saloon, tiny); top speeds 300, 256, 225, 196 and 109 km/h. Power, torque, weight and most gears of the high-revving one are published figures; the gears of the long-nosed one, the saloon and the tiny one, and their weight on each axle, are from memory. The saloon is the 2.0.
+- The saloon pulls with its front wheels: full throttle in a bend holds the tail within 3 degrees, and the handbrake brings it round.
+- The brakes are stronger than the real cars', as the coupe's are by wish.
+- Found on the way: on a leg without a start bay the car took over the bike's rolling start and ran into the rocks with nobody at the wheel; a car at a stand rolled down a hill; the car was put back 5 m before the line, so it could never finish.
+- Also found: any car that rolled backwards in a forward gear, as after a spin, was driven on faster and faster by its engine brake. The clutch is in now while the wheels turn against the gear. A car off its wheels lies on points of its own size.
+- A ride by car ends with the card on the line: no stop scene, no time kept, no leg opened.
+- Driven for 20 s by a simulated driver on five legs without a crash. Not measured: a controller, a phone, frame time; whole legs in each car.
