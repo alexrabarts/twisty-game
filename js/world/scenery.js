@@ -3300,6 +3300,8 @@ void main() {`)
                 return st && !kept.has(Scenery.placeKey(t)) && this.fadeOut(st, this.inView(t.x, t.y, t.z, 0.6));
             });
         }
+        // (whether the old build is in the scene: the new one then takes its place in this step, below)
+        const inScene = !!(was && was.group.parent);
         this.disposeTile(tile.key, !!was);
         // A tile that holds nothing is kept too, with an empty group: what stands on a tile is made again when a side
         // road near it changes (WorldEnvironment.restandScenery), which reads only the tiles kept. Left out, a tile whose
@@ -3311,6 +3313,10 @@ void main() {`)
         this.perTile.set(tile.key, { group, ...held, candidates: { houses, boulders, boulderShape, tufts } });
         this.tileStamp = (this.tileStamp || 0) + 1;
         this.capsDirty = true;
+        // A tile built again stands in the scene before the window's choice, which takes some frames: until it was done
+        // the tile's walls, posts and tufts were gone, and a wall beside the rider went out for a frame or two
+        if (inScene && this.onStand) this.onStand(group);
+        if (held.stoneSites && held.stoneSites.length) this.rankStones(bike, true);
         yield* this.rankCapsSteps(bike, true);
         if (held.stoneSites && held.stoneSites.length) this.rankStones(bike, true);
         // (and the trees of the tile it was, which the disposal left to this choice)

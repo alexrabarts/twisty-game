@@ -26,8 +26,8 @@
 //
 // The checkpoint line is the station's own s, and the site begins there: the entry gate stands on it, the first stop
 // line STOP_M past it, so the split is taken before the rider waits at the light or picks a way through the works.
-// The importer puts a station only where a full site fits ahead (tools/world/stations.mjs), so no checkpoint is the
-// bare gates; Roadworks.problems names a site that is. A checkpoint is a timing line and nothing else: a rider who
+// The importer puts a station only where a full site fits ahead (tools/world/stations.mjs), and where none does
+// nothing is drawn; Roadworks.problems names such a site. A checkpoint is a timing line and nothing else: a rider who
 // crashes goes on from where they crashed (Game.restartInPlace), in the open lane when that is inside a site.
 //
 // Contact (Roadworks.ride, from Vehicle.update; the player's bike alone): the markers (beacons, cones, barrier planks,
@@ -300,9 +300,9 @@ class Roadworks {
             site.closed = true;
         }
         if (!site.closed) {
-            // The end gates alone, a short warning stretch with no lane closed, no lights and no works
+            // No room for a closed lane: the plan keeps the station and its reason (problems), and nothing is drawn of it
             site.s1 = Math.min(route.length, st.s + 24);
-            site.gates = [{ s: site.s0, facing: 1 }, { s: site.s1, facing: -1 }];
+            site.gates = [];
             site.lights = [];
             site.items = [];
             return site;
@@ -565,7 +565,8 @@ class Roadworks {
         for (const j of (env.graph && env.graph.junctions) || []) for (const pass of j.passes) junctionS.push(pass.sIn);
         // (and off what a photo of the owner's shows: read as a junction there, no works begin or reach it)
         junctionS.push(...(Roadworks.KEPT[env.stage && env.stage.id] || []));
-        this.sites = env.trail ? [] : Roadworks.plan(this.route, Roadworks.worksStations(Roadworks.checkpointStations(stations || [])), junctionS);
+        // (a station with no room for a closed lane gets nothing: its boards alone at the roadside had no works behind them)
+        this.sites = env.trail ? [] : Roadworks.plan(this.route, Roadworks.worksStations(Roadworks.checkpointStations(stations || [])), junctionS).filter(site => site.closed);
         this.closed = this.sites.filter(site => site.closed);
         this.clock = 0;
         this.occupied = new Map();

@@ -371,6 +371,7 @@ class WorldEnvironment {
             this.onMeshBuilt(mesh);
         });
         this.scenery.landmarkModels = landmarks;
+        this.scenery.onStand = group => this.standScenery(group);
         this.scenery.stageId = this.config && this.config.id;
         this.sceneryGroup.add(this.scenery.forest);
         this.sceneryGroup.add(this.scenery.boulderGroup);
@@ -776,10 +777,15 @@ class WorldEnvironment {
             return;
         }
         if (group) {
-            group.traverse(o => { if (o.isMesh) o.userData.skipCulling = true; });
-            this.sceneryGroup.add(group);
-            this.onMeshBuilt(group);
+            this.standScenery(group);
         }
+    }
+
+    // A tile's scenery into the scene
+    standScenery(group) {
+        group.traverse(o => { if (o.isMesh) o.userData.skipCulling = true; });
+        this.sceneryGroup.add(group);
+        this.onMeshBuilt(group);
     }
 
     // What stands on the tiles round a box is made again, once, after what is still to arrive: it keeps clear of the
