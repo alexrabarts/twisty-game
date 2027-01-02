@@ -40,8 +40,7 @@ class WorldSights {
                     ['table_bare', -4.9, -4.95, 0], ['table', -2.1, -4.95, 0], ['table', 0.9, -4.95, 0], ['table_bare', 3.9, -4.95, 0], ['table', 6.9, -4.95, 0],
                     ['table', -3.6, -7.1, 0.06], ['table_bare', -0.5, -7.1, -0.05], ['table', 4.7, -7.1, 0.04], ['table_bare', 7.7, -7.1, 0],
                     ['olive', 2.1, -8.4, 0.3], ['olive', -6.6, -7.9, 1.2], ['palm', 9.9, -2.2, 0], ['palm', 17.4, -1.2, 1.1],
-                    ['table_bare', 13.1, -2.6, 0.1], ['parasol', 13.1, -2.6, 0.2], ['table', 16.6, -4.3, -0.08], ['parasol', 16.6, -4.3, 0.5],
-                    ['cat', 9.6, -6.6, 0.5]
+                    ['table_bare', 13.1, -2.6, 0.1], ['parasol', 13.1, -2.6, 0.2], ['table', 16.6, -4.3, -0.08], ['parasol', 16.6, -4.3, 0.5]
                 ]
             }),
             // The white house with blue shutters where the riders of the photos stayed: legs 2 and 3 meet on the yard before
@@ -180,6 +179,11 @@ class WorldSights {
                 stages: ['gotthard-north', 'lookout-andermatt', 'andermatt-goeschenen', 'hospental-oberalp'], asset: 'assets/places/stand.glb', x: 598.2, z: -493.46, yaw: -1.08, reachM: 0,
                 pieces: [['picnic', -6.4, 17.2, 0.2], ['beer', -6.7, 17.1, 0.4, 0.74], ['beer_set', -6.7, 17.1, 0.4, 0.74], ['beer', -6.0, 17.3, 2.6, 0.74], ['beer_set', -6.0, 17.3, 2.6, 0.74]]
             }),
+            // Its cat, on the forecourt before the tables
+            lunchCat: Object.freeze({
+                stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen', 'innertkirchen-iseltwald', 'scheidegg-innertkirchen'], asset: 'assets/places/lunch.glb', x: -27526.35, z: -8072.6, yaw: 2.826, reachM: 0,
+                pieces: [['cat', 9.6, -6.6, 0.5]]
+            }),
             terraceBeer: Object.freeze({
                 stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen', 'innertkirchen-iseltwald', 'scheidegg-innertkirchen'], asset: 'assets/places/stand.glb', x: -27526.35, z: -8072.6, yaw: 2.826, reachM: 0,
                 pieces: [['beer', -4.9, -4.95, 0.2, 0.756], ['beer_set', -4.9, -4.95, 0.2, 0.756], ['beer', -0.35, -7.15, 2.4, 0.756], ['beer_set', -0.35, -7.15, 2.4, 0.756], ['beer', 13.2, -2.75, 1.1, 0.756], ['beer_set', 13.2, -2.75, 1.1, 0.756]]
@@ -222,9 +226,14 @@ class WorldSights {
             garage: Object.freeze({
                 stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen', 'innertkirchen-iseltwald', 'scheidegg-innertkirchen'], asset: 'assets/places/finds.glb', x: -27491.3, z: -7806.7, yaw: -1.107, reachM: 6,
                 solids: [{ x: 0, z: 3.7, along: 7.4, across: 9.6, label: 'hut' }, { x: -6.5, z: 2.8, along: 5, across: 3.4, label: 'tent' }],
-                plots: [{ x: -1.5, z: 1, along: 15, across: 17 }],
-                pieces: [['garage', 0, 0, 0], ['kneeler', 1.7, -1.5, 0.1, 0.07], ['gloves', 0.1, -1.6, 0.4, 0.07]],
-                bikes: [{ id: 'bike07_mt09_black', x: 1.5, z: -2.5, turn: 1.45, up: 0.07, down: true }]
+                plots: [{ x: -1.5, z: 1, along: 15, across: 17 }], lawns: [{ x: -1.5, z: -1, along: 19, across: 17 }],
+                pieces: [['garage', 0, 0, 0]],
+                // (its wheels to whoever looks from the yard, its rider behind it)
+                bikes: [{ id: 'bike07_mt09_black', x: 1.3, z: -2.6, turn: -0.93, up: 0.07, down: true }]
+            }),
+            garageRider: Object.freeze({
+                stages: ['gadmen-innertkirchen', 'innertkirchen-guttannen', 'innertkirchen-iseltwald', 'scheidegg-innertkirchen'], asset: 'assets/places/lunch.glb', x: -27491.3, z: -7806.7, yaw: -1.107, reachM: 6,
+                pieces: [['kneeler', 1.96, -1.72, 0.64, 0.07], ['glove', 0.35, -3.5, 0.5, 0.07], ['glove', 0.1, -3.36, -0.7, 0.07]]
             }),
             // The gravel stand beside the falls under the Furka: a black naked bike on its side stand, its rider asleep
             // on the bench
@@ -284,13 +293,13 @@ class WorldSights {
             frame: [0.24, 1.42, 'sign'], faun: null, statue: null, faun_wall: [0.4, 1.9, 'wall'], monument: [1.68, 2.48, 'monument'], bunker: [7, 5.6, 'wall'], magazine: [5, 4.4, 'wall'], casemate: [8, 26.4, 'wall'], casemate_low: [5, 9.4, 'wall'], slabs: null,
             kneeler: [1, 0.7, 'rider'], sleeper: [1, 2.6, 'bench'], hiker: [1.2, 1.2, 'stone'], sitter: [0.8, 0.8, 'stone'], whaleback: [2.3, 5.8, 'stone'], marker: [0.3, 0.3, 'stone'], cyclist: [1.7, 0.5, 'cyclist'], crane_mast: [5.2, 5.2, 'crane'], crane_top: null, site_fence: [0.7, 10.8, 'fence'], stock_fence: [0.4, 10.9, 'fence'], mast_cross: [0.2, 0.2, 'flag mast'], mast_stars: [0.2, 0.2, 'flag mast'], mast_bull: [0.2, 0.2, 'flag mast'],
             gunpit: null, outlook: null, heather: null, bollard: [0.36, 0.36, 'stone'], bench: [0.5, 1.6, 'bench'], cairn: [1.1, 1.1, 'cairn'], post: [0.3, 0.3, 'signpost'], picnic: [1.6, 1.8, 'table'], beer: null, beer_set: null, firewood: [0.5, 2.4, 'firewood'],
-            looker: [0.5, 0.6, 'rider'], pale: [0.5, 0.6, 'rider'], phone: [0.5, 0.6, 'rider'], talker: [0.5, 0.6, 'rider'], percher: [0.9, 0.6, 'rider'], kit_dark: null, kit_pale: null, garage: null, gloves: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
+            looker: [0.5, 0.6, 'rider'], pale: [0.5, 0.6, 'rider'], phone: [0.5, 0.6, 'rider'], talker: [0.5, 0.6, 'rider'], percher: [0.9, 0.6, 'rider'], kit_dark: null, kit_pale: null, garage: null, gloves: null, glove: null, airshaft: null, arcade: null, shingled: null, planked: null, rusted: null, sign: null, lamp: null, board: null, flag_red: null, flag_yellow: null, flag_white: null, flag_green: null,
             parasol: null, cat: null, rose: null, hotel: null, pergola: null, lodge: null, pavilion: null, church: null, tower: null, belfry: null, timber_house: null,
             swan: null, boat_bench: [1.1, 2.6, 'bench'], shore: null, walnut: [0.6, 0.6, 'tree'], napper: [0.6, 2, 'rider'], street_flags: null, grid_pad: null,
             front: null, leaf: null, pad: null, net: null, chalet: null, steel_post: [1.24, 1.24, 'post'], shot_sign: [0.2, 0.2, 'sign']
         });
     }
-    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'pingpong', 'rose', 'frame', 'faun', 'statue', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'beer_set', 'firewood', 'sign', 'lamp', 'board', 'steel_post', 'shot_sign', 'swan', 'boat_bench', 'napper', 'looker', 'pale', 'phone', 'talker', 'percher', 'kit_dark', 'kit_pale']); }
+    static get SMALL() { return Object.freeze(['table', 'table_bare', 'olive', 'palm', 'parasol', 'cat', 'glove', 'pingpong', 'rose', 'frame', 'faun', 'statue', 'gloves', 'kneeler', 'sleeper', 'hiker', 'sitter', 'marker', 'cyclist', 'site_fence', 'stock_fence', 'bollard', 'bench', 'cairn', 'post', 'picnic', 'beer', 'beer_set', 'firewood', 'sign', 'lamp', 'board', 'steel_post', 'shot_sign', 'swan', 'boat_bench', 'napper', 'looker', 'pale', 'phone', 'talker', 'percher', 'kit_dark', 'kit_pale']); }
 
     // How far before its front (its -z) a house is set on the ground: it is as wide as the slope it stands on
     static get FOOT() { return Object.freeze({ front: 1.5, chalet: 1.2, hotel: 3.4, lodge: 2.8, arcade: 0.8, shingled: 0.8, planked: 0.8, rusted: 0.8, airshaft: 14, timber_house: 1.5 }); }
@@ -573,9 +582,8 @@ class WorldSights {
                 const p = WorldSights.at(site, b.x, b.z), y = this.groundAt(p.x, p.z);
                 const mesh = new THREE.Mesh(geometry, CarModels.mergedFinish());
                 mesh.name = 'parked-bike';
-                mesh.rotation.set(b.down ? 0 : this.pitchAt(p.x, p.z, site.yaw + b.turn), site.yaw + b.turn, b.down ? -WorldSights.DOWN * Vehicle.LEFT : 0, 'YXZ');
-                mesh.updateMatrix();
-                const low = b.down ? new THREE.Box3().setFromBufferAttribute(geometry.attributes.position.clone().applyMatrix4(mesh.matrix)).min.y : 0;
+                const lies = b.down ? WorldSights.lies([geometry.attributes.position]) : null, low = lies ? lies.low : 0;
+                mesh.rotation.set(lies ? 0 : this.pitchAt(p.x, p.z, site.yaw + b.turn), site.yaw + b.turn, lies ? -lies.turn * Vehicle.LEFT : 0, 'YXZ');
                 mesh.position.set(p.x - site.x, (y === null ? base : y) + (b.up || 0) - base - low, p.z - site.z);
                 mesh.castShadow = mesh.receiveShadow = true;
                 mesh.userData.small = true;
@@ -587,8 +595,22 @@ class WorldSights {
         });
     }
 
-    // How far past the lean of its stand a fallen bike lies over, rad: onto its bar's end and its foot peg
-    static get DOWN() { return 1.2; }
+    // How far a fallen bike lies over to its left, rad, and how low its lowest place is then: until something of it
+    // touches the ground beside its tyres, which stay there (laid over by a fixed angle it stood on its bar's end, both
+    // wheels in the air). `shapes`: the places of its parts in its own frame; a side stand under it is not counted
+    static lies(shapes) {
+        const points = [], SOFT_M = 0.012;
+        for (const p of shapes) for (let i = 0; i < p.count; i += 2) { const x = p.getX(i) * Vehicle.LEFT, y = p.getY(i), z = Math.abs(p.getZ(i)); if (z > 0.4 || y > 0.32) points.push(x, y, z > 0.4 && y < 0.32 ? 1 : 0); }
+        let low = 0, turn = 0.5;
+        for (; turn < 1.5; turn += 0.01) {
+            const c = Math.cos(turn), s = Math.sin(turn);
+            let tyre = Infinity, rest = Infinity;
+            for (let i = 0; i < points.length; i += 3) { const y = points[i + 1] * c - points[i] * s; if (points[i + 2]) { if (y < tyre) tyre = y; } else if (y < rest) rest = y; }
+            low = Math.min(tyre, rest + SOFT_M);
+            if (rest < tyre - SOFT_M) break;
+        }
+        return { turn, low };
+    }
 
     // The solid pieces stop the bike as a building does: Scenery.houseAt asks its props first, and the sights there
     addSolids() {
@@ -603,8 +625,8 @@ class WorldSights {
         scenery.props = { at: (x, z, margin = 0) => this.at(x, z, margin) || (before && before.at ? before.at(x, z, margin) : null) };
     }
 
-    // The people with joints a crash can move (tools/blender/rest.py)
-    static get PEOPLE() { return ['looker', 'pale', 'phone', 'talker', 'percher']; }
+    // The people with joints a crash can move (tools/blender/rest.py, lunch.py)
+    static get PEOPLE() { return ['looker', 'pale', 'phone', 'talker', 'percher', 'kneeler']; }
 
     // A bike or a person of a site that a crash reaches takes it, as the traffic does (Struck, Bystander). Null while the
     // site, or the model of it, is not there

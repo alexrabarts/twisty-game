@@ -23,7 +23,6 @@ class Moments {
         return Object.freeze({
             'gotthard-north': [selfie, flowers],
             tremola: [flowers],
-            'gadmen-innertkirchen': [toast, cat],
             'scheidegg-innertkirchen': [cat, toast],
             'innertkirchen-iseltwald': [
                 Object.freeze({ kind: 'site', site: 'iseltwald', eye: [-0.2, -12.6, 0.7], to: [-0.7, -12.9, 0.62], aim: [-2.2, -17.5, 0.42], hfov: 44, s: 4.4, move: Object.freeze({ piece: 'swan', by: 'glide', mps: 0.28 }) }),

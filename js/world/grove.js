@@ -7,7 +7,9 @@ class Grove {
         // (`wood`: no heath but a forest. Its trees are `high` [least, more] m; near a place the photos look out from, `low`
         // {x, z, r, y, toward, far}, none within r, or within `far` between the two compass bearings `toward`, stands over the height y but the few that do in them, `alone` [x, z, the height of its top])
         const wood = { high: [11, 12], leafy: 0.34, low: { x: -15993, z: -12233, r: 34, y: 1451.6, toward: [225, 268], far: 140 }, alone: [[-16014.2, -12219.8, 1456.9], [-16016.0, -12223.2, 1453.9], [-16017.7, -12225.0, 1459.6], [-16019.4, -12227.4, 1459.4], [-16020.8, -12229.6, 1458.8], [-16022.0, -12232.0, 1457.2], [-16024.0, -12234.1, 1457.8]] };
-        return [{ id: 'susten-hairpin', stages: ['susten-gadmen', 'goeschenen-susten'], low: { x: -13547, z: -11225, r: 34, y: 1942.2 }, soft: [-13530, -11290, -13405, -11203] }, { id: 'susten-loop', stages: ['susten-gadmen'], wood }, { id: 'susten-slope', stages: ['susten-gadmen'], wood }];
+        return [{ id: 'susten-hairpin', stages: ['susten-gadmen', 'goeschenen-susten'], low: { x: -13547, z: -11225, r: 34, y: 1942.2 }, soft: [-13530, -11290, -13405, -11203] }, { id: 'susten-loop', stages: ['susten-gadmen'], wood }, { id: 'susten-slope', stages: ['susten-gadmen'], wood },
+            // (the bend into Innertkirchen: broad-leaved wood down to the road, on a bank too steep for a tree elsewhere)
+            { id: 'innertkirchen-bank', stages: ['gadmen-innertkirchen'], wood: { high: [9, 9], leafy: 0.82, steep: true } }];
     }
     // A mountain pine: as high as `high` of its clump's radius [least, more], and one in `upright` a tall tree; `least`
     // the smallest clump drawn. The heath and a block likewise by their radius
@@ -90,8 +92,14 @@ class Grove {
         if (tall < 4) return null;
         const box = Scenery.boxOf(shape), scale = tall / (box.max.y - Math.max(0, box.min.y) || 1), wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * scale;
         // (one of the few stands on the steep ground under a wall, where no tree is scattered)
-        if (top ? !scenery.clearOfRoad(x, z, 1, Scenery.CLEAR_M.tree) : !scenery.clear(x, z, Math.min(2.6, wide / 2), Scenery.CLEAR_M.tree)) return null;
+        if (top || (wood.steep && Grove.steep(scenery.ground, x, z)) ? !scenery.clearOfRoad(x, z, 1, Scenery.CLEAR_M.tree) : !scenery.clear(x, z, Math.min(2.6, wide / 2), Scenery.CLEAR_M.tree)) return null;
         return { x, y, z, shape, scale, width: top ? 0.72 : 1, turn: h(7) * Math.PI * 2, tint: Scenery.treeTint(0.3 + 0.5 * h(9), h(10)) };
+    }
+
+    // Whether the land rises more than 0.55 in 1 there
+    static steep(ground, x, z) {
+        const at = (u, v) => ground.tileHeight(x + u, z + v), [a, b, c, d] = [at(2, 0), at(-2, 0), at(0, 2), at(0, -2)];
+        return [a, b, c, d].every(Number.isFinite) && Math.hypot(a - b, c - d) / 4 > 0.55;
     }
 
     // The plants of a tile as Scenery's tree sites

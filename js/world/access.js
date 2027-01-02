@@ -113,6 +113,69 @@ class WorldAccess {
         return (this.met = met);
     }
 
+    // The ways laid to the stops' paved areas (StopArea): over its last STOP_EASE_M before one a way comes to the area's
+    // height, and on the area it is the area. A way's own height stood up to 0.32 m over the forecourt at Innertkirchen's
+    // way in, its banks strips of earth across the paving, and the bikes of the stop scene rode through it to the axles.
+    // `p.paved[i]`: how far in on an area point i lies, m (0: on none). Returns the ids of the ways it changed
+    meetStops(areas) {
+        let finer = false;
+        const met = [], ease = WorldAccess.STOP_EASE_M, smooth = u => { const t = Math.max(0, Math.min(1, u)); return t * t * (3 - 2 * t); };
+        const beside = (area, x, z) => x > area.box[0] - ease && x < area.box[2] + ease && z > area.box[1] - ease && z < area.box[3] + ease && area.edgeDistance(x, z) < ease;
+        for (const p of this.paths) {
+            let y = null, paved = null;
+            // (its points lie up to 11 m apart: a point a metre by an area, or it would ease along a whole street)
+            const at = [];
+            for (let i = 0; i < p.n; i++) {
+                at.push([p.x[i], p.z[i], p.y[i]]);
+                if (i + 1 === p.n) break;
+                const run = p.s[i + 1] - p.s[i], steps = Math.ceil(run), mid = k => [p.x, p.z, p.y].map(v => v[i] + (v[i + 1] - v[i]) * k / steps);
+                const more = Array.from({ length: Math.max(0, steps - 1) }, (_, k) => mid(k + 1));
+                if (areas.some(area => [[p.x[i], p.z[i]], ...more, [p.x[i + 1], p.z[i + 1]]].some(([x, z]) => beside(area, x, z)))) at.push(...more);
+            }
+            if (at.length > p.n) {
+                [p.x, p.z, p.y] = [0, 1, 2].map(k => Float64Array.from(at, v => v[k]));
+                p.n = at.length;
+                p.s = new Float64Array(p.n);
+                for (let i = 1; i < p.n; i++) p.s[i] = p.s[i - 1] + Math.hypot(p.x[i] - p.x[i - 1], p.z[i] - p.z[i - 1]);
+                finer = true;
+            }
+            for (const area of areas) {
+                const [x0, z0, x1, z1] = area.box;
+                for (let i = 0; i < p.n; i++) {
+                    const x = p.x[i], z = p.z[i];
+                    if (x < x0 - ease || x > x1 + ease || z < z0 - ease || z > z1 + ease) continue;
+                    const on = area.holds(x, z), off = on ? 0 : area.edgeDistance(x, z);
+                    if (off >= ease) continue;
+                    const to = area.heightAt(x, z), by = to - p.y[i];
+                    // (a yard held up over the stop by a wall keeps its own height)
+                    if (Math.abs(by) > WorldAccess.STOP_MOST_M) continue;
+                    y = y || p.y.slice();
+                    if (on) { (paved = paved || new Float64Array(p.n))[i] = 1; y[i] = to - WorldAccess.STOP_UNDER_M; }
+                    // (and the sill of its door stays where it is)
+                    else y[i] = p.y[i] + by * (1 - smooth(off / ease)) * smooth(p.s[i] / 2);
+                }
+            }
+            if (!y) continue;
+            p.y = y;
+            if (paved) {
+                // (how far from the nearest point that is on no area)
+                let last = -Infinity;
+                for (let i = 0; i < p.n; i++) if (paved[i]) paved[i] = Math.max(0.01, p.s[i] - last); else last = p.s[i];
+                last = Infinity;
+                for (let i = p.n - 1; i >= 0; i--) if (paved[i]) paved[i] = Math.min(paved[i], Math.max(0.01, last - p.s[i])); else last = p.s[i];
+                p.paved = paved;
+            }
+            met.push(p.id);
+        }
+        if (finer) this.lay();
+        return (this.metStops = met);
+    }
+    static get STOP_EASE_M() { return 4; }
+    static get STOP_MOST_M() { return 0.9; }
+    static get STOP_UNDER_M() { return 0.05; }
+    // How far in under an area's paving a way's ribbon runs on, m
+    static get STOP_IN_M() { return 0.8; }
+
     constructor(json) {
         this.json = json;
         // The nodes the ways cut, by their place in the 8 m grid: the land's height there before
@@ -124,6 +187,12 @@ class WorldAccess {
             for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(p.x[i] - p.x[i - 1], p.z[i] - p.z[i - 1]);
             return { id: p.id, kind: p.kind, half: kind.width / 2, surface: kind.surface, x: p.x, z: p.z, y: p.y, s, n, to: p.to, from: p.from };
         });
+        this.lay();
+        this.byBuilding = new Map((json.buildings || []).map(r => [r.b, r]));
+    }
+
+    // The ways' segments by the squares they pass (`near`)
+    lay() {
         this.hash = new Map();
         const m = WorldAccess.HASH_M, reach = WorldAccess.VERGE_M + 2;
         for (const p of this.paths) {
@@ -139,7 +208,6 @@ class WorldAccess {
                 }
             }
         }
-        this.byBuilding = new Map((json.buildings || []).map(r => [r.b, r]));
     }
 
     // Every segment of a path within `reach` of the carriageway's edge at (x, z): [{p, i, t, d, y}], nearest first. A
@@ -312,6 +380,7 @@ class AccessWorld {
     // The land laid to the paths, after the other shapers of every tile held or decoded from here on
     shapeLand() {
         if (this.env.rail && this.env.rail.rail) this.access.meetRail(this.env.rail.rail);
+        if (this.env.stopAreas && this.env.stopAreas.length) this.access.meetStops(this.env.stopAreas);
         this.env.data.reshape(tile => this.access.shapeTile(tile));
     }
 
@@ -396,7 +465,7 @@ class AccessWorld {
         for (let i = 0; i < p.n; i++) {
             const a = Math.max(0, i - 1), b = Math.min(p.n - 1, i + 1);
             const heading = Math.atan2(p.x[b] - p.x[a], p.z[b] - p.z[a]);
-            rows.push({ x: p.x[i], z: p.z[i], y: p.y[i] + WorldAccess.LIFT_M - RoadMesh.LIFT_M, heading, width: p.half * 2, bits, s: p.s[i], centre: 0, left: 0, right: 0, keep: i === 0 || i === p.n - 1 });
+            rows.push({ x: p.x[i], z: p.z[i], y: p.y[i] + WorldAccess.LIFT_M - RoadMesh.LIFT_M, heading, width: p.half * 2, bits, s: p.s[i], centre: 0, left: 0, right: 0, keep: i === 0 || i === p.n - 1 || (p.paved && p.paved[i] > 0 && p.paved[i] <= 2 * WorldAccess.STOP_IN_M) || (p.paved && !p.paved[i] && (p.paved[i - 1] > 0 || p.paved[i + 1] > 0)) });
         }
         return RoadMesh.decimate(rows, AccessWorld.ROW_M, AccessWorld.ROW_TURN);
     }
@@ -490,20 +559,33 @@ class AccessWorld {
             if (!near) continue;
             const road = this.roadWay(p);
             const own = AccessWorld.rowsOf(p), joined = this.joinWay(p, own);
-            const rows = joined || AccessWorld.mouth(own, road && road.way, road ? road.rise : 0);
-            if (rows.length < 2) continue;
-            parts.push(AccessWorld.mark(RoadMesh.nearRibbon(rows, AccessWorld.drape(this.landAt), true).geometry));
-            const closed = AccessWorld.bank(rows, this.landAt);
-            banks.push(closed.bank);
-            walls.push(closed);
-            downs.push(closed.bankDown);
-            yield;
+            for (const rows of AccessWorld.offStops(joined || AccessWorld.mouth(own, road && road.way, road ? road.rise : 0), p)) {
+                if (rows.length < 2) continue;
+                parts.push(AccessWorld.mark(RoadMesh.nearRibbon(rows, AccessWorld.drape(this.landAt), true).geometry));
+                const closed = AccessWorld.bank(rows, this.landAt);
+                banks.push(closed.bank);
+                walls.push(closed);
+                downs.push(closed.bankDown);
+                yield;
+            }
         }
         const built = AccessWorld.merge(parts);
         built.bank = AccessWorld.bankGeometry(banks, downs, this.shade, this.landAt);
         built.wall = AccessWorld.wallGeometry(walls);
         built.solids = walls.flatMap(w => w.solids);
         return built;
+    }
+
+    // A way's rows without those on a stop's paved area (WorldAccess.meetStops), in runs
+    static offStops(rows, p) {
+        if (!p.paved) return [rows];
+        const runs = [[]];
+        for (const row of rows) {
+            let i = 0;
+            while (i < p.n - 1 && p.s[i] < row.s - 1e-6) i++;
+            if (p.paved[i] > WorldAccess.STOP_IN_M) { if (runs.at(-1).length) runs.push([]); } else runs.at(-1).push(row);
+        }
+        return runs;
     }
 
     // How each side of a way's row is closed down to the land (`landAt(x, z)`: the land as drawn, or null where no tile

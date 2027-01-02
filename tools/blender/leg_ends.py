@@ -4,7 +4,7 @@
 #                    canopy over a timber restaurant front, a low wing with an arched window and panels on its roof;
 #                    `pergola`, the glass roof of its terrace on white posts; `table`, a table laid for four with
 #                    fried potatoes under cheese, beer and a pepper mill; `table_bare`; `olive` and `palm`, the pots;
-#                    `parasol`; `cat`, ginger and white
+#                    `parasol` (the cat is lunch.py's)
 #
 # Every node stands on its own origin, its front toward -z, the ground at y = 0. No name, no maker's mark: the one word
 # on the canopy is the word for the place.
@@ -170,7 +170,8 @@ def hotel(far=False):
     for n in range(4):
         x = -w / 2 + 0.3 + (w - 0.6) * n / 3
         sh.box((x - 0.09, -0.6, -3.4), (x + 0.09, 3.4, -3.22), FRONT, skip=("-y",))
-    word(sh, "Restaurant", 6.6, 3.8, -3.2, 0.62, YELLOW)
+    # (on the front beam of the glass roof before it, which hid the lower half of it on the eave)
+    word(sh, "Restaurant", 6.6, 2.98, -7.74, 0.62, YELLOW)
     # The low wing at its west (+x): one high storey and an attic under tiles, panels on the slope
     ww = 16.6
     wing, wf, wl, wt = vh.shell("wing", SEED + 1, ww, 0.35, [(4.3, "plaster"), (1.9, "plaster")], 26, "x", TILE, eaves=0.7, verge=0.5, gable="plaster", depth=11.0, tile=(0.45, 0.4))
@@ -385,119 +386,17 @@ def parasol():
     return sh
 
 
-def cat():
-    """A cat sitting, ginger over white, 0.42 m high, its face toward -z: one skin over balls that melt together
-    (metaballs), its coat by where it lies on the body. Ellipsoids stuck into each other read as a toy."""
-    sh = Shape("cat", SEED + 8)
-    sh.rounded = True
-    white, pale, dark, stripe = hexc(0xE4DDD1), hexc(0xC98B52), hexc(0x14100C), scale(GINGER, 0.5)
-
-    def skin(parts, fine, target):
-        """The melted surface of `parts` [(x, y, z, rx, ry, rz)] as triangles, in the file's frame."""
-        data = bpy.data.metaballs.new("cat")
-        data.resolution = data.render_resolution = fine
-        data.threshold = 0.12
-        for x, y, z, rx, ry, rz in parts:
-            e = data.elements.new(type="ELLIPSOID")
-            e.co, e.radius, e.stiffness = (x, y, z), 1.0, 6.0
-            most = max(rx, ry, rz) * 1.28
-            e.radius = most
-            e.size_x, e.size_y, e.size_z = rx * 1.28 / most, ry * 1.28 / most, rz * 1.28 / most
-        o = bpy.data.objects.new("cat", data)
-        bpy.context.scene.collection.objects.link(o)
-        bpy.context.view_layer.update()
-        mesh = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-        bpy.data.objects.remove(o)
-        body = bpy.data.objects.new("cat_skin", mesh)
-        bpy.context.scene.collection.objects.link(body)
-        mesh.calc_loop_triangles()
-        cut = body.modifiers.new("cut", "DECIMATE")
-        cut.ratio = min(1.0, target / max(1, len(mesh.loop_triangles)))
-        bpy.context.view_layer.update()
-        done = body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
-        done.calc_loop_triangles()
-        out = [[Vector(done.vertices[v].co) for v in t.vertices] + [Vector(t.normal)] for t in done.loop_triangles]
-        bpy.data.objects.remove(body)
-        return out
-
-    def chain(points, n=5):
-        out = []
-        for a, b in zip(points, points[1:]):
-            for k in range(n):
-                t = k / n
-                out.append(tuple(a[i] + (b[i] - a[i]) * t for i in range(3)) + (a[3] + (b[3] - a[3]) * t,) * 3)
-        return out
-
-    parts = [
-        # (the haunch and belly, the long back up to the shoulders, the chest)
-        (0, 0.105, 0.075, 0.088, 0.1, 0.1), (0, 0.19, 0.035, 0.066, 0.09, 0.07), (0, 0.235, -0.01, 0.056, 0.07, 0.056), (0, 0.19, -0.04, 0.05, 0.08, 0.045),
-        # (the neck and the skull, the cheeks)
-        (0, 0.285, -0.03, 0.042, 0.045, 0.042), (0, 0.343, -0.052, 0.05, 0.043, 0.05), (0, 0.33, -0.085, 0.032, 0.026, 0.03),
-    ]
-    for s in (1, -1):
-        parts += [(0.062 * s, 0.085, 0.045, 0.045, 0.075, 0.075), (0.072 * s, 0.022, -0.02, 0.022, 0.017, 0.052)]
-        parts += chain([(0.03 * s, 0.17, -0.05, 0.027), (0.029 * s, 0.09, -0.072, 0.019), (0.029 * s, 0.03, -0.08, 0.017)]) + [(0.03 * s, 0.014, -0.096, 0.019, 0.013, 0.026)]
-    tail = [(0.05, 0.03, 0.15, 0.022), (0.115, 0.022, 0.115, 0.02), (0.14, 0.02, 0.04, 0.018), (0.125, 0.02, -0.04, 0.017), (0.07, 0.02, -0.105, 0.014)]
-
-    def coat(p, tails=False):
-        if tails:
-            ring = math.sin(math.atan2(p.z - 0.02, p.x) * 17)
-            return stripe if ring > 0.45 else GINGER
-        face = p.y > 0.29
-        if face:
-            # (white round the mouth and up between the eyes, the brow striped)
-            if p.z < -0.075 and (p.y < 0.338 or abs(p.x) < 0.007 + max(0, 0.37 - p.y) * 0.2):
-                return white
-            if p.y > 0.362 and math.sin(abs(p.x) * 330) > 0.35:
-                return stripe
-            return GINGER
-        front = p.z < -0.045 - (0.02 if p.y < 0.1 else 0) or (p.z < -0.02 and abs(p.x) < 0.045)
-        if front or p.y < 0.03:
-            return white
-        wave = math.sin(p.y * 95 + abs(p.x) * 24 + math.sin(p.z * 40) * 0.8)
-        return stripe if wave > 0.5 and p.z > -0.02 else mix(GINGER, pale, max(0, min(1, (0.1 - p.y) * 8)))
-
-    for a, b, c, n in skin(parts, 0.011, 1280):
-        sh.face([a, b, c], [sh.jitter(coat(p), 0.03) for p in (a, b, c)], n)
-    for a, b, c, n in skin(chain(tail, 7), 0.011, 250):
-        sh.face([a, b, c], [coat(p, True) for p in (a, b, c)], n)
-
-    def ball(c, r, colour, rows, sides):
-        c = Vector(c)
-        at = lambda i, k: Vector((math.sin(math.pi * i / rows) * math.cos(2 * math.pi * k / sides), math.cos(math.pi * i / rows), math.sin(math.pi * i / rows) * math.sin(2 * math.pi * k / sides)))
-        for i in range(rows):
-            for k in range(sides):
-                ways = [at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)]
-                ways = ways[1:] if i == 0 else ways[:3] if i == rows - 1 else ways
-                sh.face([c + Vector((v.x * r[0], v.y * r[1], v.z * r[2])) for v in ways], colour, sum(ways, Vector()) / len(ways))
-
-    for s in (1, -1):
-        # (an ear: a hollow cone set into the skull, its inside pink, its tip out and a little forward)
-        base, tip = Vector((0.0285 * s, 0.372, -0.046)), Vector((0.042 * s, 0.42, -0.05))
-        side, deep = Vector((0.023, -0.009 * s, 0)), Vector((0, 0, 0.013))
-        rim = [base + side * math.cos(t) + deep * math.sin(t) for t in (2 * math.pi * k / 10 for k in range(10))]
-        for k in range(10):
-            a, b = rim[k], rim[(k + 1) % 10]
-            mid = (a + b) / 2 - base
-            front = mid.z < -0.004
-            sh.face([a, b, tip], hexc(0xC79384) if front else GINGER, (mid.x, 0.004, mid.z))
-        ball((0.021 * s, 0.351, -0.0995), (0.0098, 0.0088, 0.0065), hexc(0x9DA04A), 6, 10)
-        ball((0.0216 * s, 0.351, -0.1048), (0.0033, 0.0075, 0.0022), dark, 4, 6)
-    ball((0, 0.3365, -0.1155), (0.0055, 0.0038, 0.0035), hexc(0xB97C72), 5, 8)
-    return sh
-
-
 if __name__ == "__main__":
     common.reset(SEED)
     out = os.path.join(common.ASSETS, "places")
     os.makedirs(out, exist_ok=True)
-    shapes = [hotel(), hotel(far=True), pergola(), table(), bare("table_bare", SEED + 9), olive(), palm(), parasol(), cat()]
+    shapes = [hotel(), hotel(far=True), pergola(), table(), bare("table_bare", SEED + 9), olive(), palm(), parasol()]
     finish(os.path.join(out, "restaurant.glb"), shapes, SEED, BUDGET, reach=0.7)
     preview = os.environ.get("TWISTY_PREVIEW")
     if preview:
         from bike_kit import render
         views = {"hotel": ((8.0, 1.7, -24.0), (3.0, 6.0, 0)), "pergola": ((5, 1.7, -11), (0, 1.5, 0)), "table": ((0.9, 1.5, -1.6), (0, 0.7, 0)), "olive": ((1.5, 1.6, -3.5), (0, 1.3, 0)),
-                 "palm": ((1.5, 1.6, -4.0), (0, 1.4, 0)), "parasol": ((2, 1.6, -5), (0, 1.5, 0)), "cat": ((0.35, 0.45, -0.8), (0, 0.2, 0))}
+                 "palm": ((1.5, 1.6, -4.0), (0, 1.4, 0)), "parasol": ((2, 1.6, -5), (0, 1.5, 0))}
         objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
         for obj in objects:
             if obj.name not in views:

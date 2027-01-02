@@ -77,9 +77,9 @@ def shod(part, joint):
     bmesh.ops.recalc_face_normals(part, faces=part.faces[:])
 
 
-def dressed(name, seed, build, colours, sleeve, pose):
+def dressed(name, seed, build, colours, sleeve, pose, shares=SHARE):
     """A person as a Shape: `colours` {shirt, trousers, skin, hair, shoes}, `sleeve` how far down the arm the shirt goes (0
-    to 1 to the elbow, 2 the wrist), `pose(p)` bends the skeleton (the figure looks along +z, its left +x)."""
+    to 1 to the elbow, 2 the wrist), a colour may be a function of (the place at rest, as Blender has it), `pose(p)` bends the skeleton (the figure looks along +z, its left +x)."""
     human, rig = fig.body(**build)
     rest = {b.name: (b.head_local.copy(), b.tail_local.copy()) for b in rig.data.bones}
     joint = lambda n: rest[n][0]
@@ -174,9 +174,16 @@ def dressed(name, seed, build, colours, sleeve, pose):
     rig_ = RIGS[name] = {"joints": {k: [round(c, 4) for c in turned(v)] for k, v in places.items()}, "skin": []}
     bones = {b.name for b in rig.data.bones}
     for mat, obj in made.items():
+        if not obj.data.polygons:
+            continue
+        still = KDTree(len(obj.data.vertices))
+        bent = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        for i, v in enumerate(bent.vertices):
+            still.insert(v.co, i)
+        still.balance()
         count = sum(len(f.vertices) - 2 for f in obj.data.polygons)
         thin = obj.modifiers.new("thin", "DECIMATE")
-        thin.ratio = min(1.0, SHARE[mat] / max(1, count))
+        thin.ratio = min(1.0, shares[mat] / max(1, count))
         bpy.context.view_layer.update()
         got = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
         mesh = got.to_mesh()
@@ -195,6 +202,9 @@ def dressed(name, seed, build, colours, sleeve, pose):
             if n.length < 1e-8:
                 continue
             tone = colours[mat]
+            if callable(tone):
+                mid = sum((mesh.vertices[i].co for i in tri.vertices), Vector()) / 3
+                tone = tone(obj.data.vertices[still.find(mid)[1]].co)
             sole = mat == "shoes" and (a.y + b.y + c.y) / 3 < 0.03
             sh.face([a, b, c], scale(tone, 0.5 if sole else 1.0), n)
         got.to_mesh_clear()

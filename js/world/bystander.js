@@ -1,19 +1,20 @@
 // Somebody who stands by the road (the people of js/world/sights.js), once a crash reaches them: they are thrown as a rider
 // off a bike is (Ragdoll.Doll). The figure is one still mesh, an instance of its model; at the hit a skin over joints takes
-// its place, from assets/places/rest-rig.json (tools/blender/rest.py writes it), and after the crash the still one is back
+// its place, from assets/places/rest-rig.json and lunch-rig.json (tools/blender/{rest,lunch}.py write them), and after the crash the still one is back
 // where it was, on its feet. To a crash (Wreck) it is {group, kind: 'person', person}, with limbs as a cyclist has them
 class Bystander {
-    static get RIG() { return 'assets/places/rest-rig.json'; }
+    static get RIGS() { return ['assets/places/rest-rig.json', 'assets/places/lunch-rig.json']; }
     static get KG() { return 78; }
 
     // The rigs by figure: {order: [joint], people: {name: {joints: {name: [x, y, z]}, skin}}}
     static load(fetchFn = null) {
-        const url = typeof window !== 'undefined' && window.stamped ? window.stamped(Bystander.RIG) : Bystander.RIG, get = fetchFn || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+        const get = fetchFn || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
         if (!Bystander.loading) {
-            Bystander.loading = Promise.resolve().then(() => get(url)).then(r => {
+            Bystander.loading = Promise.all(Bystander.RIGS.map(async (file) => {
+                const url = typeof window !== 'undefined' && window.stamped ? window.stamped(file) : file, r = await get(url);
                 if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
                 return r.json();
-            });
+            })).then(rigs => ({ order: rigs[0].order, people: Object.assign({}, ...rigs.map(rig => rig.people)) }));
             // (a file that did not come is asked for again by the next stage)
             Bystander.loading.catch(() => { Bystander.loading = null; });
         }
