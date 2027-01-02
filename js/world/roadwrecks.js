@@ -349,6 +349,8 @@ class RoadWrecks {
             for (const one of scene.bodies) { one.met = new Map(); one.knockT = undefined; one.other.roadWreck = false; }
             to.bodies.push(...scene.bodies);
             to.pieces.push(...scene.pieces);
+            to.people.push(...scene.people);
+            for (const one of scene.made) to.made.add(one);
             if (scene.shards) to.shards = [...(to.shards || []), ...scene.shards];
             if (scene.glow) { scene.glow.mesh.removeFromParent(); scene.glow.mesh.geometry.dispose(); }
             scene.done = true;

@@ -5651,3 +5651,14 @@ Asked for by the owner: the inside of the bare tunnels "needs more detail. it lo
 - A mouth has 5,024 triangles in the synthetic test, 1,256 before; its limit of 1,700 is now 5,100. The facets it held down were the fault that was reported.
 - Looked at on all nineteen tunnels from the road, and inside, in WebGPU and in part in WebGL.
 - Not measured: a phone.
+
+## 2027-01-02: parked bikes and people at the halts give way in a crash
+
+Asked for by the owner, of the lay-by on the Susten hairpin: "make all these parked vehicles and people deformable as if they were traffic".
+
+- A parked bike at a photo halt is dented, loses parts and goes over, as a bike of the traffic does. It stays so until a new ride.
+- Somebody who stands or sits there is a loose body when a bike or a thrown rider reaches them, and is back in place once the crash is over.
+- What slides or flies on in a crash now reaches whatever else gives way beside the road: the next bike of a row, a parked car, a bin. Before, only the first thing the player rode into gave way.
+- Looked at on the Susten hairpin, in WebGPU and WebGL: people run down, a row of bikes hit, a slide into the group. A parked car only in WebGPU.
+- Not covered: the hiker, sitter, sleeper and kneeler of `finds.glb`, who are still solid and stiff.
+- Not measured: frame time, a phone.

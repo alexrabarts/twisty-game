@@ -860,7 +860,7 @@ float cpNoise(vec2 p) {
     // The solid whose footprint (x, z) is in or within `margin` of: {x, z, heading, along, across, label}, or null
     at(x, z, margin = 0) {
         for (const w of this.solids) {
-            if (w.struck && w.struck.over) continue;
+            if (w.struck && (w.struck.over || w.struck.wrecked)) continue;
             const dx = x - w.x, dz = z - w.z;
             if (Math.abs(dx) + Math.abs(dz) > w.along + w.across + 2 * margin) continue;
             const cos = Math.cos(w.heading), sin = Math.sin(w.heading);

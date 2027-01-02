@@ -674,7 +674,7 @@ class Game {
         // A new ride: every marker and road sign knocked over on the last one stands again
         if (this.environment.roadworks) this.environment.roadworks.reset();
         if (this.environment.roadSigns && this.environment.roadSigns.reset) this.environment.roadSigns.reset();
-        for (const part of [this.environment.placeMesh, this.environment.carPark, this.farmyard, this.environment.trail]) if (part && part.mend) part.mend();
+        for (const part of [this.environment.placeMesh, this.environment.carPark, this.farmyard, this.environment.trail, this.sights]) if (part && part.mend) part.mend();
         Barrier.mend(this.environment.scenery);
         this.worldRun.begin(this.environment.startS);
         // (a mountain bike trail starts from a stand on its line, and the clock with the first turn of the cranks)
