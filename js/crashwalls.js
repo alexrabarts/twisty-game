@@ -38,7 +38,7 @@ class CrashWalls {
                 for (const w of [scenery.houseAt(px, pz, step * 0.72), typeof scenery.edgeAt === 'function' ? scenery.edgeAt(px, pz, step * 0.72) : null]) {
                     if (!w || w === true || seen.has(w)) continue;
                     seen.add(w);
-                    list.push({ box: true, x: w.x, z: w.z, cos: Math.cos(w.heading), sin: Math.sin(w.heading), across: w.across / 2, along: w.along / 2, top: w.top === undefined ? Infinity : w.top, yields: w.yields || null });
+                    list.push({ box: true, of: w, x: w.x, z: w.z, cos: Math.cos(w.heading), sin: Math.sin(w.heading), across: w.across / 2, along: w.along / 2, top: w.top === undefined ? Infinity : w.top, yields: w.yields || null });
                 }
             }
         }
@@ -85,6 +85,10 @@ class CrashWalls {
         const { found, mid } = this;
         found.deep = 0;
         for (const w of this.list) {
+            // (what has given way to the crash is a body of its own in it, and no wall; to a rider only once it is on its way,
+            // for until then nothing else holds him out of it: `rider`, Wreck.meetRiders)
+            const gone = w.of && w.of.struck;
+            if (gone && (gone.wrecked || gone.person || !this.rider)) continue;
             const over = w.top + radius - y;
             if (over <= 0) continue;
             let deep = 0, nx = 0, nz = 0;
