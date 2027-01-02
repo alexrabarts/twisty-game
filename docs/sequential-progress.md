@@ -5662,3 +5662,14 @@ Asked for by the owner, of the lay-by on the Susten hairpin: "make all these par
 - Looked at on the Susten hairpin, in WebGPU and WebGL: people run down, a row of bikes hit, a slide into the group. A parked car only in WebGPU.
 - Not covered: the hiker, sitter, sleeper and kneeler of `finds.glb`, who are still solid and stiff.
 - Not measured: frame time, a phone.
+
+## The car's steering and slides, made again (2027-01-02)
+
+- Reported: too twitchy at low speed, not enough steering at high speed, slides that snap when they are caught. The body, springs, engine, gearbox, walls and tumble stay; the hands, the steering and the help in a slide are new.
+- Causes: a key turned the front wheels 34 to 40 degrees in 0.1 s at 11 to 36 km/h; the hands let go too slowly at speed, so the car turned on after the key was up; a moment on the body brought a caught slide in, and it swung back at 76 to 86 degrees a second.
+- Now a key asks for a turn, and the front wheels go where the tyres give it. A caught slide comes in through the front tyres alone.
+- Measured with a simulated driver with keys and a reaction of 0.2 s on a winding road, furthest off the line, before and now: 101 km/h 10.4 and 3.1 m with the help, 38.1 and 2.5 m in Track; 137 km/h 35.7 and 2.5 m, 39.5 and 3.0 m.
+- The same kind of driver for 45 s on the real road from km 0.9 of susten-gadmen, root mean square off the line: 2.18 m before and 0.96 m now with the help. In Track 2.49 m before and 3.17 m now, so Track is not better by this measure; it went 888 m instead of 767 in the time.
+- Found on the way: the catch took every hard bend for a slide, and the next bend the other way got no steering for up to 0.6 s. It is measured at the rear axle now and from 10 degrees.
+- Changed on purpose: the tail comes out on the throttle only when the lock and the throttle are both held for 0.75 s, and a doughnut needs a second of both below 27 km/h (was half a second below 47). The tests for the power slide now ask for over 15 degrees in first gear (was 20) and over 5 in second (was 10).
+- Not measured: a controller, and a person's own feel of it.

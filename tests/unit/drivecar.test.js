@@ -71,10 +71,10 @@ describe('in a bend', () => {
         return { most: most * 180 / Math.PI, after: Math.abs(c.slide) * 180 / Math.PI, turn: Math.abs(c.turn), swung: Math.abs(c.yaw - heading) };
     };
 
-    test.each([0, 4, 8, 12])('most of the lock and full throttle from %d m/s, first gear: the tail comes out over 20 degrees and never past 50', (speed) => {
+    test.each([0, 4, 8, 12])('most of the lock and full throttle from %d m/s, first gear: held, the tail comes out over 15 degrees and never past 50', (speed) => {
         // (all of the lock is a doughnut, which has no such limit)
         const { most, after, turn } = slides(speed, { steer: 0.88, seconds: 5 });
-        expect(most).toBeGreaterThan(20);
+        expect(most).toBeGreaterThan(15);
         expect(most).toBeLessThan(50);
         // (let go, it is straight again)
         expect(after).toBeLessThan(2);
@@ -82,8 +82,9 @@ describe('in a bend', () => {
     });
 
     test('second gear slides less than first, and the higher gears do not', () => {
+        // (with keys a bend on full throttle is the common case: the tail comes out when both are held, at town speed)
         const first = slides(10).most, second = slides(20).most, fourth = slides(34).most;
-        expect(second).toBeGreaterThan(10);
+        expect(second).toBeGreaterThan(5);
         expect(second).toBeLessThan(first);
         expect(fourth).toBeLessThan(8);
     });
@@ -100,7 +101,8 @@ describe('in a bend', () => {
         };
         const off = turns(0), on = turns(0.5);
         expect(on.most / off.most).toBeGreaterThan(0.9);
-        expect(on.half).toBeLessThan(0.14);
+        // (longer at town speed: the player found it "too twitchy at low speed")
+        expect(on.half).toBeLessThan(kmh < 80 ? 0.17 : 0.14);
     });
 
     test('it takes both: half the lock, or half the throttle, and it grips', () => {
@@ -202,7 +204,7 @@ describe('in a bend', () => {
             drive(c, on + 3, (t, at) => {
                 seen.push(at.vf > 3 ? Math.atan2(at.vs, at.vf) : 0);
                 const late = seen[Math.max(0, seen.length - 13)];
-                if (t < on) return { steer: 1, throttle: 1, hand: t > on - 0.35 ? 1 : 0 };
+                if (t < on) return { steer: 1, throttle: 1, hand: t > on - (kmh > 100 ? 0.5 : 0.35) ? 1 : 0 };
                 return { throttle: 0.4, steer: held ? (t > on + 0.2 && t < on + 0.7 ? -1 : 0) : late < -0.12 ? -1 : late > 0.12 ? 1 : 0 };
             }, (t, at) => { const drift = at.vf > 3 ? Math.atan2(at.vs, at.vf) : 0; most = Math.max(most, -drift); other = Math.max(other, drift); });
             expect(most).toBeGreaterThan(0.12);
@@ -245,6 +247,72 @@ describe('in a bend', () => {
         expect(slide).toBeGreaterThan(0.3);
         expect(Math.abs(c.slide)).toBeLessThan(0.05);
         expect(Math.abs(c.turn)).toBeLessThan(0.05);
+    });
+
+    // The player: "it's too twitchy at low speed, not enough steering authority at high speed, catching slides is too snappy"
+    test.each([false, true])('at a walk the wheels come round as hands turn them, and let go the car runs straight at once (no help: %s)', (free) => {
+        const c = car({ speed: 4 });
+        c.free = free;
+        let first = 0;
+        drive(c, 1, (t, at) => ({ steer: 1, throttle: at.vf < 4 ? 0.3 : 0 }), (t, at) => { if (t <= 0.101) first = Math.abs(at.steer); });
+        expect(first).toBeLessThan(0.22);
+        expect(Math.abs(c.steer)).toBeGreaterThan(0.35);
+        for (const speed of [15, 30, 45]) {
+            const at = car({ speed });
+            at.free = free;
+            drive(at, 1, () => ({ steer: 1, throttle: 0.3 }));
+            expect(at.turn).toBeGreaterThan(0.2);
+            drive(at, 0.4, () => ({ throttle: 0.3 }));
+            expect(Math.abs(at.turn)).toBeLessThan(0.1);
+        }
+    });
+
+    test.each([[false, 28], [true, 28], [false, 38], [true, 38]])('a driver with keys and a reaction of 0.2 s keeps it on a winding road (no help: %s, %d m/s)', (free, v) => {
+        // (bends that ask for 0.6 g, with straights between; the car this replaces was 36 m off the line at 137 km/h)
+        const R = v * v / (G * 0.6), road = [], seen = [], ds = 0.5;
+        for (let i = 0, x = 0, z = 0, h = 0, left = 40, n = 0, k = 0; i < 2400; i++) {
+            road.push([x, z, h]);
+            h += k * ds; x += Math.sin(h) * ds; z += Math.cos(h) * ds;
+            if ((left -= ds) <= 0) { n++; k = n % 2 ? (n % 4 === 1 ? 1 : -1) / R : 0; left = n % 2 ? 90 : v * 1.2; }
+        }
+        const c = car({ speed: v });
+        c.free = free;
+        let on = 0, key = 0, worst = 0;
+        drive(c, 1000 / v, (t, at) => {
+            for (let j = on, best = Infinity; j < on + 12; j++) { const d = (road[j][0] - at.x) ** 2 + (road[j][1] - at.z) ** 2; if (d < best) { best = d; on = j; } }
+            const [x, z, h] = road[on], to = road[on + Math.round((3 + v * 0.55) / ds)];
+            worst = Math.max(worst, Math.abs((at.x - x) * Math.cos(h) - (at.z - z) * Math.sin(h)));
+            const off = Math.atan2(to[0] - at.x, to[1] - at.z) - at.yaw - Math.atan2(at.vs, at.vf) * 0.5;
+            seen.push(Math.atan2(Math.sin(off), Math.cos(off)));
+            const late = seen[Math.max(0, seen.length - 12)];
+            key = Math.abs(late) > 0.05 ? Math.sign(late) : Math.abs(late) < 0.02 ? 0 : key;
+            return { steer: key, throttle: Math.max(0, Math.min(1, (v - at.vf) * 0.5 + 0.15)) };
+        });
+        expect(worst).toBeLessThan(5);
+    });
+
+    // The catch took each bend with over 4 degrees of slip for a slide, and the other key did nothing until it had "come in"
+    test.each([12, 16, 22, 30, 40])('from one bend into the next at %d m/s the wheels never stand straight while the key is held', (speed) => {
+        for (const free of [false, true]) for (const lifts of [false, true]) {
+            const c = car({ speed });
+            c.free = free;
+            let dead = 0;
+            drive(c, 2, (t) => ({ steer: t < 1 ? 1 : -1, throttle: lifts && t > 0.9 ? 0 : 0.5 }), (t, at) => { if (t > 1.15 && Math.abs(at.turn) < 0.06 && Math.abs(at.steer) < 0.04) dead += DT; });
+            expect(dead).toBeLessThan(0.1);
+        }
+    });
+
+    test.each([50, 70, 110])('a slide at %d km/h that is caught comes in and does not snap back', (kmh) => {
+        let back = 0;
+        const c = car({ speed: kmh / KMH });
+        c.free = true;
+        drive(c, 4, (t, at) => {
+            const drift = at.vf > 3 ? Math.atan2(at.vs, at.vf) : 0;
+            if (t < 1.1) return { steer: 1, throttle: 1, hand: t > 0.75 ? 1 : 0 };
+            return { steer: drift < -0.12 ? -1 : 0, throttle: 0.4 };
+        }, (t, at) => { if (t > 1.1) back = Math.max(back, -at.turn); });
+        // (rad/s the other way: it was 1.5 at 50 km/h)
+        expect(back).toBeLessThan(1);
     });
 
     test('loose ground holds it less', () => {
