@@ -10,7 +10,7 @@ class RockMouth {
     // `stepM` the size of a facet; `lipM` how far the arch's edge stands out before the tube; `insetM` the most the
     // cutting's rock stands in over the tube's wall line, which the riders' wall keeps them off; `crownM` the least
     // rock over the arch; `topM` the most; `sideM` how far the arch's face goes out to each side
-    static get RULE() { return { stepM: 0.95, lipM: 1.1, sideM: 4.6, insetM: 0.5, crownM: 1.7, topM: 14, rings: 9, rimM: 0.42, boreM: 0.6, boreTurns: 30 }; }
+    static get RULE() { return { stepM: 0.95, lipM: 1.1, sideM: 4.6, insetM: 0.5, crownM: 1.7, topM: 14, rings: 9, feet: 8, rimM: 0.42, boreM: 0.6, boreTurns: 30 }; }
 
     // The scan the rock is drawn from (tools/blender/broken_rock.py): metres to a tile, and the mean of its tone
     static get SCAN() { return { tileM: 2.7, neutral: 0.42 }; }
@@ -252,6 +252,19 @@ class RockMouth {
             sheet.push(ring);
         }
         RockMouth.sheet(out, sheet, [-fx, 0.3, -fz]);
+        // The arch's feet, down to the land where it falls away from the road: they ended at the road's height and stood in
+        // the air over the slope, and past the end of the road's wall one saw in under the tunnel's floor
+        for (const [sign, ring] of [[-1, sheet[0]], [1, sheet[sheet.length - 1]]]) {
+            // (from under the floor's edge, where that wall ends, out to where the spur's own end starts)
+            const top = [place(sign * (half - 1.2), 0, 0.3), place(sign * half, 0, 0.35), ...ring.slice(0, R.feet)];
+            const low = top.map(p => Math.min(land(p[0], p[2], at[1]), land(p[0] + fx * 2, p[2] + fz * 2, at[1])) - 0.7), drop = Math.max(...top.map((p, k) => p[1] - low[k]));
+            if (!(drop > 0.9)) continue;
+            const rows = Math.ceil(drop / 2.5);
+            RockMouth.sheet(out, Array.from({ length: rows + 1 }, (_, v) => top.map((p, k) => {
+                const y = Math.min(p[1] - 0.05 * v, p[1] + (low[k] - p[1]) * v / rows), proud = v ? 0.16 * (p[1] - y) + 0.5 * (RockMouth.broken(p[0], y, p[2], 4) - 0.4) : 0;
+                return [p[0] - fx * proud, y, p[2] - fz * proud];
+            })), [-fx, 0.3, -fz]);
+        }
         // Past the arch's own face, the end of the spur as a wall from its crown down to the land: on the valley's side the
         // crown alone stood out over the slope as a wing with nothing under it
         for (const sign of [-1, 1]) {

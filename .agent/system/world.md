@@ -452,6 +452,7 @@ The owner: "let's add some texture to the inside of tunnels. they often have exp
 A short tunnel high on a pass is bare rock from end to end, with no concrete portal (`StructureStyles.raw`: at most 120 m long, from 1,000 m up; one in four of those over 60 m keeps a thin concrete ring in the arch). `js/world/rockmouth.js` makes its parts, all from noise of the place, so each differs and each is the same on every ride:
 
 - the mouth (`build`): an uneven arch in a broken face, its crown rolled back into the hill, and past the arch the end of the spur as a wall down to the land (without it the crown hung over a falling slope as a wing);
+- The arch's feet go on down to the land (`RULE.feet`) where it falls away beside the road, from under the floor's edge out to where the end of the spur starts. `tests/helpers/world-spikes.js` reads the rock as what closes a wall's end at a mouth, at every half metre of the height.
 - the cutting beside the road before it (`cutting`);
 - the bore (`bore`, `TubeLining.KIND.bare`): slabs, pieces and lumps that stand in from the tube's section, flush at the portal, never in over the lanes. Its floor rises 0.09 m to the wall, no more: the physics is flat there;
 - the hill over the tube where the 8 m grid lost it (`spur`, `hill`). What grows there stands on it (`over`).

@@ -5680,3 +5680,11 @@ Asked for by the owner, of the lay-by on the Susten hairpin: "make all these par
 - Now 17 to 20 degrees after 1.2 s from 29 to 79 km/h with the help on, and it holds at 20 to 25. In Track 23 to 33, and on to a spin in about 2 s when it is not caught. The foot off in a bend lets the tail step out a little.
 - On the real road from km 0.9 of susten-gadmen a simulated driver with keys stays 1.2 m (root mean square) from the line with the help and 3.4 m in Track. In Track the step on a lifted foot is small on purpose: at 0.3 that driver spun off.
 - A catch in Track 0.4 s late is now a spin; the test asks for 0.3 s.
+
+## The feet of the bare rock arches stand on the land (2027-01-02)
+
+- `world-spikes` had counted one more open wall end on susten-gadmen since the bare rock mouths came (s 32 548, 9.72 m). It was a real hole: the arch ended at the road's height, and on the valley's side the land lies 1 to 3 m lower. Past the end of the road's wall one saw in under the tunnel's floor.
+- The rock goes on down to the land now, on every bare tunnel where the land falls away (`RockMouth.build`).
+- The check did not know the rock as something that closes a wall's end. It reads the drawn triangles now, every half metre of the height, and leaves out only the tunnel's own opening. With the old game it still finds the hole; with the new one it finds none. No limit has changed.
+- A new test in `rimworks` fails on the old code (2.47 m of air under the foot). A mouth has up to 72 triangles more on a side that falls away, within its limit of 5,100.
+- The other counts of `world-spikes` on susten-gadmen (land beside the road, set back, overhangs, flaps) are as they were on `main`: still over their limits.

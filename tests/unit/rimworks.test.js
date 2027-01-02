@@ -64,6 +64,19 @@ describe('the Susten hairpin', () => {
         expect(mouth.positions.length / 9).toBeLessThan(5100);
     });
 
+    // The arch ended at the road's height: over a slope that falls away beside the road its foot stood in the air, and one
+    // saw in under the tunnel's floor past the end of the road's wall (susten-gadmen, s 32 548)
+    test('the feet of an arch go down to the land where it falls away beside the road', () => {
+        const groundAt = (x, z) => (x > 5 ? -2.5 - (x - 5) * 0.5 : 0);
+        const mouth = RockMouth.build({ l: [-6, 0, 0], r: [6, 0, 0], heading: 0, roof: 6.5, lines: [[[-6, 0, 0], [6, 0, 0]], [[-6, 0, -8], [6, 0, -8]]], groundAt });
+        const at = k => [0, 1, 2].map(c => mouth.positions[k + c] + mouth.at[c]);
+        for (let x = 5; x < 14; x++) {
+            let low = Infinity;
+            for (let k = 0; k < mouth.positions.length; k += 3) { const p = at(k); if (p[0] >= x - 0.3 && p[0] <= x + 1.3) low = Math.min(low, p[1] - groundAt(p[0], p[2])); }
+            expect(low).toBeLessThan(0);
+        }
+    });
+
     test('the rock over an arch runs on into the slope that rises beside it, and falls away toward the valley', () => {
         // a hill that goes up 1 in 1 on the right from the road's edge, and a valley on the left
         const groundAt = (x, z) => (Math.abs(x) < 7 ? 0 : x > 0 ? x - 7 : (x + 7) * 0.8);
