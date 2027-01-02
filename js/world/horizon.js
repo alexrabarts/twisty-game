@@ -463,7 +463,7 @@ class FarLand {
     // Susten road, 1.8 km off). From an open side (no tile drawn beside it) the land falls outwards at `slope` until it
     // meets the far grid, where that lies more than `fromM` lower. `mostM`: never past the tile beside it, which may
     // have one drawn on its far side. `stepM` along the side, `readM` outwards
-    static get FAR_SIDE() { return { slope: 0.8, fromM: 8, mostM: 480, stepM: 16, readM: 16, underM: 4 }; }
+    static get FAR_SIDE() { return { slope: 0.8, fromM: 8, mostM: 480, stepM: 16, readM: 16, underM: 4, woodM: [1750, 1950] }; }
 
     // The far sides of tile (tx, tz) as triangles: {positions, colours, normals} (three numbers a vertex), or null.
     // `open`: [west, east, north, south]. `top(x, z)`: the tile's own height on its edge. `far(x, z)`: the far grid there
@@ -483,7 +483,12 @@ class FarLand {
                 foot = { p: [px, there.y - R.underM, pz], at: there };
                 if (there.y >= y - d * R.slope) break;
             }
-            return foot ? { head, foot, falls: true } : null;
+            if (!foot) return null;
+            // (made up, so it looks like what stands on such a slope: with the far grid's own colour and normal, those of a
+            // wall, the piece beside Lauterbrunnen's cliffs was a pale broken spire. Woods, up to where they end)
+            const long = Math.hypot(R.slope, 1), normal = [dx * R.slope / long, 1 / long, dz * R.slope / long], wood = Math.min(1, Math.max(0, (R.woodM[1] - y) / (R.woodM[1] - R.woodM[0]))), forest = LandShade.PALETTE.forest.map(TerrainMesh.toLinear);
+            const look = end => ({ p: end.p, at: { ...end.at, normal, colour: end.at.colour.map((c, i) => c + (forest[i] - c) * wood) } });
+            return { head: look(head), foot: look(foot), falls: true };
         };
         const put = (...points) => {
             for (const { p, at } of points) { out.positions.push(...p); out.colours.push(...at.colour); out.normals.push(...at.normal); }

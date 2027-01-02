@@ -61,13 +61,13 @@ class FarTowns {
             const q = (k * 7) % 1, sacred = b.kind === K.church || b.kind === K.tower || b.kind === K.chapel;
             const flat = !sacred && w * d * 4 > 520, small = !sacred && w * d * 4 < 48;
             // (linear: plaster in its warm and grey tones; slate, brown and red roofs; a flat roof of gravel)
-            const body = small ? [0.13, 0.08, 0.05] : [0.42 + 0.14 * q, 0.4 + 0.12 * q, 0.35 + 0.12 * k], timber = !sacred && !flat && !small && k > 0.55 ? 1 : 0;
+            const body = b.kind === K.church || b.kind === K.chapel ? [0.56, 0.54, 0.49] : small ? [0.13, 0.08, 0.05] : [0.42 + 0.14 * q, 0.4 + 0.12 * q, 0.35 + 0.12 * k], timber = !sacred && !flat && !small && k > 0.55 ? 1 : 0;
             const roof = flat ? [0.2, 0.2, 0.19] : sacred || q <= 0.45 ? [0.085, 0.085, 0.09] : q > 0.86 ? [0.13, 0.058, 0.042] : [0.1, 0.075, 0.06];
             const push = (p, colour, u, v, t) => { positions.push(p[0], p[1], p[2]); colors.push(...colour); walls.push(u, v, t); mids.push(mx, mz, fold); };
             const roofed = (...points) => { for (const p of points) push(p, roof, -99, 0, 0); };
             const ring = [[-w, d], [w, d], [w, -d], [-w, -d]];
-            // (a small shed and a tower have no rows of windows: kept off by the third number)
-            const kind = small || b.kind === K.tower ? 2 : timber;
+            // (a small shed and a tower have no rows of windows, and a church has tall ones: told by the third number)
+            const kind = b.kind === K.church || b.kind === K.chapel ? 3 : small || b.kind === K.tower ? 2 : timber;
             for (let i = 0; i < 4; i++) {
                 const [p, r] = [ring[i], ring[(i + 1) % 4]], long = Math.hypot(r[0] - p[0], r[1] - p[1]);
                 for (const [e, up, u] of [[p, low, 0], [r, low, long], [r, top, long], [p, low, 0], [r, top, long], [p, top, 0]]) push(at(e[0], e[1], up), body, u, up - y, kind);
@@ -77,7 +77,7 @@ class FarTowns {
             // The ridge runs along the longer side, the roof half a metre past the walls
             const long = d >= w, half = long ? w : d, run = long ? d : w, rise = half * (sacred ? 1.05 : 0.62), e = 0.5, drop = top - e * rise / half;
             const on = (a, o, up) => (long ? at(o, a, up) : at(a, -o, up));
-            for (const g of [1, -1]) for (const [a, o, up] of [[run * g, -half * g, top], [run * g, half * g, top], [run * g, 0, top + rise]]) push(on(a, o, up), body, 0, up - y, kind === 1 ? 1 : 2);
+            for (const g of [1, -1]) for (const [a, o, up] of [[run * g, -half * g, top], [run * g, half * g, top], [run * g, 0, top + rise]]) push(on(a, o, up), body, kind === 3 ? o : 0, up - y, kind === 3 ? 4 + (h + rise * 0.3) / 1000 : kind === 1 ? 1 : 2);
             for (const g of [1, -1]) {
                 const p = [on((run + e) * g, (half + e) * g, drop), on(-(run + e) * g, (half + e) * g, drop), on(-(run + e) * g, 0, top + rise + 0.05), on((run + e) * g, 0, top + rise + 0.05)];
                 roofed(p[0], p[1], p[2], p[0], p[2], p[3]);
@@ -128,9 +128,18 @@ if (wall.x < -50.0) gl_Position.z -= 6.0e-7 * gl_Position.w;`);
     vec2 inside = 1.0 - smoothstep(vec2(0.19, 0.24) - soft * 0.5, vec2(0.19, 0.24) + soft * 0.5, at);
     float pane = mix(inside.x * inside.y, 0.18, clamp(max(soft.x, soft.y) * 1.6 - 0.5, 0.0, 1.0));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.036, 0.045), pane * onWall * step(vTownWall.z, 1.5) * step(0.0, vTownWall.y));
+    // A church's: round-headed, 1.1 m wide and 3.4 m high, one every 4.4 m, in a stone frame
+    float bay = (fract(vTownWall.x / 4.4) - 0.5) * 4.4, rise = vTownWall.y - 2.1, blur = max(0.02, fwidth(vTownWall.y) + fwidth(vTownWall.x));
+    float out_ = max(length(vec2(bay, max(0.0, rise - 2.85))) - 0.55, -rise), tall = onWall * step(2.5, vTownWall.z) * step(vTownWall.z, 3.5) * clamp(1.6 - blur, 0.0, 1.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.32, 0.29), tall * (1.0 - smoothstep(0.16 - blur * 0.5, 0.16 + blur * 0.5, out_)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.036, 0.045), tall * (1.0 - smoothstep(-blur * 0.5, blur * 0.5, out_)));
+    // ... and a round one in its gable, whose middle the third number holds
+    float ring = length(vec2(vTownWall.x, vTownWall.y - (vTownWall.z - 4.0) * 1000.0)) - 1.1, gable = onWall * step(3.5, vTownWall.z) * clamp(1.6 - blur, 0.0, 1.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.32, 0.29), gable * (1.0 - smoothstep(0.24 - blur * 0.5, 0.24 + blur * 0.5, ring)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.036, 0.045), gable * (1.0 - smoothstep(-blur * 0.5, blur * 0.5, ring)));
 }`);
         };
-        material.customProgramCacheKey = () => `${key}|far-towns-2`;
+        material.customProgramCacheKey = () => `${key}|far-towns-3`;
         return (FarTowns.shade = ModelFade.material(material));
     }
 

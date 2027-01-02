@@ -1233,6 +1233,8 @@ class SoundManager {
             // (Andermatt's: two glasses, the church's bell)
             // (Innertkirchen's: a leather glove on concrete, a knife or a fork on a plate)
             glove: [[140, 0.07, 0.03, 0], [310, 0.03, 0.018, 0.004]], plate: [[3350, 0.018, 0.05, 0, 1], [5120, 0.014, 0.035, 0, 1], [3480, 0.011, 0.045, 0.13, 1], [6900, 0.006, 0.02, 0.13, 1]],
+            // (Lauterbrunnen's: a boot that taps, a biscuit that breaks between the teeth)
+            boot: [[150, 0.06, 0.018, 0], [420, 0.022, 0.01, 0.003]], crunch: [[1900, 0.05, 0.006, 0], [2700, 0.045, 0.005, 0.018], [1450, 0.05, 0.007, 0.041], [3300, 0.03, 0.004, 0.062], [2100, 0.035, 0.006, 0.095], [1250, 0.025, 0.007, 0.13]],
             clink: [[2380, 0.035, 0.1, 0, 1], [3910, 0.022, 0.07, 0, 1], [5630, 0.01, 0.045, 0, 1]],
             church: [[165, 0.03, 0.9, 0, 1], [330, 0.05, 0.75, 0, 1], [392, 0.03, 0.5, 0, 1], [495, 0.018, 0.4, 0, 1], [661, 0.03, 0.35, 0, 1], [990, 0.012, 0.16, 0, 1]] }[kind];
         if (!rule || !this.enabled || !this.wake()) return;
@@ -1325,6 +1327,37 @@ class SoundManager {
             const level = 0.035 + 0.035 * wild(n + 0.5), long = Math.min(seconds - t, 1.1 + 0.5 * wild(n + 0.25));
             this.waft(start + t, [[0, 260, 0], [long * 0.3, 420, level * 0.7], [long * 0.42, 900, level], [long * 0.6, 620, level * 0.45], [long, 380, 0]], 0.7);
         }
+    }
+
+    // A high fall: the water breaks up on its way, so it is heard as breath and not as a roar. Louder as the lens goes up it
+    playFalls(seconds) {
+        if (!this.enabled || !this.wake()) return;
+        const start = this.audioContext.currentTime + 0.05, path = (hz, level) => [[0, hz, 0], [0.5, hz * 1.1, level * 0.45], [seconds * 0.45, hz * 0.92, level * 0.6], [seconds * 0.8, hz * 1.12, level], [seconds, hz, 0]];
+        this.waft(start, path(420, 0.05), 0.5);
+        this.waft(start, path(1900, 0.02), 0.4);
+    }
+
+    // Flags over a street: now and then the wind fills one and lets it go
+    playCloth(seconds) {
+        if (!this.enabled || !this.wake()) return;
+        const start = this.audioContext.currentTime + 0.05, wild = k => { const v = Math.sin(k * 73.1 + 0.7) * 43758.5453; return v - Math.floor(v); };
+        for (let t = 0.2, n = 0; t + 0.3 < seconds; t += 0.16 + 0.34 * wild(n), n++) this.waft(start + t, [[0, 220, 0], [0.03, 380, 0.03 + 0.03 * wild(n + 0.4)], [0.16, 240, 0]], 0.9);
+    }
+
+    // A crisp bag that is shaken
+    playRustle(seconds) {
+        if (!this.enabled || !this.wake()) return;
+        const start = this.audioContext.currentTime + 0.03, wild = k => { const v = Math.sin(k * 61.9 + 2.3) * 43758.5453; return v - Math.floor(v); };
+        for (let t = 0, n = 0; t + 0.06 < seconds; t += 0.022 + 0.05 * wild(n), n++) this.waft(start + t, [[0, 3600, 0], [0.004, 4200 + 2600 * wild(n + 0.3), 0.012 + 0.03 * wild(n + 0.6) ** 2], [0.03, 3800, 0]], 1.6);
+    }
+
+    // An empty stomach: a low voice that wanders, in bubbles
+    playStomach(level = 1) {
+        if (!this.enabled || !this.wake()) return;
+        const start = this.audioContext.currentTime + 0.35, wild = k => { const v = Math.sin(k * 44.7 + 5.1) * 43758.5453; return v - Math.floor(v); }, path = [[0, 62, 160, 0]];
+        for (let n = 1; n < 22; n++) path.push([n * 0.058, 52 + 46 * wild(n) + 22 * Math.sin(n * 0.4), 150 + 190 * wild(n + 0.5), level * (n % 2 ? 0.16 : 0.05) * Math.sin(Math.PI * n / 22)]);
+        path.push([1.32, 48, 140, 0]);
+        this.voice(start, path, 2.4);
     }
 
     // A ship's horn across the water

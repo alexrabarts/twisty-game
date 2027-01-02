@@ -457,7 +457,7 @@ class Streams {
                 const slope = of(run.slope), white = of(Streams.whites(run)), at = land(x, z), rise = k => { const h = land(run.x[k], run.z[k]); return h === null ? 0 : Streams.fallY(run, k, h, land) - h; };
                 const y = at === null ? of(run.y) : slope >= Streams.VEIL.slope[0] ? at + (whole ? rise(i) : rise(i) + (rise(i + 1) - rise(i)) * part) : at;
                 // The stream's two ends taper: it rises out of the ground, and runs into a lake or a bigger water
-                const taper = Math.min(1, (place + 0.35) / 2) * (run.under ? 1 - of(run.under) : 1);
+                const taper = Math.min(1, (place + 0.35) / 2) * (run.under ? 1 - of(run.under) : 1) * (run.veiled ? 1 - of(run.veiled) : 1);
                 // Over the land, and over the rise of the land between this row and the next: a chord cuts a hump
                 let hump = 0;
                 const veil = Streams.veilOf(slope), hang = veil > 0 ? Streams.hang(run, i, land) : null, off = hang ? hang.off * veil : 0;
@@ -830,7 +830,8 @@ void main() {
             const a = random() * 2 * Math.PI, r = Math.sqrt(random());
             positions.push(foot.x, foot.y, foot.z);
             puffs.push(Math.cos(a) * r, Math.sin(a) * r, random(), random());
-            falls.push(Math.min(40, foot.drop), foot.width);
+            // (a fall that is spray before it lands throws more of it, and further)
+            falls.push(foot.drop >= 150 ? 110 : Math.min(40, foot.drop), foot.width);
         }
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -901,6 +902,7 @@ void main() {
         const state = game && game.streamState;
         if (!state) return;
         for (const mesh of state.meshes.values()) mesh.geometry.dispose();
+        if (state.veils) Veil.clear(state);
         if (state.mist) state.mist.geometry.dispose();
         if (state.group.parent) state.group.parent.remove(state.group);
         game.streamState = null;
@@ -914,7 +916,7 @@ void main() {
             const runs = Streams.lateSummer(all);
             // (`beds`: a dry brook's bed too, where no tree or boulder stands)
             if (json.land) data.reshape(tile => Streams.channel(json.land, tile));
-            return { runs, tiles: Streams.byTile(runs), hash: Streams.hashOf(runs), feet: Streams.feet(runs), beds: { runs: all, hash: Streams.hashOf(all) } };
+            return { runs, tiles: Streams.byTile(runs), hash: Streams.hashOf(runs), feet: Streams.feet(runs), high: typeof Veil !== 'undefined' ? Veil.mark(Veil.find(runs)) : [], beds: { runs: all, hash: Streams.hashOf(all) } };
         } catch (error) {
             console.warn(`streams unavailable (${error.message}); the world has no running water`);
             return null;
@@ -953,6 +955,7 @@ void main() {
             state.meshes.delete(key);
         }
         for (const key of state.none) if (!env.tileMeshes.has(key)) state.none.delete(key);
+        if (state.high && state.high.length) Veil.frame(env, state);
         if (look.mist && state.feet.length && !state.mist) state.group.add(state.mist = Streams.mist(state.feet));
         Streams.step(game, state);
     }
@@ -989,6 +992,7 @@ void main() {
             const height = game.graphics && game.graphics.renderer ? game.graphics.renderer.domElement.height * (game.graphics.sharpness || 1) : 900;
             u.uStreamPixel.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, height);
         }
+        if (typeof Veil !== 'undefined') Veil.light(game);
         if (Streams.sharedMist) {
             const sun = game.directionalLight, sky = game.hemisphereLight || game.ambientLight, c = Streams.sharedMist.uniforms.uMist.value.setRGB(0, 0, 0);
             if (sun) c.add(Streams.tint(sun, 0.12));

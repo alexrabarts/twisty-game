@@ -884,6 +884,9 @@ if (uGround > 0.0) {
             q += (vec2(pieceNoise(q * 0.22), pieceNoise(q * 0.22 + 17.0)) - 0.5) * 1.6;
             q = vec2(q.x * 0.83 + q.y * 0.56, q.y * 0.83 - q.x * 0.56);
             float pix = max(length(groundDp[0]), length(groundDp[1])), wide = broken * (1.0 - smoothstep(0.12, 0.6, pix)), fineP = broken * (1.0 - smoothstep(0.03, 0.15, pix));
+            // (across a valley the pieces of a whole mountain wall are the scales of a lizard: there it has its streaks, LandShade sheer)
+            float wall = (1.0 - cutFace) * smoothstep(0.5, 0.64, 1.0 - up.y) * smoothstep(60.0, 200.0, groundDist);
+            wide *= 1.0 - wall; fineP *= 1.0 - wall;
             vec2 big = landPiece(q * vec2(0.3, 0.95)), small = landPiece(q * vec2(0.95, 2.9) + 5.0);
             float turnA = big.x * 6.2832, turnB = small.x * 6.2832, open = smoothstep(0.45, 0.75, pieceNoise(q * 0.5 + 9.0));
             groundBend += vec3(cos(turnA), 0.7 * sin(turnA * 3.0), sin(turnA)) * 0.5 * wide + vec3(cos(turnB), 0.7 * sin(turnB * 3.0), sin(turnB)) * 0.3 * fineP;
