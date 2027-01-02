@@ -48,7 +48,7 @@ describe('the moments', () => {
         }
     });
 
-    for (const id of ['gotthard-north', 'grimsel-furka', 'furka-hospental', 'guttannen-grimsel', 'susten-gadmen']) {
+    for (const id of ['gotthard-north', 'grimsel-furka', 'furka-hospental', 'guttannen-grimsel']) {
         test(`${id}: the shots run their time, the eye over the ground, and leave every rider where it stood`, () => {
             const { riders, group, moments } = set(id);
             const before = riders.map(pose), cams = run(moments);

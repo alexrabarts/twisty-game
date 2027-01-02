@@ -298,3 +298,104 @@ describe('the film of the Susten', () => {
         expect(all.riders.map(r => r.bike.rider.children.length)).toEqual(parts);
     });
 });
+
+describe('the film of Gadmen', () => {
+    const PLACE = 'susten-gadmen', ROWS = StopFilm.LIST[PLACE], [HAIRPIN, BEND] = [ROWS[2].land, ROWS[6].land];
+    // `lands`: whether the land of each place is there when it is asked for. The ride goes along +z past either
+    async function place(lands = () => true, mates = 3) {
+        const freed = [];
+        globalThis.BikeModels = { fine: async () => {
+            const bike = new THREE.Group(), lean = new THREE.Group();
+            lean.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.9, 2).translate(0, 0.45, 0), new THREE.MeshBasicMaterial()));
+            bike.add(lean);
+            bike.userData.free = () => freed.push('bike');
+            return bike;
+        } };
+        const route = { points: [], sample: (s, out = {}) => Object.assign(out, { x: s < 35000 ? HAIRPIN[0] : BEND[0], y: 0, z: (s < 35000 ? HAIRPIN[1] + s - 32170 : BEND[1] + s - 39670), heading: 0, width: 8 }) };
+        const all = set({ config: { id: PLACE }, streamer: { alsoReady: (r, at) => lands(at) }, route, group: new THREE.Group() }), sites = [WorldSights.SITES.hairpinRim];
+        all.game.sights = { sites, groups: sites.map((site) => {
+            const group = new THREE.Group();
+            for (const [node] of site.pieces) { const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 2); mesh.name = `sight:${node}`; group.add(mesh); }
+            return group;
+        }) };
+        all.riders.length = mates + 1;
+        all.scene.allParkedS = parkedAt(mates);
+        all.freed = freed;
+        all.film = StopFilm.begin(all.scene, all.env, all.game);
+        await Promise.resolve();
+        await Promise.resolve();
+        delete globalThis.BikeModels;
+        return all;
+    }
+    const state = ({ game, riders }) => ({
+        sight: game.sights.groups.map(g => g.children.map(m => [m.name, ...m.instanceMatrix.array].join()).sort()),
+        bikes: riders.map(r => [r.bike.group.position.x, r.bike.group.position.z, r.bike.group.rotation.y, r.bike.rider.visible])
+    });
+
+    test('its shots come in order, two places away from the stop among them', async () => {
+        const all = await place(), seen = [], missed = [];
+        play(all, 32, (cam) => {
+            const { film } = all, { row } = film, at = film.list.indexOf(row);
+            if (seen.at(-1) !== at) seen.push(at);
+            if (film.missed) missed.push(row.kind);
+            expect([cam.eye.x, cam.eye.y, cam.eye.z, cam.yaw, cam.pitch].every(Number.isFinite)).toBe(true);
+            expect(Math.hypot(cam.eye.x - (row.land || [0, 0])[0], cam.eye.z - (row.land || [0, 0])[1])).toBeLessThan(row.kind === 'drone' ? 200 : 90);
+            expect(!!film.there).toBe(!!row.land);
+        });
+        expect(missed).toEqual([]);
+        expect(seen).toEqual(ROWS.map((row, k) => k));
+        expect(ROWS.map(row => row.kind)).toEqual(['road', 'bay', 'drone', 'rest', 'rest', 'watch', 'pass', 'hold']);
+        expect(all.heard.filter(n => n === 'church').length).toBe(2);
+    });
+
+    test('the second place is asked for once the first stands, and neither after the camera has left it', async () => {
+        let first = false;
+        const all = await place(at => at.x !== HAIRPIN[0] || first), hairpin = { x: HAIRPIN[0], z: HAIRPIN[1] }, bend = { x: BEND[0], z: BEND[1] };
+        expect(all.film.land).toEqual(hairpin);
+        first = true;
+        expect(all.film.land).toEqual({ ...hairpin, next: bend });
+        play(all, 32, () => {
+            const { kind } = all.film.row;
+            if (kind === 'pass') expect(all.film.land).toEqual(bend);
+            if (kind === 'hold') expect(all.film.land).toBe(null);
+        });
+    });
+
+    test('a place whose land is not there is left out, and the other one is shown', async () => {
+        for (const late of [HAIRPIN, BEND]) {
+            const all = await place(at => at.x !== late[0]), before = state(all).sight, shown = new Set();
+            play(all, 32, () => { if (!all.film.missed) shown.add(all.film.list.indexOf(all.film.row)); });
+            expect([...shown]).toEqual([...ROWS.keys()].filter(k => `${ROWS[k].land}` !== `${late}`));
+            expect(state(all).sight).toEqual(before);
+        }
+    });
+
+    test('alone the player rides through both places', async () => {
+        const all = await place(undefined, 0), shown = new Set();
+        play(all, 32, () => { if (!all.film.missed) shown.add(all.film.list.indexOf(all.film.row)); });
+        expect([...shown]).toEqual([...ROWS.keys()]);
+    });
+
+    test('the two bikes of the walled bend ride on from frame to frame, the second behind the first', async () => {
+        const all = await place(), z = [];
+        play(all, 32, () => { if (all.film.row.kind === 'pass') z.push(all.riders.slice(0, 2).map(r => r.bike.group.position.z)); });
+        expect(z.length).toBeGreaterThan(60);
+        for (let k = 1; k < z.length; k++) expect(z[k][0]).toBeGreaterThan(z[k - 1][0]);
+        for (const [a, b] of z) expect(a - b).toBeCloseTo(8, 3);
+    });
+
+    for (const [i, row] of ROWS.entries()) test(`a skip in shot ${i + 1}, ${row.kind}, puts the bikes, the people and the sight back`, async () => {
+        const all = await place(), before = state(all), rode = [];
+        play(all, ROWS.slice(0, i).reduce((n, r) => n + r.s, 0) + 1.2);
+        expect(all.film.list.indexOf(all.film.row)).toBe(i);
+        rode.push(all.riders[0].bike.group.position.x);
+        if (['drone', 'pass'].includes(row.kind)) expect(rode[0]).toBeLessThan(-10000);
+        all.film.end();
+        expect([all.film.held, all.film.land, all.film.there, all.riders.some(r => r.waits)]).toEqual([true, null, null, false]);
+        const after = state(all);
+        expect(after.sight).toEqual(before.sight);
+        expect(after.bikes).toEqual(before.bikes);
+        all.film.dispose();
+        expect(all.freed).toEqual(['bike']);
+    });
+});

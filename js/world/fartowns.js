@@ -179,7 +179,7 @@ if (wall.x < -50.0) gl_Position.z -= 6.0e-7 * gl_Position.w;`);
         this.choseAlso = also;
         const m = WorldData.TILE_M;
         if (!this.blocks.size) for (const [key, list] of this.tiles) { const [tx, tz] = key.split(',').map(Number); this.blocks.set(key, { key, tx, tz, list, land: null, mesh: null, d: 0 }); }
-        for (const block of this.blocks.values()) block.d = Math.min(...[eye, also].map(p => p ? Math.hypot((block.tx + 0.5) * m - p.x, (block.tz + 0.5) * m - p.z) : Infinity));
+        for (const block of this.blocks.values()) block.d = Math.min(...[eye, also, also && also.next].map(p => p ? Math.hypot((block.tx + 0.5) * m - p.x, (block.tz + 0.5) * m - p.z) : Infinity));
         const wanted = [];
         let room = FarTowns.TRIANGLES;
         for (const block of [...this.blocks.values()].filter(q => q.d <= FarTowns.REACH_M).sort((p, q) => p.d - q.d)) {

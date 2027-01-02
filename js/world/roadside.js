@@ -1317,6 +1317,7 @@ reflectedLight.indirectDiffuse *= uIndirect;
         if (slope > R.CRAG_UPRIGHT || tan < 0.2) return;
         // A crag is part of a hillside: on the short bank of a mound or a road's edge a few blocks are dumped rubble
         if (Math.hypot(at(x + 8, z) - at(x - 8, z), at(x, z + 8) - at(x, z - 8)) / 16 < R.CRAG_WIDE_TAN) return;
+        if (typeof Grove !== 'undefined' && env.data && Grove.wooded(env.data.groves, x, z)) return;
         // (the land's shape first: it rules out most places, and costs least to ask)
         if (!site(x, z, 0.25)) return;
         job.meshes.add(mesh);

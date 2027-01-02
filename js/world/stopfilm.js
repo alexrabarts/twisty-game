@@ -60,9 +60,24 @@ class StopFilm {
                 { kind: 'ruin', s: 3, hfov: 54, site: 'gunpit', land: [-400, -1530], eye: [0.6, -12.6, 1.75], to: [0.9, -10.9, 1.7], aim: [0, 8, 1.35], from: [-0.9, -1.2], walk: [-0.5, 2.4] },
                 { kind: 'lookout', s: 4, hfov: 58, site: 'outlook', land: [-400, -1530], eye: [2.4, 7.5, 1.45], to: [2.1, 6.2, 1.42], aim: [-4, -40, -4.4], stand: [0, 0] },
                 { kind: 'hold', s: Infinity }
+            ].map(Object.freeze)),
+            // Gadmen, where no photo was taken; then back up the pass to what the photos of four tours hold. The bend over the
+            // tunnels as the drone saw it, the black bike along its granite wall, the view from its saddle, someone who
+            // looks down the valley; and the walled bend 7 km on, two bikes one behind the other. Places at the wall are
+            // the sight's own, [x, z, up]; the air's are [x, height, z] of the world
+            'susten-gadmen': Object.freeze([
+                { kind: 'road', s: 3.5, hfov: 28, bell: true },
+                { kind: 'bay', s: 3.5, hfov: 52, still: 0.5 },
+                { kind: 'drone', s: 5, hfov: 54, land: StopFilm.HAIRPIN, eye: [-13400, 1997, -11135], to: [-13490, 1957.5, -11182], aim: [-13560, 1925, -11250], glance: [-13541, 1943, -11219], from: 32138, mps: 13, gapM: 13 },
+                { kind: 'rest', s: 3.5, hfov: 50, land: StopFilm.HAIRPIN, site: 'hairpinRim', bike: [0.1, -4.4, -1.02], eye: [0.25, 3.7, 1.02], to: [0.1, 3.1, 0.95], aim: [-0.05, 0, 0.72] },
+                { kind: 'rest', s: 3.5, hfov: 62, land: StopFilm.HAIRPIN, site: 'hairpinRim', bike: [0.1, -4.4, -1.02], eye: [-0.46, 0.12, 1.44], to: [-0.44, 0.1, 1.42], aim: [0.72, 0.02, 0.9], glance: [0.72, -0.3, 0.98] },
+                { kind: 'watch', s: 3.5, hfov: 52, land: StopFilm.HAIRPIN, site: 'hairpinRim', stand: [-5.1, 0.6], toward: [-60, -6], eye: [0.7, -3.7, 1.6] },
+                { kind: 'pass', s: 4, hfov: 64, land: [-15993, -12233], eye: [-15993, 1.45, -12233], bearing: 252, from: 39659, mps: 8.5, gapM: 8 },
+                { kind: 'hold', s: Infinity }
             ].map(Object.freeze))
         });
     }
+    static get HAIRPIN() { return StopFilm.hairpin || (StopFilm.hairpin = Object.freeze([-13545, -11222])); }
 
     static get RULE() {
         return StopFilm.rule || (StopFilm.rule = Object.freeze({
@@ -84,7 +99,7 @@ class StopFilm {
             // No rider but the one in the shot nearer than this to the line from the lens to it
             clearM: 0.7,
             // A place the film goes back to is ready once its land stands this far round it (m)
-            landM: 130
+            landM: 130, passM: 2.4
         }));
     }
 
@@ -110,8 +125,10 @@ class StopFilm {
         this.last = null;
         this.me = scene.riders[scene.playerIndex];
         // The film gets the player off its bike in a shot of its own (StopScene.stand waits for it)
-        this.me.waits = true;
+        this.me.waits = list.some(row => row.kind === 'visor' || row.kind === 'church');
         this.over = false;
+        // (the bike that is looked at from close to: its file comes while the group rides in)
+        if (list.some(row => row.kind === 'rest') && typeof BikeModels !== 'undefined' && BikeModels.fine) BikeModels.fine(StopFilm.BLACK).then((fine) => { if (this.gone) fine.userData.free(); else this.black = fine; }).catch(error => console.warn('stop film: the black bike did not load', error));
     }
 
     get row() { return this.list[this.k] || null; }
@@ -148,7 +165,7 @@ class StopFilm {
         if (kind === 'engine') return parked - R.stopS;
         if (kind === 'window' || kind === 'yard') return this.whenLeft(leftM);
         if (kind === 'visor' || kind === 'church') return parked + R.offS;
-        if (['rail', 'valley', 'chat', 'beers', 'ruin', 'lookout', 'thistles', 'thumbs', 'overlook', 'hold'].includes(kind)) return scene.allParkedS + StopScene.GET_OFF_S + 0.05;
+        if (['rail', 'valley', 'chat', 'beers', 'ruin', 'lookout', 'thistles', 'thumbs', 'overlook', 'drone', 'rest', 'watch', 'pass', 'hold'].includes(kind)) return scene.allParkedS + StopScene.GET_OFF_S + 0.05;
         return 0;
     }
 
@@ -179,21 +196,46 @@ class StopFilm {
     // the film's first frame (Game's stop scene, WorldStreamer.also). Null once the last of them is over
     get land() {
         if (this.over) return null;
-        const row = this.list.find((q, k) => k >= Math.max(0, this.k) && q.land);
-        if (!row) return null;
-        const at = this.lands || (this.lands = new Map());
-        if (!at.has(row.land)) at.set(row.land, { x: row.land[0], z: row.land[1] });
-        return at.get(row.land);
+        const [first, second] = this.places;
+        if (!first) return null;
+        // (a second place, `next`, is asked for once the first stands)
+        const next = second && this.standing(first) ? second : null, key = `${first}|${next}`, held = this.lands || (this.lands = new Map());
+        if (!held.has(key)) held.set(key, { x: first[0], z: first[1], ...(next ? { next: { x: next[0], z: next[1] } } : {}) });
+        return held.get(key);
+    }
+
+    // The places of this row and those to come, each once
+    get places() {
+        const list = [];
+        for (let k = Math.max(0, this.k); k < this.list.length; k++) { const { land } = this.list[k]; if (land && !list.some(p => p[0] === land[0] && p[1] === land[1])) list.push(land); }
+        return list;
+    }
+
+    // Whether a place has come to stand since the film began
+    standing(place) {
+        const up = this.up || (this.up = new Set()), key = `${place}`;
+        if (!up.has(key) && this.landed(place)) up.add(key);
+        return up.has(key);
     }
 
     // Where the camera cuts to and from there, once the land stands: the small growth is made round each of them before
     // the cut (Roadside.frame). Null before, and when the last of them is over
     get looks() {
-        if (!this.land || !(this.stands = this.stands || this.landed())) return null;
-        const { eye } = this.scene.hold;
+        if (!this.land) return null;
+        const up = this.places.filter(p => this.standing(p));
+        if (!up.length) return null;
+        const { eye } = this.scene.hold, key = up.join('|');
         // (the held view finds its place once all have parked)
-        if (this.eyes && Math.hypot(this.eyes.at(-1).x - eye.x, this.eyes.at(-1).z - eye.z) < 1) return this.eyes;
-        return (this.eyes = [...this.list.filter(row => row.land).map(row => row.site ? this.spot(WorldSights.SITES[row.site], row.eye) : this.layby(...row.eye)), { x: eye.x, z: eye.z }]);
+        if (this.eyes && this.eyesOf === key && Math.hypot(this.eyes.at(-1).x - eye.x, this.eyes.at(-1).z - eye.z) < 1) return this.eyes;
+        this.eyesOf = key;
+        return (this.eyes = [...this.list.filter(row => row.land && up.includes(row.land)).map(row => this.eyeOf(row)).filter(Boolean), { x: eye.x, z: eye.z }]);
+    }
+
+    // Where a row's camera stands on the ground of a place away from the stop; null for one in the air
+    eyeOf(row) {
+        if (row.kind === 'drone') return null;
+        if (row.kind === 'pass') return { x: row.eye[0], z: row.eye[2] };
+        return row.site ? this.spot(WorldSights.SITES[row.site], row.bike || row.stand ? [...(row.bike || row.stand).slice(0, 2), 0] : row.eye) : this.layby(...row.eye);
     }
 
     // The place the camera is at now, where that is not the stop: what the sun's shadows and the far trees are read from
@@ -204,9 +246,9 @@ class StopFilm {
     }
 
     // Whether the land of a row's place is built: a slow line or a small device has the film without it
-    landed() {
+    landed(place = this.row.land) {
         const { streamer } = this.env;
-        return !!streamer && !!streamer.alsoReady && streamer.alsoReady(StopFilm.RULE.landM);
+        return !!streamer && !!streamer.alsoReady && streamer.alsoReady(StopFilm.RULE.landM, { x: place[0], z: place[1] });
     }
 
     // ---- the camera ----
@@ -266,7 +308,9 @@ class StopFilm {
         this.end();
         for (const part of this.parts) { if (part.parent) part.parent.remove(part); part.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); }
         this.parts = [];
-        for (const { lens, material } of this.lamps || []) { lens.material.dispose(); lens.material = material; }
+        this.gone = true;
+        if (this.black) { const { kit, free } = this.black.userData; if (kit) kit.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); free(); this.black = null; }
+        for (const { lens, material, dark } of this.lamps || []) { (dark || lens.material).dispose(); lens.material = material; }
         this.lamps = null;
         for (const r of this.scene.riders) { const group = this.groupOf(r); if (group) group.rotation.x = 0; }
     }
@@ -281,7 +325,7 @@ class StopFilm {
         return { x: at.x, y: on.y, z: at.z, h: at.heading, m: at.m };
     }
 
-    get player() { return this.riderAt(this.scene.playerIndex, this.scene.rideT); }
+    get player() { return this.riding ? this.riding.lead : this.riderAt(this.scene.playerIndex, this.scene.rideT); }
 
     // The player's bay, on the ground
     bayPlace() { const { slot } = this.me; return { x: slot.x, y: this.riderAt(this.scene.playerIndex, this.scene.playerParkedS).y, z: slot.z, h: slot.heading }; }
@@ -362,17 +406,34 @@ class StopFilm {
     }
 
     // Knee height by the parking bay, turning with the player as it rolls in
-    bay(row) { return this.byBay(row, [[3.6, 4.6, 0.95], [3.6, -4.6, 0.95], [5, 2.6, 0.95], [5, -2.6, 0.95], [2.6, 3.4, 0.95], [2.6, -3.4, 0.95], [3.4, 1.6, 0.95], [3.4, -1.6, 0.95], [0.5, 4.6, 0.95], [0.5, -4.6, 0.95], [-2, 4.4, 0.95], [-2, -4.4, 0.95], [-2, 6, 1.1], [-2, -6, 1.1]], () => { const p = this.player; return StopFilm.at(p, [0, 0, 0.92]); }, 0.5); }
+    // (`still`: as low as that and not moving, and no nearer to those who come after than they may pass it)
+    bay(row) {
+        const eyes = [[3.6, 4.6, 0.95], [3.6, -4.6, 0.95], [5, 2.6, 0.95], [5, -2.6, 0.95], [2.6, 3.4, 0.95], [2.6, -3.4, 0.95], [3.4, 1.6, 0.95], [3.4, -1.6, 0.95], [0.5, 4.6, 0.95], [0.5, -4.6, 0.95], [-2, 4.4, 0.95], [-2, -4.4, 0.95], [-2, 6, 1.1], [-2, -6, 1.1]];
+        return this.byBay(row, row.still ? eyes.map(([a, b]) => [a, b, row.still]) : eyes, () => { const p = this.player; return StopFilm.at(p, [0, 0, 0.92]); }, row.still ? 0 : 0.5);
+    }
 
     // The engine close to, as the bike stops, the stand goes down and it is switched off
     engine(row) {
         return this.byBay(row, [[0.95, 1.75, 0.5], [0.95, -1.75, 0.5], [1.5, 1.3, 0.55], [1.5, -1.3, 0.55], [1.9, 0.8, 0.6], [1.9, -0.8, 0.6], [2, 0.35, 0.7], [2, -0.35, 0.7]], () => StopFilm.at(this.player, [0.1, 0, 0.45]), 0);
     }
 
+    // How near to a place a rider who is still on the way comes in the next `s` seconds, m (one that has parked is in the
+    // picture or not by `sees`)
+    passes(eye, s) {
+        const { scene } = this;
+        let least = Infinity;
+        for (let k = 0; k < scene.riders.length; k++) {
+            if (k === scene.playerIndex) continue;
+            for (let t = 0; t <= s && scene.rideT + t < scene.riders[k].parkedAt; t += 0.25) { const p = this.riderAt(k, scene.rideT + t); if (p) least = Math.min(least, Math.hypot(p.x - eye.x, p.z - eye.z)); }
+        }
+        return least;
+    }
+
     byBay(row, eyes, look, slide) {
         const bay = this.bayPlace(), { scene } = this, half = scene.rideT + row.s / 2;
         const p = this.riderAt(scene.playerIndex, half);
-        const spot = eyes.find(e => this.paved(StopFilm.at(bay, e)) && this.sees(StopFilm.at(bay, e), { ...p, y: p.y + 0.9 }, half) && this.sees(StopFilm.at(bay, e), { ...p, y: p.y + 0.9 }, scene.rideT + row.s));
+        const apart = e => !row.still || this.passes(StopFilm.at(bay, e), row.s) > StopFilm.RULE.passM;
+        const spot = eyes.find(e => apart(e) && this.paved(StopFilm.at(bay, e)) && this.sees(StopFilm.at(bay, e), { ...p, y: p.y + 0.9 }, half) && this.sees(StopFilm.at(bay, e), { ...p, y: p.y + 0.9 }, scene.rideT + row.s));
         if (!spot) return null;
         return { at: (t, share) => this.aim(StopFilm.at(bay, [spot[0] - slide * (share - 0.5), spot[1], spot[2]]), look(), row.hfov) };
     }
@@ -903,6 +964,135 @@ class StopFilm {
         };
     }
 
+    // ---- the hairpin over the tunnels, and the walled bend ----
+
+    // The group rides on elsewhere for a shot: the player at the ride's `from` and the others `gapM` behind one another, at
+    // `mps`, each leaning as its pace asks. `put` each frame, `back` at the cut
+    convoy({ from, mps, gapM }, most = Infinity) {
+        const { scene, me, env } = this, { route } = env, list = [me, ...scene.riders.filter(r => r !== me)].slice(0, most), at = {}, a = {}, b = {};
+        const kept = list.map((r) => {
+            const group = this.groupOf(r), was = [group.position.clone(), group.rotation.clone(), r.stood];
+            // (`waits`: the scene would stand it beside its bike again on the next frame)
+            r.waits = true;
+            StopScene.seat(r);
+            r.stood = false;
+            if (r.stand) r.stand.visible = false;
+            return was;
+        });
+        this.lit(true);
+        const put = (t) => {
+            list.forEach((r, k) => {
+                const s = from + mps * t - gapM * k, { bike } = r, group = this.groupOf(r);
+                route.sample(s, at);
+                route.sample(s - 5, a);
+                route.sample(s + 5, b);
+                const side = -Math.min(2.1, at.width / 4), x = at.x + Math.cos(at.heading) * side, z = at.z - Math.sin(at.heading) * side;
+                const lean = Math.max(-0.6, Math.min(0.6, -Math.atan(mps * mps * EndShot.turn(a.heading, b.heading) / 10 / 9.81)));
+                group.position.set(x, at.y, z);
+                group.rotation.set(0, at.heading, 0);
+                this.seatOn(r);
+                group.rotation.z = lean;
+                for (const limbs of [bike.legs, bike.arms]) if (limbs) for (const q of [-1, 1]) if (limbs[q] && limbs[q].rest) limbs[q].rest();
+                for (const wheel of [bike.rearWheel, bike.frontWheel]) if (wheel && wheel.rotation) wheel.rotation.x = (s / 0.3) % (2 * Math.PI);
+                group.updateMatrixWorld(true);
+                if (!k) this.riding = { speed: mps, lead: { x, y: at.y, z, h: at.heading, m: 0 } };
+            });
+        };
+        put(0);
+        return {
+            put,
+            back: () => {
+                this.riding = null;
+                this.lit(false);
+                list.forEach((r, k) => {
+                    const group = this.groupOf(r), [place, turn, stood] = kept[k];
+                    group.position.copy(place);
+                    group.rotation.copy(turn);
+                    group.updateMatrixWorld(true);
+                    if (r.stand) r.stand.visible = true;
+                    r.waits = false;
+                    if (stood) r.stood = StopScene.stand(r, (x, z) => env.ground.groundY(x, z, null));
+                });
+            }
+        };
+    }
+
+    // From high over the tunnels down toward the hairpin, as the drone flew it: the group comes out and rides round
+    drone(row) {
+        if (!this.me.stood || !this.landed()) return null;
+        const [from, to, aim, glance] = [row.eye, row.to, row.aim, row.glance].map(([x, y, z]) => ({ x, y, z })), group = this.convoy(row);
+        return {
+            at: (t, share) => {
+                group.put(t);
+                const k = 0.35 * share + 0.65 * Moments.ease(share);
+                return { ...Moments.aim(StopFilm.between(from, to, k), StopFilm.between(aim, glance, k), row.hfov, this.scene.aspect) };
+            },
+            end: () => group.back()
+        };
+    }
+
+    // What stands at a sight goes out of the picture but for what `keep` says. Returns what puts it back
+    clearSite(site, keep) {
+        const group = this.sight(site), gone = group.children.filter(m => !keep(m));
+        for (const mesh of gone) group.remove(mesh);
+        return () => { for (const mesh of gone) group.add(mesh); };
+    }
+
+    // The black bike of the photos along the granite wall, alone, its luggage under a net and a stripe on its tank: from
+    // beside it, or over its tank from the saddle. Eyes are the bike's own, [ahead, left, up]
+    rest(row) {
+        const site = WorldSights.SITES[row.site], group = this.landed() ? this.sight(site) : null, mesh = this.black;
+        if (!group || !mesh) return null;
+        const show = this.clearSite(site, () => false), [x, z, turn] = row.bike, h = site.yaw + turn, place = { ...this.spot(site, [x, z, 0]), h }, half = 0.68;
+        const front = StopFilm.at(place, [half, 0, 0]), rear = StopFilm.at(place, [-half, 0, 0]), dy = this.groundY(front.x, front.z) - this.groundY(rear.x, rear.z);
+        const UP = typeof StopArea !== 'undefined' ? StopArea.UP_M : 0.03;
+        mesh.position.set(place.x, place.y + UP, place.z).sub(group.position);
+        mesh.rotation.set(Number.isFinite(dy) ? -Math.atan2(dy, 2 * half) : 0, h, 0, 'YXZ');
+        group.add(mesh);
+        mesh.updateMatrixWorld(true);
+        if (!mesh.userData.kit) { const [lean] = mesh.children; lean.add(mesh.userData.kit = FilmProps.tourKit(lean)); }
+        const [from, to, aim, glance] = [row.eye, row.to, row.aim, row.glance || row.aim].map(p => StopFilm.at(place, p));
+        for (const s of [0.5, 1.2, 2.3, 2.9]) (this.ticks = this.ticks || []).push(this.scene.rideT + s);
+        return {
+            at: (t, share) => {
+                const k = Moments.ease(share);
+                return this.aim(StopFilm.between(from, to, k), StopFilm.between(aim, glance, k), row.hfov);
+            },
+            end: () => {
+                group.remove(mesh);
+                show();
+            }
+        };
+    }
+    static get BLACK() { return 'bike02_speed_triple'; }
+
+    // Behind someone at the wall, at the height of their eyes: the valley they look down
+    watch(row) {
+        const site = WorldSights.SITES[row.site], group = this.landed() ? this.sight(site) : null, parts = group ? group.children.filter(m => m.name === 'sight:looker') : [];
+        if (!parts.length) return null;
+        const show = this.clearSite(site, m => parts.includes(m)), [x, z] = row.stand, [tx, tz] = row.toward, stand = this.spot(site, [x, z, 0]), to = WorldSights.at(site, tx, tz), h = Math.atan2(to.x - stand.x, to.z - stand.z);
+        const kept = parts.map((m) => { const was = new THREE.Matrix4(); m.getMatrixAt(0, was); return was; });
+        // (the figures face -z)
+        const now = new THREE.Matrix4().makeRotationY(h + Math.PI).setPosition(stand.x - group.position.x, stand.y + (typeof StopArea !== 'undefined' ? StopArea.UP_M : 0) - group.position.y, stand.z - group.position.z);
+        for (const m of parts) { m.setMatrixAt(0, now); m.instanceMatrix.needsUpdate = true; }
+        const [aside, back, up] = row.eye, eye = StopFilm.at({ ...stand, h }, [back, aside, up]), at = StopFilm.at({ ...stand, h }, [3, 0.1, 1.05]);
+        return {
+            // (held in a hand: never quite still)
+            at: t => this.aim({ ...eye, x: eye.x + 0.006 * Math.sin(t * 1.9), y: eye.y + 0.008 * Math.sin(t * 2.7) }, at, row.hfov),
+            end: () => { parts.forEach((m, k) => { m.setMatrixAt(0, kept[k]); m.instanceMatrix.needsUpdate = true; }); show(); }
+        };
+    }
+
+    // From the yard inside the walled bend: two bikes lean round it, one behind the other, and go off to the left
+    pass(row) {
+        if (!this.me.stood || !this.landed()) return null;
+        const [x, up, z] = row.eye, y = this.groundY(x, z), a = row.bearing * Math.PI / 180, group = this.convoy(row, 2), eye = { x, y: y + up, z };
+        return {
+            at: (t) => { group.put(t); return this.aim({ ...eye }, { x: x + 20 * Math.sin(a), y: eye.y + 0.7, z: z - 20 * Math.cos(a) }, row.hfov); },
+            end: () => group.back()
+        };
+    }
+
     // The composed view, still (StopScene.hold)
     hold() {
         const { scene } = this;
@@ -968,6 +1158,9 @@ class StopFilm {
         });
     }
 
+    // The headlight again for a shot that rides on, and off after it
+    lit(on) { for (const lamp of this.lamps || []) { if (!lamp.dark) lamp.dark = lamp.lens.material; lamp.lens.material = on ? lamp.material : lamp.dark; } }
+
     // Each bike's side stand, down once it has stopped: the models carry theirs folded
     stepStand(dt) {
         const { scene } = this, R = StopFilm.RULE;
@@ -984,12 +1177,14 @@ class StopFilm {
             if (k === scene.playerIndex && u >= 1) this.once('stand', () => this.sound('stand'));
         });
         if (this.engineOff) this.once('hot', () => { this.lampOff(); this.ticks = this.me.bike.pedals ? [] : [0.5, 0.95, 1.7, 2.2, 3.1].map(s => this.scene.rideT + s); });
-        if (this.ticks && this.ticks.length && (this.held || this.row.kind !== 'engine' && this.row.kind !== 'visor' && this.row.kind !== 'church')) this.ticks.length = 0;
+        if (this.ticks && this.ticks.length && (this.held || this.row.kind !== 'engine' && this.row.kind !== 'visor' && this.row.kind !== 'church' && this.row.kind !== 'rest')) this.ticks.length = 0;
         while (this.ticks && this.ticks.length && scene.rideT >= this.ticks[0]) { this.ticks.shift(); this.sound('tick'); }
         // The air once the last engine is off, and the cows far down the valley
-        const open = this.row && { rail: 0.5, chat: 0.5, beers: 0.5, ruin: 1, lookout: 1, valley: 1, hold: 1 }[this.row.kind];
+        const open = this.row && { rail: 0.5, chat: 0.5, beers: 0.5, ruin: 1, lookout: 1, valley: 1, drone: 1, rest: 1, watch: 1, pass: 0.6, hold: 1 }[this.row.kind];
         this.breeze(open || (this.engineOff ? 0.3 : 0));
-        if (open === 1 && (this.row.kind === 'lookout' || this.list.some(row => row.kind === 'valley'))) {
+        // (`bell`: the church of the village, across the fields)
+        if (this.row && this.row.bell) for (const [k, at] of [0.4, 2].entries()) if (this.t >= at) this.once(`far${k}`, () => this.sound('church', 0.3));
+        if (open === 1 && (['lookout', 'rest', 'watch'].includes(this.row.kind) || this.list.some(row => row.kind === 'valley'))) {
             this.bell = (this.bell === undefined ? 0.5 : this.bell) - dt;
             if (this.bell <= 0) { this.beat = ((this.beat || 0) * 7 + 3) % 11; this.bell = 0.35 + 0.17 * this.beat; this.sound('bell', this.beat / 11); }
         }
@@ -1016,10 +1211,10 @@ class StopFilm {
         this.did.add(key);
         run();
     }
-    sound(name, own = 0.5) {
+    sound(name, own) {
         const sound = this.game.soundManager;
         if (!sound) return;
-        if (name === 'bell') { if (sound.playCowbell) sound.playCowbell(30, own); } else if (name.startsWith('flute')) { if (sound.playFlute) sound.playFlute(...{ 'flute-a': [0, 2], 'flute-b': [2, 6] }[name] || []); } else if (sound.playStopSound) sound.playStopSound(name);
+        if (name === 'bell') { if (sound.playCowbell) sound.playCowbell(30, own ?? 0.5); } else if (name.startsWith('flute')) { if (sound.playFlute) sound.playFlute(...{ 'flute-a': [0, 2], 'flute-b': [2, 6] }[name] || []); } else if (sound.playStopSound) sound.playStopSound(name, own ?? 1);
     }
     breeze(level) { const sound = this.game.soundManager; if (sound && sound.breeze && level !== this.air) { this.air = level; sound.breeze(level); } }
 

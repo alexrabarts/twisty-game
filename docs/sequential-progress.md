@@ -5708,3 +5708,13 @@ Asked for by the owner, of the lay-by on the Susten hairpin: "make all these par
 - Also found: any car that rolled backwards in a forward gear, as after a spin, was driven on faster and faster by its engine brake. The clutch is in now while the wheels turn against the gear. A car off its wheels lies on points of its own size.
 - A ride by car ends with the card on the line: no stop scene, no time kept, no leg opened.
 - Driven for 20 s by a simulated driver on five legs without a crash. Not measured: a controller, a phone, frame time; whole legs in each car.
+
+## The end of the leg to Gadmen told in eight shots (2027-01-02)
+
+- The storyboard was signed off by the owner. The group rides into Gadmen and its car park; then the hairpin over the tunnels from the air, a black bike along the granite wall, the view over its tank, someone who looks down the valley, two bikes round the walled bend 7 km on; then the held view. Shots 1, 2 and 8 and the group riding in shot 3 are made up; the rest follows photos.
+- Two places away from the stop are held at once. The land, the road, the trees and the sights of each stand before the camera cuts to it, and the second is asked for once the first stands (`StopFilm.land` with `next`, `WorldStreamer.chain`). A place that is not there in time is left out.
+- What is shown by distance (parked cars, signs, edge stones, walls) goes by the film's camera while it looks at such a place (`environment.there`), and changes at the cut without a fade.
+- The granite wall at the hairpin is low, rough and pale now, with weeds at its foot. The walled bend has its yard, a strip of grass, a mortared wall that is solid, woods on the slope and the few spruces against the sky. All of it is there on the ride too.
+- The bank above the hairpin was a field of bare blocks; the aerial picture shows it grown over, so it has bushes instead.
+- In WebGL the spruces at the bend are blunter than in WebGPU.
+- Tried with the group behind, ahead, far behind and absent, with a skip in every shot (test), and on a real ride. Not measured: frame time at the cuts, a phone. The sounds are not listened to.

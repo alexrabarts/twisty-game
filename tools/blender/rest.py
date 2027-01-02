@@ -1,6 +1,6 @@
 # People and things at a halt beside the road, the nodes of assets/places/rest.glb (js/world/sights.js places them). From
 # the owner's photos of the group's own halts, as postures only: plain figures, nobody's likeness.
-#   looker    in black, arms folded, looks out over the valley;  pale  in a white shirt, hands on hips
+#   looker    in black, a thumb in the pocket, looks out over the valley;  pale  in a white shirt, hands on hips
 #   phone     in a dark red shirt, looks down at a phone;  talker  in a dark shirt, one hand up while they talk
 #   percher   sits on a low wall (its top 0.44 m up, its middle at z = 0), turned to who stands before it
 #   kit_dark, kit_pale  a helmet, a jacket thrown down and a pair of gloves, on the ground
@@ -239,10 +239,10 @@ def nod(p, trunk, neck, turn=0.0):
 
 def looker():
     def pose(p):
-        legs(p, (0.17, 0.085, 0.03), (-0.15, 0.085, -0.02), (0.02, None, 0))
-        nod(p, 2, 6, 14)
-        arm(p, "l", (-0.07, 1.16, 0.2), (1, -0.9, 0), (-1, 0.15, -0.1))
-        arm(p, "r", (0.09, 1.12, 0.245), (-1, -0.9, 0), (1, 0.1, -0.1))
+        legs(p, (0.15, 0.085, 0.09), (-0.12, 0.085, -0.02), (-0.045, None, 0))
+        nod(p, 1, 5, 12)
+        arm(p, "l", (0.27, 0.87, 0.05), (0.5, 0, -1), (-0.1, -1, 0.15), curl=18)
+        arm(p, "r", (-0.235, 0.985, 0.03), (-1, 0, -0.7), (0.3, -0.85, 0.35), curl=26)
     return dressed("looker", SEED, MAN, dict(shirt=BLACK, trousers=scale(BLACK, 0.85), skin=hexc(0xA9785C), hair=hexc(0x3A2A20), shoes=hexc(0x17181A)), 0.72, pose)
 
 

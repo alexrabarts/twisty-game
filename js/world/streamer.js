@@ -31,6 +31,8 @@ class WorldStreamer {
     static get RIDE_TILE_M() { return 600; }
     // The land held round the second place, and how long after all of the bike's own it is built (metres of its order)
     static get ALSO_TILE_M() { return 420; }
+    // (and the ride's road within this of it: in detail, and at all)
+    static get ALSO_ROAD_M() { return [260, 700]; }
     static get ALSO_LATE_M() { return 900; }
     static get RIDE_BEHIND_M() { return 1000; }
     static get RIDE_AHEAD_M() { return 3000; }
@@ -201,7 +203,7 @@ class WorldStreamer {
             this.setOwner('ride', this.rideTiles(s));
         }
         this.setOwner('bike', this.tilesNear(bike.x, bike.z, WorldStreamer.BIKE_TILE_M));
-        if (this.also || this.owners.has('also')) this.setOwner('also', this.also ? this.tilesNear(this.also.x, this.also.z, WorldStreamer.ALSO_TILE_M) : new Set());
+        if (this.also || this.owners.has('also')) this.setOwner('also', new Set(WorldStreamer.chain(this.also).flatMap(p => [...this.tilesNear(p.x, p.z, WorldStreamer.ALSO_TILE_M)])));
         const viewKey = this.view ? `${Math.round(this.view.x)},${Math.round(this.view.z)},${this.view.yaw.toFixed(3)},${this.view.hfov},${Math.round(this.view.reachM)}` : null;
         if (viewKey !== this.viewKey) {
             this.viewKey = viewKey;
@@ -335,14 +337,17 @@ class WorldStreamer {
     // A tile's distance from the second place, and whether it is held for it
     toAlso(tx, tz) {
         const m = WorldData.TILE_M;
-        return this.also ? WorldStreamer.distanceToBox(this.also.x, this.also.z, [tx * m, tz * m, (tx + 1) * m, (tz + 1) * m]) : Infinity;
+        return Math.min(Infinity, ...WorldStreamer.chain(this.also).map(p => WorldStreamer.distanceToBox(p.x, p.z, [tx * m, tz * m, (tx + 1) * m, (tz + 1) * m])));
     }
+    // The places held beside the ride's: {x, z, next}, each the `next` of the one before it
+    static chain(also) { const list = []; for (let p = also; p; p = p.next) list.push(p); return list; }
     nearAlso(tx, tz) { return this.toAlso(tx, tz) <= WorldStreamer.ALSO_TILE_M; }
 
     // Whether the second place stands: the land within `radius` at its full detail, and nothing of it still to build
-    alsoReady(radius) {
+    // (`at`: that one place, else every one that is held)
+    alsoReady(radius, at = null) {
         if (!this.also) return false;
-        return [...this.tilesNear(this.also.x, this.also.z, radius)].every(key => (this.tiles.get(key) || {}).lod === 0 && !this.queued.has(`tile:${key}`) && !this.queued.has(`scenery:${key}`) && !(this.active && this.active.id.endsWith(`:${key}`)));
+        return (at ? [at] : WorldStreamer.chain(this.also)).every(p => this.sections.every(({ index, bbox }) => WorldStreamer.distanceToBox(p.x, p.z, bbox) > radius || ((this.roads.get(index) || {}).lod === 0 && !this.queued.has(`road:${index}`))) && [...this.tilesNear(p.x, p.z, radius)].every(key => (this.tiles.get(key) || {}).lod === 0 && !this.queued.has(`tile:${key}`) && !this.queued.has(`scenery:${key}`) && !(this.active && this.active.id.endsWith(`:${key}`))));
     }
 
     updateTiles(bike, time) {
@@ -466,13 +471,15 @@ class WorldStreamer {
             const d = WorldStreamer.distanceToBox(bike.x, bike.z, section.bbox);
             // (or in the held shot's view: setView)
             const seen = !!this.view && WorldStreamer.inView(this.view, section.bbox);
-            if (!inWindow && !seen && d > WorldStreamer.PLACE_M) continue;
-            if (d >= limits[1] && !inWindow && !seen) continue;
+            // (or about a place held beside the ride's: toAlso)
+            const other = this.also ? Math.min(...WorldStreamer.chain(this.also).map(p => WorldStreamer.distanceToBox(p.x, p.z, section.bbox))) : Infinity, held = other < WorldStreamer.ALSO_ROAD_M[1];
+            if (!inWindow && !seen && !held && d > WorldStreamer.PLACE_M) continue;
+            if (d >= limits[1] && !inWindow && !seen && !held) continue;
             // (the ride ahead first, by the metres to it along the ride; what is behind waits)
             const along = this.pace ? this.pace.along : 1, ahead = along > 0 ? section.s0 - s : s - section.s1;
             const passed = along > 0 ? section.s1 < s : section.s0 > s;
             const order = inWindow && !passed ? Math.max(0, ahead) * WorldStreamer.RIDE_FIRST : this.orderOf(d, (section.bbox[0] + section.bbox[2]) / 2, (section.bbox[1] + section.bbox[3]) / 2);
-            wanted.set(section.index, { lod: d < limits[0] ? 0 : 1, order });
+            wanted.set(section.index, { lod: d < limits[0] || other < WorldStreamer.ALSO_ROAD_M[0] ? 0 : 1, order: held && !inWindow ? Math.min(order, WorldStreamer.ALSO_LATE_M + other) : order });
         }
         for (const [index, want] of wanted) {
             const held = this.roads.get(index);

@@ -420,7 +420,8 @@ class WorldSights {
     update(position, also = null) {
         if (!position) return;
         this.sites.forEach((site, k) => {
-            const far = Math.min(Math.hypot(site.x - position.x, site.z - position.z), also ? Math.hypot(site.x - also.x, site.z - also.z) : Infinity);
+            let far = Math.hypot(site.x - position.x, site.z - position.z);
+            for (let p = also; p; p = p.next) far = Math.min(far, Math.hypot(site.x - p.x, site.z - p.z));
             const shown = mesh => (mesh.userData.small ? far < WorldSights.NEAR_M : !mesh.userData.level || (mesh.userData.level === 'far') === (far >= WorldSights.FAR_M));
             if (far < WorldSights.REACH_M && !this.groups[k]) {
                 this.groups[k] = this.build(site);

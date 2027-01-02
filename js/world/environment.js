@@ -508,7 +508,7 @@ class WorldEnvironment {
         // What makes each open place read as a stop (its props), solid to the bike as a house's walls are
         this.placeMesh = new PlaceMesh(this.places, this.route, this.stopAreas);
         this.group.add(this.placeMesh.group);
-        this.rimWorks = typeof RimWorks !== 'undefined' ? new RimWorks(this.stopAreas) : null;
+        this.rimWorks = typeof RimWorks !== 'undefined' ? new RimWorks(this.stopAreas, (x, z) => this.ground.groundY(x, z, null)) : null;
         if (this.rimWorks) this.group.add(this.rimWorks.group);
         this.scenery.props = this.placeMesh;
         // (the walls that hold the ways to the houses are solid from below: Scenery.edgeAt)
@@ -1247,6 +1247,8 @@ class WorldEnvironment {
             styles[i][sign > 0 ? 'mouthR' : 'mouthL'] = true;
             if (styles[i][sign > 0 ? 'right' : 'left'] === E.solid) styles[i][sign > 0 ? 'right' : 'left'] = E.open;
         }
+        // (`dashed`: the middle line of this stretch as the photos show it, where the rule of the bend would close it)
+        for (const { stop } of this.stopAreas || []) if (stop.dashed) points.forEach((p, i) => { if (p.s >= stop.dashed[0] && p.s <= stop.dashed[1]) styles[i].centre = RoadSurface.CENTRE.broken; });
         // (a trail is trodden earth with no line on it: RoadSurface's `roadWay`, and a plank bridge of its own)
         if (this.trail) points.forEach((p, i) => { if (p.trail) Object.assign(styles[i], { centre: RoadSurface.CENTRE.none, left: E.none, right: E.none, unlined: true, way: true, rut: this.trail.rutAt(p.s) }); });
         this.styles = styles;
@@ -1766,6 +1768,8 @@ class WorldEnvironment {
     // the physics (WorldGround.zoneAt) and the camera (cameraFaces). Kept for every row of the wall (wallKept)
     wallStoned(index, sign) {
         if (!this.scenery || !this.walledAt(index, sign)) return false;
+        // (or a wall of its own stands along its top: RimWorks.rubble)
+        if (typeof RimWorks !== 'undefined' && RimWorks.guards(this.stopAreas, this.route.points[index].s, sign)) return true;
         return this.wallKept('stonedRows', index, sign, () => {
             const span = this.scenery.wallSpan(index, sign), run = span ? this.scenery.wallRow(span) : null;
             return { value: !!run && Scenery.wallUsed(run.start, sign), a: span ? span.a : index, b: span ? span.b : index };
@@ -1780,6 +1784,7 @@ class WorldEnvironment {
     // the camera read it), kept (wallKept)
     wallRailed(index, sign) {
         if (!this.walledAt(index, sign)) return false;
+        if (typeof RimWorks !== 'undefined' && RimWorks.guards(this.stopAreas, this.route.points[index].s, sign)) return false;
         return this.wallKept('railedRows', index, sign, () => {
             const last = this.route.points.length - 2;
             let a = index, b = index;
@@ -4676,18 +4681,24 @@ class WorldEnvironment {
     // position: {x, z}; s: the ride progress; state: what the guide reads, see WorldGuide.update;
     // dtSec: the simulated time since the last update (0 for a call that is not a step of the ride)
     static get VERGE_SEEN_M() { return 160; }
+    // A film's camera further than this from where it was a frame ago is at another place
+    static get CUT_M() { return 60; }
     update(position, s, state = null, budgetMs = WorldStreamer.BUDGET_MS, dtSec = 0) {
         this.lastBike = position;
         const began = this.streamer.now();
         // A landmark is drawn within LANDMARK_REACH_M: beyond, it is a few pixels and costs the window its triangles
         if (this.landmarkGroup) for (const node of this.landmarkGroup.children) ModelFade.show(node, Math.hypot(node.position.x - position.x, node.position.z - position.z) < WorldEnvironment.LANDMARK_REACH_M);
-        if (this.roadworks) this.roadworks.update(position, Number.isFinite(dtSec) ? dtSec : 0);
-        if (this.placeMesh) this.placeMesh.update(position);
-        if (this.rimWorks) this.rimWorks.update(position);
-        if (this.carPark) this.carPark.update(position);
-        for (const mesh of this.verges || []) mesh.visible = [position, this.also].some(p => p && Math.hypot(mesh.position.x - p.x, mesh.position.z - p.z) < WorldEnvironment.VERGE_SEEN_M);
+        // (what a place holds is shown by how near it is: to the camera, while a film looks at another place than the bike's)
+        // `cut`: the picture has turned to such a place, or from it
+        const seen = this.there || position, was = this.wasSeen, cut = !!was && (!!this.there || was.there) && Math.hypot(seen.x - was.x, seen.z - was.z) > WorldEnvironment.CUT_M;
+        this.wasSeen = { x: seen.x, z: seen.z, there: !!this.there };
+        if (this.roadworks) this.roadworks.update(seen, Number.isFinite(dtSec) ? dtSec : 0);
+        if (this.placeMesh) this.placeMesh.update(seen);
+        if (this.rimWorks) this.rimWorks.update(seen);
+        if (this.carPark) this.carPark.update(seen, !!this.there, cut);
+        for (const mesh of this.verges || []) mesh.visible = [position, ...WorldStreamer.chain(this.also)].some(p => p && Math.hypot(mesh.position.x - p.x, mesh.position.z - p.z) < WorldEnvironment.VERGE_SEEN_M);
         if (this.trail && this.placeMesh) this.trail.update(position, budgetMs === Infinity);
-        if (this.roadSigns) this.roadSigns.update(position, false, Number.isFinite(dtSec) && dtSec > 0);
+        if (this.roadSigns) this.roadSigns.update(seen, false, Number.isFinite(dtSec) && dtSec > 0);
         // (a window built whole has its railway whole too: what the railway draws sets how far out the land keeps its
         // detail, RailWorld.payLand, and built by the wall clock a busy host held other land than an idle one)
         if (this.rail) this.rail.update(position, dtSec, budgetMs === Infinity ? Infinity : undefined);
@@ -4695,7 +4706,7 @@ class WorldEnvironment {
         if (Number.isFinite(dtSec) && dtSec > 0) this.streamClockMs += dtSec * 1000;
         // (the second place of a leg's film: its land is held, and its boulders and houses count as near)
         const also = this.also || null;
-        if (this.scenery.also !== also) { this.scenery.also = this.streamer.also = also; this.scenery.capsDirty = true; }
+        if (this.scenery.also !== also) { this.scenery.also = this.streamer.also = also; this.scenery.capsDirty = this.scenery.treesDirty = true; }
         this.streamer.update(position, s);
         if (this.placed) {
             this.placed = false;
@@ -4707,7 +4718,7 @@ class WorldEnvironment {
         if (this.scenery.capsDirty || key !== this.scenery.capsCell) this.streamer.enqueue('caps:window', this.capsOrder(budgetMs), () => this.scenery.rankCapsSteps(position, false));
         const choose = () => {
             if (this.town) this.town.update(position);
-            this.scenery.rankStones(position);
+            this.scenery.rankStones(seen);
             this.scenery.rankTrees(position);
         };
         // (a frame of a ride has one budget for all of it: what the railway, the paths and the choices took comes off the
