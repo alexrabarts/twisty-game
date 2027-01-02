@@ -340,6 +340,23 @@ const Wreck = (() => {
             return thing || null;
         }
 
+        // A car that slides into a bank steeper than its nose, its tail or its side clears stops against it and folds
+        // there; what clears it rides up (CrashPhysics.stopsAt)
+        bank(one, group) {
+            const pace = Math.hypot(one.vx, one.vz);
+            if (pace < 1) return;
+            const size = CrashPhysics.kindOf(one.kind), wx = one.vx / pace, wz = one.vz / pace, yaw = group.rotation.y, p = group.position;
+            const on = wx * Math.sin(yaw) + wz * Math.cos(yaw), aside = Math.sqrt(Math.max(0, 1 - on * on));
+            const reach = Math.min(size.length / 2 / Math.max(1e-3, Math.abs(on)), size.width / 2 / Math.max(1e-3, aside));
+            const x = p.x + wx * (reach - 0.4), z = p.z + wz * (reach - 0.4), a = this.ground(x, z), b = this.ground(x + wx * 0.8, z + wz * 0.8);
+            const slope = (b - a) / 0.8;
+            if (!(slope > CrashPhysics.stopsAt(one.kind, Math.abs(on) > 0.6 ? Math.sign(on) : 0))) return;
+            const hit = pace * Math.sin(Math.atan(slope));
+            one.vx *= -0.08; one.vz *= -0.08;
+            one.spin *= 0.5;
+            if (hit > 3 && one.other) this.dent(one, V(p.x + wx * reach, a + 0.45, p.z + wz * reach), V(-wx, 0, -wz), Math.min(0.4, (hit - 3) * 0.03), 4);
+        }
+
         // How the ground lies under a car: its height, and how far it goes down to the nose and up to the left (rad)
         tilt({ x, z }, yaw, kind) {
             const size = CrashPhysics.kindOf(kind), l = size.length * 0.32, w = size.width * 0.42, s = Math.sin(yaw), c = Math.cos(yaw), g = this.ground;
@@ -752,6 +769,7 @@ const Wreck = (() => {
             }
             one.spin *= Math.exp(-RULE.spinFade * dt);
             g.y += one.spin * dt;
+            if (one.kind !== 'bike') this.bank(one, group);
             const p = group.position, sx = Math.sin(from.yaw), cz = Math.cos(from.yaw);
             p.x += one.vx * dt; p.z += one.vz * dt;
             if (one.kind !== 'bike') {

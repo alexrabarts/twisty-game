@@ -5681,6 +5681,15 @@ Asked for by the owner, of the lay-by on the Susten hairpin: "make all these par
 - On the real road from km 0.9 of susten-gadmen a simulated driver with keys stays 1.2 m (root mean square) from the line with the help and 3.4 m in Track. In Track the step on a lifted foot is small on purpose: at 0.3 that driver spun off.
 - A catch in Track 0.4 s late is now a spin; the test asks for 0.3 s.
 
+## 2027-01-02: bridges, a drift on the throttle, stiffer springs, approach angles and a test track
+
+- The car was put back from the middle of bridges: the rule for water asked the land's zones of 8 m, which miss parts of a deck. A road where it is drawn is dry now, for the car and on foot. Driven by a simulated driver over 5.3 km of leg 1 without a stop; before, it stopped at km 5.05 in both lanes.
+- With the tail out and the hands off the wheel the throttle holds the slide. On a flat road from 40 to 86 km/h: about 21 degrees at 60 %, 32 at full throttle, straight again within a second off it. A key let up three times a second holds about 27 with the help on. Before, letting go of the wheel ended any slide within a second.
+- Springs about a fifth stiffer, dampers a tenth.
+- The nose, the tail and the belly of the car meet the ground. It drives up 10 degrees clean, scrapes up to about 25 and is stopped and dented from 30. Crashed traffic stops at a bank its own kind does not clear (`CrashPhysics.SLOPES`, measured off the models by `tools/car-angles.mjs`; the off-roader's are from memory). A bike that goes straight up with more than 5 m/s holds on up to about 54 degrees instead of 40.
+- `?world=airolo-lookout&debug&track` opens the test track.
+- Not measured: a controller, a phone, frame time.
+
 ## The feet of the bare rock arches stand on the land (2027-01-02)
 
 - `world-spikes` had counted one more open wall end on susten-gadmen since the bare rock mouths came (s 32 548, 9.72 m). It was a real hole: the arch ended at the road's height, and on the valley's side the land lies 1 to 3 m lower. Past the end of the road's wall one saw in under the tunnel's floor.

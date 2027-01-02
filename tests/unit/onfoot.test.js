@@ -138,4 +138,11 @@ describe('the water', () => {
         expect(OnFootSession.inWater(env, 100, 60)).toBe(false);
         expect(OnFootSession.inWater(env, 110, 60)).toBe(true);
     });
+
+    test('a deck the land does not know as road is dry where the road is drawn, and the water beside it is not', () => {
+        const over = { ...env, ground: { ...env.ground, kindAt: () => 'runoff' }, route: { project: (x, z) => ({ index: 4, lateral: x - 100, width: 7, distance: Math.abs(x - 100) }) } };
+        expect(OnFootSession.inWater(over, 100, 60)).toBe(false);
+        expect(OnFootSession.inWater(over, 103, 60)).toBe(false);
+        expect(OnFootSession.inWater(over, 106, 60)).toBe(true);
+    });
 });

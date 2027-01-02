@@ -4248,6 +4248,8 @@ class Game {
          this.vehicle.steerByStick = !!this.input.steersByStick;
          // (a car out in debug mode moves the bike's object by its own physics: js/world/drivecar.js)
          this.vehicle.squatInput = parked || this.finished ? 0 : squatInput;
+         // (`?debug&track`: straight to the car and its test track, once)
+         if (!this.drive && !this.trackOpened && this.vehicle.renderPosition && typeof TestTrack !== 'undefined' && TestTrack.wanted(window.location.search)) this.trackOpened = this.openDrive();
          if (this.drive) { if (!held) this.drive.step(deltaTime, { steer: told.steer, throttle: Math.max(0, told.throttle), brake: Math.max(0, told.brake), hand: told.wheelie ? 1 : 0 }); }
          else this.vehicle.update(deltaTime, told.steer, told.throttle, told.brake, told.wheelie);
          if (tested) {
@@ -5944,7 +5946,7 @@ class Game {
     // cursor
     mouseWanted() {
         return !!(this.vehicle && this.environment && !this.paused && !this.finished && !this.stopScene && !this.freeFly && !this.foot && !this.drone
-            && !this.worldConfirm && !Modals.top() && !(this.tuningPanel && this.tuningPanel.open));
+            && !(this.drive && this.drive.track) && !this.worldConfirm && !Modals.top() && !(this.tuningPanel && this.tuningPanel.open));
     }
 
     // The mouse's turn of the view, over the chase camera's own pose. A crash and a big jump have their own camera

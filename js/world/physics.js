@@ -127,6 +127,8 @@ const WorldPhysics = Object.freeze({
     landCrashS: 1,
     landSteepSlope: 0.85,  // rise over run, about 40 degrees: steeper than the 1:1.5 batter beside every road
     landSteepS: 0.25,
+    // A bike that goes straight up with more speed than this holds on to this much steeper (about 54 degrees)
+    landClimbMs: 5, landClimbSlope: 1.4,
     landProbeM: 1.5,
     // The land is rough: the drawn bike bobs and rocks, more with speed (the physics is untouched)
     landBumpM: 0.06,       // m at landCapSpeed and over
