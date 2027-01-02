@@ -98,6 +98,15 @@ describe('the Gotthard leg: every ride tube is lined, lit and fitted, and its fi
                 // Each segment of the ride's tube within the window is lined: its roof, both walls and both walkways
                 for (const t of tris.filter(x => x.road === 'ride' && x.mesh === 'tube-lining')) {
                     const c = t.corners[0];
+                    // (bare rock is one kind all round, and its own metres are its picture's: read from where it stands)
+                    if (c.kind === K.bare) {
+                        const mid = [0, 1, 2].map(j => (t.corners[0].p[j] + t.corners[1].p[j] + t.corners[2].p[j]) / 3);
+                        const loc = route.project(mid[0], mid[2], null, {}), up = mid[1] - loc.y, hand = loc.lateral < 0 ? 'l' : 'r';
+                        const part = up > 4 && Math.abs(loc.lateral) < 2 ? 'roof' : up < 0.5 && c.n[1] > 0.7 ? `walk${hand}` : up > 0.5 && up < 3 ? `wall${hand}` : null;
+                        const at = Math.floor(loc.s / 4), have = linedBy.get(at) || new Set();
+                        if (part) linedBy.set(at, have.add(part));
+                        continue;
+                    }
                     const seg = Math.floor((t.corners.reduce((m, q) => m + q.s, 0) / 3) / 4);
                     const kinds = linedBy.get(seg) || new Set();
                     const side = c.lat < 0 ? 'l' : 'r';

@@ -5639,3 +5639,15 @@ Asked for by the owner: the details of an aerial picture of the hairpin on the S
 - A checkpoint with no room for roadworks no longer draws its warning boards alone. Keeping works out of the Susten hairpin had left four groups of boards on the open road at km 3.7 of susten-gadmen.
 - `world-build-steps` keeps its two old Tremola failures.
 - Not measured: frame time.
+
+## 2027-01-02: scanned rock in the bare tunnels, and arches that join the mountain
+
+Asked for by the owner: the inside of the bare tunnels "needs more detail. it looks low-poly. PBR material?", and "should the upper side of that arch be a bit more filled in and join with the mountain?"
+
+- Inside and out the nineteen tunnels now have a scan of a real broken rock face (Poly Haven `rock_face_03`, CC0; 0.6 MB in two pictures, downloaded only on the five legs that have such tunnels). The walls are finer too: slabs, pieces and lumps with soft edges in place of flat facets.
+- The crown of each arch climbs into the slope beside it and falls away only toward the valley, as in the drone picture. Before, it fell on both sides and stood as a hump with a dip behind it.
+- Found on the way: a pale concrete slab at the foot of the mouths, a lump of rock on the grass beside two of them, and a floor that was drawn up to 0.22 m over the one the wheels ride on. All three are gone.
+- `world-tunnels` is green again on susten-gadmen and disentis-bunker; on goeschenen-susten only the old fault at e452 is left. `world-tube-lining` did not know bare rock and now checks it by where it stands.
+- A mouth has 5,024 triangles in the synthetic test, 1,256 before; its limit of 1,700 is now 5,100. The facets it held down were the fault that was reported.
+- Looked at on all nineteen tunnels from the road, and inside, in WebGPU and in part in WebGL.
+- Not measured: a phone.

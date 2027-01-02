@@ -452,8 +452,12 @@ A short tunnel high on a pass is bare rock from end to end, with no concrete por
 
 - the mouth (`build`): an uneven arch in a broken face, its crown rolled back into the hill, and past the arch the end of the spur as a wall down to the land (without it the crown hung over a falling slope as a wing);
 - the cutting beside the road before it (`cutting`);
-- the bore (`bore`, `TubeLining.KIND.bare`): facets that stand in from the tube's section, flush at the portal, never in over the lanes;
+- the bore (`bore`, `TubeLining.KIND.bare`): slabs, pieces and lumps that stand in from the tube's section, flush at the portal, never in over the lanes. Its floor rises 0.09 m to the wall, no more: the physics is flat there;
 - the hill over the tube where the 8 m grid lost it (`spur`, `hill`). What grows there stands on it (`over`).
+
+The crown runs on into the slope where the land beside the road goes up (`rises`, read 13 m past the wall) and falls away only toward the valley; its last metres are let down into the land (`letDown`). Where the land already stands over the spur the rock beside the arch is buried, or it lay on the grass as a lump of its own. No concrete floor lies before such a mouth (`RoadMesh.mouthFloor`, `earth`).
+
+Inside and out the rock has the pictures of one scanned broken face, `assets/rockface/broken-{normal,tone}.webp` (Poly Haven `rock_face_03`, CC0, 2.7 m to a tile; normal xy with roughness in blue, and tone with the scan's shading; packed by `tools/blender/broken_rock.py`). They are asked for with the first road of a leg that has such a tunnel (`RockMouth.loadScan`). The bore reads them in `TubeShade`, the mouth in `Roadside.rockMaterial` with `scan`, each at two sizes under a slow noise so the tile does not repeat. By day the bike's beam does not show in a bare mouth's first metres.
 
 ## The hairpin of the photos, and a hillside from the aerial picture
 

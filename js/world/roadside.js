@@ -741,7 +741,8 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
     // `crag`: a crag's block and not a loose stone. `reach`: the furthest the kind goes; `seen`: LEVELS; `whole`: the
     // reach of the level's crags, over which every stone goes from the land's look to its own
     // `hill`: a boulder out on the slopes (Scenery.boulderPart): one shape at every distance, and no sinking at a reach
-    rockMaterial({ reach, seen, whole }, crag = false, hill = false) {
+    // `scan`: the pictures of a real broken face, {tBrokenNormal, tBrokenTone}, in place of the drawn grain and its joints
+    rockMaterial({ reach, seen, whole }, crag = false, hill = false, scan = null) {
         const u = Roadside.uniforms;
         if (!u.tRockNormal.value) u.tRockNormal.value = Roadside.flat(128, 128, 255);
         if (!u.tRockGrain.value) u.tRockGrain.value = Roadside.flat(188, 188, 188);
@@ -749,10 +750,10 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
         const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
         material.name = crag ? 'roadside-crag' : hill ? 'hill-rock' : 'roadside-rock';
         if (crag) material.defines = { CRAG: 1 };
-        if (hill) material.defines = { HILL: 1 };
+        if (hill) material.defines = scan ? { HILL: 1, SCAN: 1 } : { HILL: 1 };
         material.extensions = { derivatives: true };
         material.onBeforeCompile = shader => {
-            Object.assign(shader.uniforms, { uRockReach, tRockNormal: u.tRockNormal, tRockGrain: u.tRockGrain, uRoadsideWet: u.uRoadsideWet, uRockTone: u.uRockTone, uIndirect: LandShade.uniforms.uIndirect, uLandFloor: LandShade.uniforms.uLandFloor });
+            Object.assign(shader.uniforms, { uRockReach, tRockNormal: scan ? scan.tBrokenNormal : u.tRockNormal, tRockGrain: scan ? scan.tBrokenTone : u.tRockGrain, uRoadsideWet: u.uRoadsideWet, uRockTone: u.uRockTone, uIndirect: LandShade.uniforms.uIndirect, uLandFloor: LandShade.uniforms.uLandFloor });
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', `#include <common>\n${hill ? '' : Roadside.TOWARD_GLSL}\nuniform vec3 uRockReach;\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying vec3 vRockLand;\nvarying float vRockFoot;\nvarying float vRockOwn;`)
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -831,7 +832,14 @@ float rockPix = length(fwidth(vRockPos));
 // (nearly one direction of the picture on each face: two of them mixed crossed its streaks into a hatch on the Furka's plates)
 vec3 rockW = pow(abs(rockN), vec3(14.0));
 rockW /= rockW.x + rockW.y + rockW.z;
+#ifdef SCAN
+// (more of two directions on a slanted face: the scan has no streaks to cross)
+rockW = pow(abs(rockN), vec3(6.0));
+rockW /= rockW.x + rockW.y + rockW.z;
+vec3 rockP = vRockPos * ${(1 / 2.7).toFixed(5)};
+#else
 vec3 rockP = vRockPos * 0.42;
+#endif
 // Far off a stone has the colour and the light of the land it stands in, and comes to its own as the eye nears: so it is
 // not there of a sudden
 float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, length(vViewPosition));
@@ -843,19 +851,33 @@ float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, lengt
     float grain = dot(rockW, vec3(texture2D(tRockGrain, rockP.zy).g, texture2D(tRockGrain, rockP.xz).g, texture2D(tRockGrain, rockP.xy).g));
     float close = dot(rockW, vec3(texture2D(tRockGrain, rockP.zy * 3.7).g, texture2D(tRockGrain, rockP.xz * 3.7).g, texture2D(tRockGrain, rockP.xy * 3.7).g));
     vec2 along = vec2(vRockPos.x + vRockPos.z * 0.6, vRockPos.y * 0.8 + vRockPos.z * 0.5);
+#ifdef SCAN
+    // (in the plane of the face itself: on a wide wall that looked along the slant above, the lichen was drawn out in streaks)
+    along = rockW.x > max(rockW.y, rockW.z) ? vRockPos.zy : rockW.y > rockW.z ? vRockPos.xz : vRockPos.xy;
+#endif
     float stain = rockNoise(along * 0.7), spots = rockNoise(along * 4.3) * 0.6 + rockNoise(along * 9.7) * 0.4;
     // (what is finer than a pixel far off goes to its mean, or it would sparkle)
     float sharp = 1.0 - smoothstep(45.0, 130.0, length(vViewPosition));
     spots = mix(0.5, spots, sharp);
     close = mix(0.74, close, sharp);
+#ifdef SCAN
+    // (the scan at its own size, and turned and twice as large under a slow noise, or its pale patch came round each 2.7 m)
+    vec3 rockR = vec3(0.47 * rockP.x + 0.31 * rockP.y, 0.47 * rockP.y - 0.31 * rockP.x, 0.56 * rockP.z + 0.3 * rockP.x);
+    vec3 broad = rockW.x * texture2D(tRockGrain, rockR.zy).rgb + rockW.y * texture2D(tRockGrain, rockR.xz).rgb + rockW.z * texture2D(tRockGrain, rockR.xy).rgb;
+    vec3 tight = rockW.x * texture2D(tRockGrain, rockP.zy).rgb + rockW.y * texture2D(tRockGrain, rockP.xz).rgb + rockW.z * texture2D(tRockGrain, rockP.xy).rgb;
+    vec3 stone = mix(tight, broad, smoothstep(0.35, 0.65, rockNoise(along * 0.45 + 31.0))) / 0.42;
+    stone = mix(stone * (0.14 + 0.07 * stain), stone * land * 0.24, 0.35);
+#else
     vec3 stone = mix(vec3(0.13, 0.127, 0.122), vec3(0.27, 0.262, 0.248), stain * 0.6 + 0.4 * grain);
     // (part of the land's own colour, so a face near and the same face far off are one)
     stone = mix(stone, land * 0.9, 0.3) * (0.42 + 0.66 * grain + 0.45 * (close - 0.5));
+#endif
     // (each block a tone of its own: of one tone, a far crag's faces ran together as a wall of tiles)
     stone *= uRockTone * (0.78 + 0.4 * vRockOwn);
     // The crystals of the granite, black mica in pale feldspar, close by
     // (each of the two sizes comes in over the distance at which it grows from one pixel to a few)
     float by = 1.0 - smoothstep(10.0, 42.0, length(vViewPosition)), finest = 1.0 - smoothstep(4.0, 24.0, length(vViewPosition));
+#ifndef SCAN
     if (by > 0.0) {
         vec2 g = rockW.x > max(rockW.y, rockW.z) ? vRockPos.zy : rockW.y > rockW.z ? vRockPos.xz : vRockPos.xy;
         stone *= 1.0 + by * (rockNoise(g * 21.0) - 0.5) * 0.5 + finest * (rockNoise(g * 57.0) - 0.5) * 0.7;
@@ -883,6 +905,7 @@ float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, lengt
             stone *= mix(1.0, 0.9 + 0.18 * fract(piece.x * 13.7), small) * (1.0 - (0.06 + 0.3 * open) * small * (1.0 - smoothstep(0.0, 0.09 + rockPix * 6.0, piece.y)));
         }
     }
+#endif
     // The land's light has little fill for a face that looks away from the sun, and beside a pale ledge it went near black:
     // the upright stone is lighter, the level a little darker
     stone *= mix(0.98, 0.78, smoothstep(0.05, 0.75, rockN.y));
@@ -910,6 +933,9 @@ float rockFar = 0.85 * smoothstep(uRockReach.z * 0.2, uRockReach.z * 0.65, lengt
     float fine = 1.0 - smoothstep(50.0, 140.0, length(vViewPosition));
     vec2 nx = texture2D(tRockNormal, rockP.zy).xy * 2.0 - 1.0, ny = texture2D(tRockNormal, rockP.xz).xy * 2.0 - 1.0, nz = texture2D(tRockNormal, rockP.xy).xy * 2.0 - 1.0;
     vec2 cx = texture2D(tRockNormal, rockP.zy * 3.7).xy * 2.0 - 1.0, cy = texture2D(tRockNormal, rockP.xz * 3.7).xy * 2.0 - 1.0, cz = texture2D(tRockNormal, rockP.xy * 3.7).xy * 2.0 - 1.0;
+#ifdef SCAN
+    cx *= 0.3; cy *= 0.3; cz *= 0.3;
+#endif
     nx += cx * 0.9 * fine; ny += cy * 0.9 * fine; nz += cz * 0.9 * fine;
     vec3 bend = rockW.x * vec3(0.0, nx.y, nx.x) + rockW.y * vec3(ny.x, 0.0, ny.y) + rockW.z * vec3(nz.x, nz.y, 0.0);
     // (a little toward the sky: the game's sun has no light thrown back from the land, and a lit corner stood pale as
@@ -921,9 +947,13 @@ reflectedLight.indirectDiffuse *= uIndirect;
 {
     float up = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * (0.8 + 0.2 * up));
+#ifdef SCAN
+    // (the sunlit road throws light up under the arch: in the sky's light alone its lip was a black band)
+    reflectedLight.indirectDiffuse *= 1.0 + 1.1 * smoothstep(0.1, 0.8, -up);
+#endif
 }`);
         };
-        material.customProgramCacheKey = () => `roadside-rock-9${crag ? 1 : hill ? 2 : 0}`;
+        material.customProgramCacheKey = () => `roadside-rock-11${crag ? 1 : hill ? (scan ? 3 : 2) : 0}`;
         return LandShade.haze(material);
     },
 

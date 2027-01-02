@@ -1021,7 +1021,7 @@ class RoadMesh {
                 const mouth = RockMouth.build({ ...at, groundAt, rim: run.style.rim, lines: RoadMesh.mouthLines(rows, inward > 0 ? from : to, -inward, (r, sign) => side(r, sign)) });
                 if (mouth) {
                     (out.rock || (out.rock = [])).push(mouth);
-                    RoadMesh.mouthFloor(out, rows, inward > 0 ? from : to, -inward, groundAt);
+                    RoadMesh.mouthFloor(out, rows, inward > 0 ? from : to, -inward, groundAt, true);
                     if (run.style.rim) { const start = StructureShade.begin(out); RockMouth.rim(out, at); StructureShade.end(out, start, 'portal', look, up); }
                     continue;
                 }
@@ -1207,8 +1207,9 @@ class RoadMesh {
     // beside the road (leg 4 s 22 522 and leg 3 s 3 200, at a gallery's portal: 571 and 162 pixels seen through).
     // Only where the land stood at or over the floor there (`groundAt`): where it falls away it was not cut. Where no
     // wing stands on the line (wings: the land no higher than the road) it is ground, `out.ground`, drawn as the land
-    // beside it: as concrete it lay in the meadow as a white strip (leg 6, 4.24 km)
-    static mouthFloor(out, rows, at, step, groundAt = null) {
+    // beside it: as concrete it lay in the meadow as a white strip (leg 6, 4.24 km). `earth`: a mouth of bare rock has no
+    // concrete before it either
+    static mouthFloor(out, rows, at, step, groundAt = null, earth = false) {
         if (!groundAt) return;
         const W = RoadMesh.TUBE_WALL_M, drop = 0.03;
         const ground = out.ground || (out.ground = { positions: [], shades: [] });
@@ -1231,7 +1232,7 @@ class RoadMesh {
                 const pa2 = at3(a, sign * oa), pb2 = at3(b, sign * ob);
                 const ga = groundAt(pa2[0], pa2[2]), gb = groundAt(pb2[0], pb2[2]);
                 if (!(Number.isFinite(ga) && ga > pa2[1] - 0.05) && !(Number.isFinite(gb) && gb > pb2[1] - 0.05)) continue;
-                up(ga > a.y + 0.05 || gb > b.y + 0.05 ? out : ground, at3(a, sign * ia), at3(a, sign * oa), at3(b, sign * ob), at3(b, sign * ib));
+                up(!earth && (ga > a.y + 0.05 || gb > b.y + 0.05) ? out : ground, at3(a, sign * ia), at3(a, sign * oa), at3(b, sign * ob), at3(b, sign * ib));
             }
         }
     }

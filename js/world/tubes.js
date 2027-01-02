@@ -162,9 +162,10 @@ class TubeLining {
 
     // One quad a b c d with its normal `n` (the side it is lit from: into the tube), wound so that side is its front.
     // `at(p, k)` gives each corner's attributes {s, h, lat, inM, u, v} (k 0 to 3), `kind` and `color` the piece's
-    // `n` may be four normals, one for each corner (a curved face lit smooth across its pieces), wound by their mean
+    // `n` may be four normals, one for each corner (a curved face lit smooth across its pieces), wound by their mean, and
+    // `color` four colours
     static quad(buf, a, b, c, d, n, kind, color, at, share) {
-        const each = Array.isArray(n[0]) ? n : null;
+        const each = Array.isArray(n[0]) ? n : null, own = Array.isArray(color[0]) ? color : null;
         if (each) n = [0, 1, 2].map(i => (each[0][i] + each[1][i] + each[2][i] + each[3][i]) / 4);
         const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
         const w = (uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2];
@@ -176,7 +177,8 @@ class TubeLining {
             buf.positions.push(p[0], p[1], p[2]);
             const nk = each ? each[k] : n;
             buf.normals.push(nk[0], nk[1], nk[2]);
-            buf.colors.push(color[0], color[1], color[2]);
+            const ck = own ? own[k] : color;
+            buf.colors.push(ck[0], ck[1], ck[2]);
             buf.tube.push(e.s, e.h, kind, share(e));
             buf.aux.push(e.ax, e.az, e.lat, e.inM);
             buf.local.push(e.u || 0, e.v || 0);
@@ -1033,7 +1035,7 @@ vec3 tubeGalleryFill(vec3 indirect, float share, float hold, float up, float tow
         material.userData.haze = true;
         const uniforms = TubeShade.uniforms;
         material.onBeforeCompile = (shader) => {
-            Object.assign(shader.uniforms, uniforms, { uLandFloor: LandShade.uniforms.uLandFloor });
+            Object.assign(shader.uniforms, uniforms, { uLandFloor: LandShade.uniforms.uLandFloor }, RockMouth.uniforms);
             shader.fragmentShader = TubeShade.splitLights(shader.fragmentShader);
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', `#include <common>
@@ -1063,6 +1065,8 @@ vTubeNormal = mat3(modelMatrix) * objectNormal;`);
                 .replace('#include <common>', `#include <common>
 uniform float uTubeDetail;
 uniform float uLandFloor;
+uniform sampler2D tBrokenNormal;
+uniform sampler2D tBrokenTone;
 varying vec4 vTube;
 varying vec4 vTubeAux;
 varying vec2 vTubeLocal;
@@ -1106,6 +1110,11 @@ float tubeRelief(float kind, vec2 p) {
 float tubeKind = floor(vTube.z + 0.5);
 // (bare rock is the rock of a tunnel's wall down to the road: no plinth, no marker lights)
 bool tubeBare = tubeKind == ${f(K.bare)};
+// The scan of broken rock at its own size, and turned and larger where a slow noise says, so no piece of it comes round
+// twice in the same company; ten tiles along are whole tiles of both (RockMouth.bore starts again there) (slopes measured out here: no derivative is taken in a branch)
+vec2 brokenP = vTubeLocal / ${f(RockMouth.SCAN.tileM)}, brokenQ = mat2(0.5, 0.3, -0.3, 0.5) * brokenP + 0.37;
+vec2 brokenPx = dFdx(brokenP), brokenPy = dFdy(brokenP), brokenQx = dFdx(brokenQ), brokenQy = dFdy(brokenQ);
+vec3 brokenRelief = vec3(0.0, 0.0, 0.75);
 if (tubeBare) tubeKind = ${f(K.rock)};
 float tubeS = vTube.x, tubeH = vTube.y;
 vec3 tubeEmit = vec3(0.0);
@@ -1169,14 +1178,18 @@ vec3 tubeEmit = vec3(0.0);
             c *= 1.0 - 0.25 * wet;
         }
         if (tubeBare) {
-            // blown, not bored: split along its joints, in two directions, with the pale grain of a fresh break
-            vec2 q = vec2(rockS, tubeH + vTubeAux.z * 0.8);
-            float splitA = tubeNoise(vec2(q.x * 0.7 + q.y * 0.5, q.y * 5.0 - q.x * 1.6)), splitB = tubeNoise(vec2(q.x * 3.4 + q.y * 1.1, q.y * 0.6 - q.x * 0.3) + 9.0);
-            c *= 1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.09, abs(splitA - 0.5))) * fine;
-            c *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.06, abs(splitB - 0.5))) * fine;
-            c *= 0.84 + 0.32 * tubeNoise(q * 3.1 + 2.0) + 0.16 * (tubeNoise(q * 26.0) - 0.5) * fine;
+            // blown, not bored: the scan
+            float other = smoothstep(0.38, 0.62, tubeNoise(vec2(rockS, vTubeLocal.y) * 0.34 + 21.0));
+            vec3 near = textureGrad(tBrokenNormal, brokenP, brokenPx, brokenPy).xyz, wide = textureGrad(tBrokenNormal, brokenQ, brokenQx, brokenQy).xyz;
+            vec3 stone = mix(textureGrad(tBrokenTone, brokenP, brokenPx, brokenPy).rgb, textureGrad(tBrokenTone, brokenQ, brokenQx, brokenQy).rgb, other) / ${f(RockMouth.SCAN.neutral)};
+            near.xy = near.xy * 2.0 - 1.0;
+            wide.xy = (wide.xy * 2.0 - 1.0) * mat2(0.857, 0.514, -0.514, 0.857);
+            brokenRelief = mix(near, wide, other);
+            // (broad stains and water over it: one grey from end to end is a cast wall)
+            // (at the mouth as dark as the rock outside, and paler with the metres in, where the eye opens to the dark)
+            c = diffuseColor.rgb * mix(0.56, 1.0, smoothstep(0.0, 16.0, vTubeAux.w)) * stone * (0.5 + 0.5 * tone) * (1.0 - 0.3 * smoothstep(0.55, 0.8, tubeNoise(vec2(rockS * 0.55, tubeH * 0.1) + 3.0)));
             // broken stone lies on the floor beside the road
-            if (vTubeNormal.y > 0.7) c = vec3(0.3, 0.29, 0.27) * (0.45 + 0.75 * tubeNoise(vec2(rockS, vTubeAux.z) * 13.0) + 0.35 * tubeNoise(vec2(rockS, vTubeAux.z) * 31.0));
+            if (vTubeNormal.y > 0.7) c *= 0.5 + 0.8 * tubeNoise(vec2(rockS, vTubeAux.z) * 9.0);
         }
         // the traffic's dirt on the rock's foot too
         c = mix(c, vec3(0.12, 0.11, 0.10), (1.0 - smoothstep(1.0, 2.2, tubeH)) * 0.4);
@@ -1251,7 +1264,11 @@ vec3 tubeEmit = vec3(0.0);
     bool rough = tubeKind == ${f(K.rock)} || tubeKind == ${f(K.shotcrete)};
     if (rough) near = uTubeDetail * (1.0 - smoothstep(60.0, 220.0, dist));
     bool plain = tubeKind == ${f(K.lens)} || tubeKind == ${f(K.sign)} || tubeKind == ${f(K.door)} || tubeKind == ${f(K.metal)} || tubeKind == ${f(K.fan)} || tubeKind == ${f(K.walk)};
-    if (near > 0.0 && !plain && !(rough && !tubeBare && tubeH < ${f(T.plinthM)})) {
+    if (tubeBare) {
+        // (round the section is the way from the left foot over to the right)
+        vec3 tubeAlong = normalize(vec3(vTubeAux.x, 0.0, vTubeAux.y)), tubeRound = normalize(cross(tubeAlong, normalize(vTubeNormal)));
+        normal = normalize(normal + 1.25 * uTubeDetail * (brokenRelief.x * normalize((viewMatrix * vec4(tubeAlong, 0.0)).xyz) + brokenRelief.y * normalize((viewMatrix * vec4(tubeRound, 0.0)).xyz)));
+    } else if (near > 0.0 && !plain && !(rough && !tubeBare && tubeH < ${f(T.plinthM)})) {
         vec3 along = normalize(vec3(vTubeAux.x, 0.0, vTubeAux.y));
         vec3 nWorld = normalize(vTubeNormal);
         bool level = abs(nWorld.y) > 0.7;
@@ -1302,7 +1319,9 @@ totalEmissiveRadiance += tubeEmit;`)
     float hold = inside ? vTubeDay.y : 0.0;
     float sunKeep = 1.0 - hold * (1.0 - (hold > 0.0 ? tubeWindow(tubeS, vTubeAux.z, tubeH, along, vTubeDay.z, vTubeDay.w) : 0.0));
     reflectedLight.directDiffuse = tubeNearDiffuse + (reflectedLight.directDiffuse - tubeNearDiffuse) * sunKeep;
-    if (inside) reflectedLight.directDiffuse += diffuseColor.rgb * tubeBeam(vTubeWorld, nW) * (abs(vTubeDay.z) > 0.5 ? mix(${f(TubeShade.BEAM.gallery)}, 1.0, vTubeDay.x) : 1.0);
+    if (inside) reflectedLight.directDiffuse += diffuseColor.rgb * tubeBeam(vTubeWorld, nW) * (abs(vTubeDay.z) > 0.5 ? mix(${f(TubeShade.BEAM.gallery)}, 1.0, vTubeDay.x) : 1.0)
+        // (at a bare mouth the day drowns the beam: with it the first metres stood yellow beside the grey rock outside)
+        * (tubeBare ? smoothstep(0.0, 14.0, vTubeAux.w) : 1.0);
     reflectedLight.indirectDiffuse = (abs(vTubeDay.z) > 0.5 ? tubeGalleryFill(reflectedLight.indirectDiffuse, share, hold, nW.y, vTubeAux.z / vTubeDay.z, vTubeDay.x) : tubeDayLeft(mix(reflectedLight.indirectDiffuse, vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))), hold), share)) + diffuseColor.rgb * lamps;
     // (the day that still comes in, by the share left to it, thrown back by the road and the walls: an underside of a
     // gallery's roof or a portal's soffit is shaded concrete, never a black slab, as RoadMesh.material's floor)
@@ -1310,10 +1329,21 @@ totalEmissiveRadiance += tubeEmit;`)
     // (in a gallery the day through the openings and off its sunlit floor: the floor's light, less away from them)
     float floorDay = abs(vTubeDay.z) > 0.5 && inside ? 1.5 * (0.675 + 0.325 * clamp(vTubeAux.z / vTubeDay.z, -1.0, 1.0)) * mix(0.55, 1.0, max(upT, 0.0)) * (1.0 - 0.65 * vTubeDay.x) : (1.0 - share) * (1.0 + 0.5 * tubeJoint(hold, share));
     reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uLandFloor * 3.0 * floorDay * (0.8 + 0.2 * upT));
+    if (tubeBare && inside) {
+        // Bare rock shows its shape by the day that comes in at the nearer mouth and off the road: the tube's own light has
+        // no side to it. What faces the mouth is lit, what looks away from it is not, and the smooth parts shine a little
+        vec3 mouth = normalize(along * (vTubeLocal.x > ${f(RockMouth.SCAN.tileM * 50)} ? 1.0 : -1.0) + vec3(0.0, -0.12, 0.0));
+        float toward = dot(nW, mouth);
+        vec3 day = reflectedLight.indirectDiffuse;
+        reflectedLight.indirectDiffuse = day * max(0.3, 0.8 + 1.25 * toward - 0.12 * nW.y);
+        vec3 eyeW = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz);
+        float gloss = 1.0 - brokenRelief.z;
+        reflectedLight.directDiffuse += vec3(dot(day, vec3(0.333)) / max(dot(diffuseColor.rgb, vec3(0.333)), 0.04)) * gloss * 0.35 * pow(max(dot(reflect(-eyeW, nW), mouth), 0.0), 9.0);
+    }
 }`);
             LandShade.injectHaze(shader);
         };
-        material.customProgramCacheKey = () => 'world-tube-9';
+        material.customProgramCacheKey = () => 'world-tube-10';
         TubeShade.lining = material;
         return material;
     }
