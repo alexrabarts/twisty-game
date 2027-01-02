@@ -5689,3 +5689,11 @@ Asked for by the owner, of the lay-by on the Susten hairpin: "make all these par
 - The nose, the tail and the belly of the car meet the ground. It drives up 10 degrees clean, scrapes up to about 25 and is stopped and dented from 30. Crashed traffic stops at a bank its own kind does not clear (`CrashPhysics.SLOPES`, measured off the models by `tools/car-angles.mjs`; the off-roader's are from memory). A bike that goes straight up with more than 5 m/s holds on up to about 54 degrees instead of 40.
 - `?world=airolo-lookout&debug&track` opens the test track.
 - Not measured: a controller, a phone, frame time.
+
+## The feet of the bare rock arches stand on the land (2027-01-02)
+
+- `world-spikes` had counted one more open wall end on susten-gadmen since the bare rock mouths came (s 32 548, 9.72 m). It was a real hole: the arch ended at the road's height, and on the valley's side the land lies 1 to 3 m lower. Past the end of the road's wall one saw in under the tunnel's floor.
+- The rock goes on down to the land now, on every bare tunnel where the land falls away (`RockMouth.build`).
+- The check did not know the rock as something that closes a wall's end. It reads the drawn triangles now, every half metre of the height, and leaves out only the tunnel's own opening. With the old game it still finds the hole; with the new one it finds none. No limit has changed.
+- A new test in `rimworks` fails on the old code (2.47 m of air under the foot). A mouth has up to 72 triangles more on a side that falls away, within its limit of 5,100.
+- The other counts of `world-spikes` on susten-gadmen (land beside the road, set back, overhangs, flaps) are as they were on `main`: still over their limits.
